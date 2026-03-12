@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+plaid-python
+python-dotenv
+sqlalchemy
+aiofiles
+pydantic
+python-jose
+httpx
