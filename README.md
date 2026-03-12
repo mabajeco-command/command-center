@@ -2,10 +2,28 @@
 
 Private family finance dashboard. Tracks net worth, bank accounts, transactions, investments, debt, and savings goals via the Plaid API.
 
+## Quick Start
+
+```bash
+./setup.sh          # First-time setup (venv, deps, .env)
+# Edit backend/.env with your Plaid credentials
+./start.sh          # Start frontend + backend
+```
+
+Open http://localhost:8100 in your browser.
+
+## Scripts
+
+| Script       | Purpose                                       |
+|-------------|-----------------------------------------------|
+| `./setup.sh` | First-time setup — creates venv, installs deps, copies `.env` |
+| `./start.sh` | Starts both backend and frontend              |
+| `./stop.sh`  | Kills processes on ports 8100 and 8101        |
+
 ## Stack
 
 - **Backend**: Python, FastAPI, SQLAlchemy, SQLite
-- **Frontend**: React, TypeScript, Tailwind CSS, Recharts
+- **Frontend**: React, TypeScript, Tailwind CSS, Vite, Recharts
 - **Data**: Plaid API for bank connections
 
 ## Prerequisites
@@ -14,44 +32,83 @@ Private family finance dashboard. Tracks net worth, bank accounts, transactions,
 - Node.js 18+
 - Plaid account with sandbox credentials
 
-## Backend Setup
+## Manual Setup
+
+If you prefer to set up manually instead of using `./setup.sh`:
 
 ```bash
+# Backend
 cd backend
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
 # Fill in your Plaid credentials in .env
+
+# Frontend
+cd frontend
+npm install
 ```
 
-## Run Backend Server
+## Running Manually
 
 ```bash
+# Terminal 1 — Backend
 cd backend
 source venv/bin/activate
 uvicorn app.main:app --reload --port 8101
-```
 
-- API: http://localhost:8101
-- Swagger docs: http://localhost:8101/docs
-- Health check: http://localhost:8101/health
-
-## Frontend Setup & Run
-
-```bash
+# Terminal 2 — Frontend
 cd frontend
-npm install
-npm start -- --port 8100
+npm start
 ```
 
-- Dashboard: http://localhost:8100
+## Connecting Your First Account
+
+1. Start the app and open http://localhost:8100
+2. Click **Connect Account** (or the Plaid Link button)
+3. In sandbox mode, use these test credentials:
+   - Username: `user_good`
+   - Password: `pass_good`
+4. Select any bank and accounts to link
+5. Your balances and transactions will appear on the dashboard
 
 ## Ports
 
-| Service  | Port |
-|----------|------|
-| Frontend | 8100 |
-| Backend  | 8101 |
+| Service  | Port | URL                          |
+|----------|------|------------------------------|
+| Frontend | 8100 | http://localhost:8100         |
+| Backend  | 8101 | http://localhost:8101         |
+| API Docs | 8101 | http://localhost:8101/docs    |
+| Health   | 8101 | http://localhost:8101/health  |
 
 > Do **not** use port 3000 or anything in the 3000s — other projects use those.
+
+## Environment Variables
+
+Located in `backend/.env` (copied from `.env.example` during setup):
+
+| Variable              | Description                    |
+|-----------------------|--------------------------------|
+| `PLAID_CLIENT_ID`     | Your Plaid client ID           |
+| `PLAID_SANDBOX_SECRET`| Your Plaid sandbox secret      |
+| `PLAID_ENV`           | Plaid environment (`sandbox`)  |
+| `DATABASE_URL`        | SQLite path (auto-created)     |
+
+## Project Structure
+
+```
+command-center/
+├── backend/
+│   ├── app/              # FastAPI application
+│   ├── requirements.txt  # Python dependencies
+│   ├── .env.example      # Environment template
+│   └── mabajeco.db       # SQLite database (auto-created)
+├── frontend/
+│   ├── src/              # React application
+│   ├── package.json      # Node dependencies
+│   └── vite.config.ts    # Vite configuration
+├── start.sh              # Start both servers
+├── stop.sh               # Stop both servers
+└── setup.sh              # First-time setup
+```
