@@ -1,0 +1,192 @@
+from datetime import date, timedelta, datetime
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.models.account import Account
+from app.models.institution import Institution
+from app.models.transaction import Transaction
+from app.services import plaid_service
+
+router = APIRouter(prefix="/plaid", tags=["plaid"])
+
+
+# ── Request / Response schemas ────────────────────────────────────────
+
+
+class LinkTokenResponse(BaseModel):
+    link_token: str
+
+
+class ExchangeTokenRequest(BaseModel):
+    public_token: str
+    institution_id: str  # Plaid institution ID from Link onSuccess metadata
+
+
+class ExchangeTokenResponse(BaseModel):
+    institution: str
+    accounts_linked: int
+
+
+class SyncResponse(BaseModel):
+    accounts_updated: int
+    transactions_added: int
+
+
+# ── Routes ────────────────────────────────────────────────────────────
+
+
+@router.post("/link-token", response_model=LinkTokenResponse)
+def create_link_token():
+    """Generate a Plaid Link token for the frontend to open the Link UI."""
+    try:
+        # Single-user family dashboard — use a fixed user ID
+        link_token = plaid_service.create_link_token(user_id="mabaje-family")
+        return LinkTokenResponse(link_token=link_token)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Plaid error: {e}")
+
+
+@router.post("/exchange-token", response_model=ExchangeTokenResponse)
+def exchange_token(body: ExchangeTokenRequest, db: Session = Depends(get_db)):
+    """Exchange a public token for an access token and persist institution + accounts."""
+    try:
+        token_data = plaid_service.exchange_public_token(body.public_token)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Token exchange failed: {e}")
+
+    access_token = token_data["access_token"]
+
+    # ── Upsert institution ────────────────────────────────────────
+    institution = (
+        db.query(Institution)
+        .filter_by(plaid_institution_id=body.institution_id)
+        .first()
+    )
+    if not institution:
+        try:
+            inst_data = plaid_service.fetch_institution(body.institution_id)
+        except Exception:
+            inst_data = {"name": "Unknown Institution", "logo": None}
+
+        institution = Institution(
+            plaid_institution_id=body.institution_id,
+            name=inst_data["name"],
+            logo_url=inst_data.get("logo"),
+        )
+        db.add(institution)
+        db.flush()  # get institution.id
+
+    # ── Fetch and persist accounts ────────────────────────────────
+    plaid_accounts = plaid_service.fetch_accounts(access_token)
+    linked = 0
+
+    for acct in plaid_accounts:
+        existing = (
+            db.query(Account)
+            .filter_by(plaid_account_id=acct["account_id"])
+            .first()
+        )
+        if existing:
+            # Update balances on re-link
+            existing.current_balance = acct["current_balance"]
+            existing.available_balance = acct["available_balance"]
+            existing.plaid_access_token = access_token
+            existing.last_synced = datetime.utcnow()
+        else:
+            db.add(
+                Account(
+                    institution_id=institution.id,
+                    plaid_account_id=acct["account_id"],
+                    plaid_access_token=access_token,
+                    name=acct["name"],
+                    official_name=acct["official_name"],
+                    type=acct["type"],
+                    subtype=acct["subtype"],
+                    current_balance=acct["current_balance"],
+                    available_balance=acct["available_balance"],
+                    currency=acct["currency"],
+                    last_synced=datetime.utcnow(),
+                )
+            )
+            linked += 1
+
+    db.commit()
+    return ExchangeTokenResponse(
+        institution=institution.name, accounts_linked=linked
+    )
+
+
+@router.post("/sync", response_model=SyncResponse)
+def sync_accounts(db: Session = Depends(get_db)):
+    """Sync latest balances and transactions for all linked accounts."""
+    accounts = db.query(Account).all()
+    if not accounts:
+        raise HTTPException(status_code=404, detail="No linked accounts found")
+
+    # Group accounts by access token to avoid redundant API calls
+    token_accounts: dict[str, list[Account]] = {}
+    for acct in accounts:
+        token_accounts.setdefault(acct.plaid_access_token, []).append(acct)
+
+    total_updated = 0
+    total_txns = 0
+    end = date.today()
+    start = end - timedelta(days=30)
+
+    for access_token, accts in token_accounts.items():
+        # ── Update balances ───────────────────────────────────────
+        try:
+            fresh = plaid_service.fetch_accounts(access_token)
+        except Exception:
+            continue
+
+        fresh_map = {a["account_id"]: a for a in fresh}
+        for acct in accts:
+            data = fresh_map.get(acct.plaid_account_id)
+            if data:
+                acct.current_balance = data["current_balance"]
+                acct.available_balance = data["available_balance"]
+                acct.last_synced = datetime.utcnow()
+                total_updated += 1
+
+        # ── Fetch transactions ────────────────────────────────────
+        try:
+            txns = plaid_service.fetch_transactions(access_token, start, end)
+        except Exception:
+            continue
+
+        acct_id_map = {a.plaid_account_id: a.id for a in accts}
+        for t in txns:
+            db_account_id = acct_id_map.get(t["account_id"])
+            if not db_account_id:
+                continue
+
+            existing = (
+                db.query(Transaction)
+                .filter_by(plaid_transaction_id=t["transaction_id"])
+                .first()
+            )
+            if existing:
+                existing.amount = t["amount"]
+                existing.pending = t["pending"]
+            else:
+                db.add(
+                    Transaction(
+                        account_id=db_account_id,
+                        plaid_transaction_id=t["transaction_id"],
+                        amount=t["amount"],
+                        date=t["date"],
+                        name=t["name"],
+                        merchant_name=t["merchant_name"],
+                        category=t["category"],
+                        subcategory=t["subcategory"],
+                        pending=t["pending"],
+                    )
+                )
+                total_txns += 1
+
+    db.commit()
+    return SyncResponse(accounts_updated=total_updated, transactions_added=total_txns)
