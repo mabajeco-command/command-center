@@ -23,6 +23,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import api from "../services/api";
+import ConnectAccount from "../components/ConnectAccount";
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -313,7 +314,9 @@ export default function Dashboard() {
           </>
         ) : networth.isError ? (
           <div className="col-span-full">
-            <ErrorCard message="Failed to load financial data. Is the backend running?" />
+            <div className="bg-slate-800 rounded-xl border border-slate-700">
+              <ConnectAccount variant="cta" />
+            </div>
           </div>
         ) : (
           <>
