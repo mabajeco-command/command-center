@@ -1,7 +1,13 @@
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-app = FastAPI(title="Mabaje & Co Command Center", version="0.1.0")
+from app.api.v1.router import router as api_router
+
+app = FastAPI(title="Mabaje & Co Command API", version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -11,7 +17,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(api_router)
+
 
 @app.get("/health")
-async def health():
-    return {"status": "ok"}
+def health_check():
+    return {"status": "ok", "app": "mabajeco-command"}
