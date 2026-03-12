@@ -180,7 +180,7 @@ export default function AIAdvisor() {
               <div
                 style={{
                   fontSize: "8px",
-                  color: msg.role === "ai" ? "#7a6020" : "#1a3a1a",
+                  color: msg.role === "ai" ? "#7a6020" : "#4a6a4a",
                   marginBottom: "3px",
                   letterSpacing: "0.1em",
                   textAlign: msg.role === "user" ? "right" : "left",

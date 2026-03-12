@@ -255,7 +255,7 @@ export default function Transactions() {
                 style={{
                   fontSize: "9px",
                   padding: "3px 8px",
-                  color: page <= 1 ? "#1a2a1a" : "#4a6a4a",
+                  color: page <= 1 ? "#3a5a3a" : "#4a6a4a",
                   border: "1px solid #0f1f0f",
                   background: "transparent",
                   cursor: page <= 1 ? "default" : "pointer",
@@ -272,7 +272,7 @@ export default function Transactions() {
                 style={{
                   fontSize: "9px",
                   padding: "3px 8px",
-                  color: page >= transactions.data.pages ? "#1a2a1a" : "#4a6a4a",
+                  color: page >= transactions.data.pages ? "#3a5a3a" : "#4a6a4a",
                   border: "1px solid #0f1f0f",
                   background: "transparent",
                   cursor: page >= transactions.data.pages ? "default" : "pointer",
