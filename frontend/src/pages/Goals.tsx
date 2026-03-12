@@ -40,7 +40,7 @@ const TYPE_LABELS: Record<string, string> = {
 
 function getStatusLabel(goal: Goal): { label: string; color: string } {
   if (goal.status === "completed") return { label: "COMPLETED", color: "#059669" };
-  if (goal.status === "paused") return { label: "PAUSED", color: "#2a4a2a" };
+  if (goal.status === "paused") return { label: "PAUSED", color: "#4a6a4a" };
   if (goal.progress_pct >= 75) return { label: "ON TRACK", color: "#059669" };
   if (goal.progress_pct >= 40) return { label: "BEHIND", color: "#d4a010" };
   return { label: "AT RISK", color: "#cc3333" };
@@ -90,7 +90,7 @@ export default function Goals() {
         <span style={{ fontSize: "12px", letterSpacing: "0.15em", color: "#e8f0e8" }}>
           GOALS
         </span>
-        <span style={{ fontSize: "9px", color: "#2a4a2a" }}>
+        <span style={{ fontSize: "9px", color: "#4a6a4a" }}>
           {activeGoals.length} ACTIVE · {completedGoals.length} COMPLETED
         </span>
       </div>
@@ -147,7 +147,7 @@ export default function Goals() {
                   <span style={{ fontSize: "28px", color: typeStyle.text }}>
                     {pct.toFixed(0)}%
                   </span>
-                  <span style={{ fontSize: "10px", color: "#2a4a2a" }}>
+                  <span style={{ fontSize: "10px", color: "#4a6a4a" }}>
                     {fmt(g.current_amount)} / {fmt(g.target_amount)}
                   </span>
                 </div>
@@ -158,7 +158,7 @@ export default function Goals() {
                 </div>
 
                 {/* Meta row */}
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px", color: "#1a3a1a" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px", color: "#4a6a4a" }}>
                   <span>REMAINING: {fmt(Math.max(remaining, 0))}</span>
                   {g.target_date && (
                     <span>
@@ -180,7 +180,7 @@ export default function Goals() {
                 gridColumn: "1 / -1",
                 padding: "60px 16px",
                 textAlign: "center",
-                color: "#2a4a2a",
+                color: "#4a6a4a",
                 fontSize: "10px",
               }}
             >
@@ -198,7 +198,7 @@ export default function Goals() {
               padding: "5px 12px",
               fontSize: "9px",
               letterSpacing: "0.15em",
-              color: "#2a4a2a",
+              color: "#4a6a4a",
             }}
           >
             SUMMARY
@@ -213,7 +213,7 @@ export default function Goals() {
           {/* Combined progress */}
           <div style={{ padding: "4px 12px 8px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px", marginBottom: "3px" }}>
-              <span style={{ color: "#2a4a2a" }}>OVERALL</span>
+              <span style={{ color: "#4a6a4a" }}>OVERALL</span>
               <span style={{ color: "#e8f0e8" }}>{combinedProgress.toFixed(0)}%</span>
             </div>
             <div style={{ height: "5px", background: "#080f08", border: "1px solid #0f1f0f" }}>
@@ -230,7 +230,7 @@ export default function Goals() {
               padding: "5px 12px",
               fontSize: "9px",
               letterSpacing: "0.15em",
-              color: "#2a4a2a",
+              color: "#4a6a4a",
             }}
           >
             ADD GOAL
@@ -333,7 +333,7 @@ export default function Goals() {
 function SummaryRow({ label, value, color }: { label: string; value: string; color: string }) {
   return (
     <div style={{ display: "flex", justifyContent: "space-between", fontSize: "10px", marginBottom: "4px" }}>
-      <span style={{ color: "#2a4a2a" }}>{label}</span>
+      <span style={{ color: "#4a6a4a" }}>{label}</span>
       <span style={{ color }}>{value}</span>
     </div>
   );

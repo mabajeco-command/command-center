@@ -20,7 +20,7 @@ export default function Footer() {
         borderTop: "1px solid #0f1f0f",
         padding: "4px 14px",
         fontSize: "9px",
-        color: "#1a2a1a",
+        color: "#3a5a3a",
         letterSpacing: "0.05em",
         display: "flex",
         alignItems: "center",

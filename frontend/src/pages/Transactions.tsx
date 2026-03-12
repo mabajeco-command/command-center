@@ -48,7 +48,7 @@ const CATEGORY_COLORS: Record<string, { text: string; border: string }> = {
 };
 
 function getCategoryStyle(cat: string) {
-  return CATEGORY_COLORS[cat] || { text: "#2a4a2a", border: "#0f1f0f" };
+  return CATEGORY_COLORS[cat] || { text: "#4a6a4a", border: "#0f1f0f" };
 }
 
 export default function Transactions() {
@@ -124,7 +124,7 @@ export default function Transactions() {
               fontSize: "9px",
               letterSpacing: "0.08em",
               padding: "4px 10px",
-              color: filter === f ? "#e8f0e8" : "#2a4a2a",
+              color: filter === f ? "#e8f0e8" : "#4a6a4a",
               background: filter === f ? "#050f05" : "transparent",
               border: filter === f ? "1px solid #1a3a1a" : "1px solid transparent",
               cursor: "pointer",
@@ -148,7 +148,7 @@ export default function Transactions() {
               background: "#030303",
               fontSize: "9px",
               letterSpacing: "0.1em",
-              color: "#2a4a2a",
+              color: "#4a6a4a",
             }}
           >
             <span>DATE</span>
@@ -177,7 +177,7 @@ export default function Transactions() {
                 alignItems: "center",
               }}
             >
-              <span style={{ fontSize: "10px", color: "#1a3a1a" }}>
+              <span style={{ fontSize: "10px", color: "#4a6a4a" }}>
                 {new Date(t.date).toLocaleDateString("en-US", {
                   month: "short",
                   day: "numeric",
@@ -186,7 +186,7 @@ export default function Transactions() {
               <span style={{ fontSize: "11px", color: "#e8f0e8" }}>
                 {t.merchant_name || t.name}
               </span>
-              <span style={{ fontSize: "10px", color: "#2a4a2a" }}>
+              <span style={{ fontSize: "10px", color: "#4a6a4a" }}>
                 #{t.account_id}
               </span>
               <span>
@@ -230,7 +230,7 @@ export default function Transactions() {
               style={{
                 padding: "40px 16px",
                 textAlign: "center",
-                color: "#2a4a2a",
+                color: "#4a6a4a",
                 fontSize: "10px",
               }}
             >
@@ -255,7 +255,7 @@ export default function Transactions() {
                 style={{
                   fontSize: "9px",
                   padding: "3px 8px",
-                  color: page <= 1 ? "#1a2a1a" : "#2a4a2a",
+                  color: page <= 1 ? "#1a2a1a" : "#4a6a4a",
                   border: "1px solid #0f1f0f",
                   background: "transparent",
                   cursor: page <= 1 ? "default" : "pointer",
@@ -263,7 +263,7 @@ export default function Transactions() {
               >
                 ◀ PREV
               </button>
-              <span style={{ fontSize: "9px", color: "#2a4a2a", padding: "3px 0" }}>
+              <span style={{ fontSize: "9px", color: "#4a6a4a", padding: "3px 0" }}>
                 PAGE {page} / {transactions.data.pages}
               </span>
               <button
@@ -272,7 +272,7 @@ export default function Transactions() {
                 style={{
                   fontSize: "9px",
                   padding: "3px 8px",
-                  color: page >= transactions.data.pages ? "#1a2a1a" : "#2a4a2a",
+                  color: page >= transactions.data.pages ? "#1a2a1a" : "#4a6a4a",
                   border: "1px solid #0f1f0f",
                   background: "transparent",
                   cursor: page >= transactions.data.pages ? "default" : "pointer",
@@ -321,7 +321,7 @@ export default function Transactions() {
               style={{
                 padding: "40px 12px",
                 textAlign: "center",
-                color: "#2a4a2a",
+                color: "#4a6a4a",
                 fontSize: "10px",
               }}
             >
@@ -340,7 +340,7 @@ export default function Transactions() {
           borderTop: "1px solid #0f1f0f",
           background: "#030303",
           fontSize: "9px",
-          color: "#2a4a2a",
+          color: "#4a6a4a",
           letterSpacing: "0.08em",
         }}
       >
@@ -383,7 +383,7 @@ function DetailRow({
 }) {
   return (
     <div style={{ marginBottom: "8px" }}>
-      <div style={{ fontSize: "9px", color: "#2a4a2a", letterSpacing: "0.1em", marginBottom: "2px" }}>
+      <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "2px" }}>
         {label}
       </div>
       <div style={{ fontSize: "10px", color: valueColor || "#e8f0e8" }}>{value}</div>

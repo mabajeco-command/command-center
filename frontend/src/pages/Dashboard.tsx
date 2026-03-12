@@ -116,7 +116,7 @@ function PanelHeader({
         padding: "5px 12px",
         fontSize: "9px",
         letterSpacing: "0.15em",
-        color: "#2a4a2a",
+        color: "#4a6a4a",
         display: "flex",
         justifyContent: "space-between",
         alignItems: "center",
@@ -243,12 +243,12 @@ export default function Dashboard() {
                 <LineChart data={chartData}>
                   <XAxis
                     dataKey="date"
-                    tick={{ fill: "#1a3a1a", fontSize: 8 }}
+                    tick={{ fill: "#4a6a4a", fontSize: 8 }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
-                    tick={{ fill: "#1a3a1a", fontSize: 8 }}
+                    tick={{ fill: "#4a6a4a", fontSize: 8 }}
                     axisLine={false}
                     tickLine={false}
                     tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
@@ -271,7 +271,7 @@ export default function Dashboard() {
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  color: "#2a4a2a",
+                  color: "#4a6a4a",
                   fontSize: "10px",
                 }}
               >
@@ -319,7 +319,7 @@ export default function Dashboard() {
                   <div style={{ fontSize: "11px", color: "#e8f0e8" }}>
                     {t.merchant_name || t.name}
                   </div>
-                  <div style={{ fontSize: "9px", color: "#1a3a1a" }}>
+                  <div style={{ fontSize: "9px", color: "#4a6a4a" }}>
                     {new Date(t.date).toLocaleDateString("en-US", {
                       month: "short",
                       day: "numeric",
@@ -340,7 +340,7 @@ export default function Dashboard() {
               </div>
             ))}
             {(!transactions.data?.items || transactions.data.items.length === 0) && (
-              <div style={{ padding: "20px 0", color: "#2a4a2a", fontSize: "10px", textAlign: "center" }}>
+              <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "10px", textAlign: "center" }}>
                 NO TRANSACTIONS
               </div>
             )}
@@ -371,7 +371,7 @@ export default function Dashboard() {
                       marginBottom: "3px",
                     }}
                   >
-                    <span style={{ color: "#2a4a2a" }}>{g.name}</span>
+                    <span style={{ color: "#4a6a4a" }}>{g.name}</span>
                     <span style={{ color: "#e8f0e8" }}>
                       {fmt(g.current_amount)} / {fmt(g.target_amount)}
                     </span>
@@ -395,7 +395,7 @@ export default function Dashboard() {
               );
             })}
             {activeGoals.length === 0 && (
-              <div style={{ padding: "20px 0", color: "#2a4a2a", fontSize: "10px", textAlign: "center" }}>
+              <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "10px", textAlign: "center" }}>
                 NO ACTIVE GOALS
               </div>
             )}
@@ -417,7 +417,7 @@ export default function Dashboard() {
             }}
           >
             <span>AI ADVISOR // INSIGHTS</span>
-            <span style={{ color: "#554400" }}>3 NEW</span>
+            <span style={{ color: "#7a6020" }}>3 NEW</span>
           </div>
           <div style={{ padding: "0 12px" }}>
             <InsightRow
@@ -494,7 +494,7 @@ function MetricCell({
       <div
         style={{
           fontSize: "9px",
-          color: "#2a4a2a",
+          color: "#4a6a4a",
           letterSpacing: "0.12em",
           marginBottom: "4px",
         }}
@@ -516,7 +516,7 @@ function MetricCell({
         </div>
       )}
       {change === null && changeLabel && (
-        <div style={{ fontSize: "10px", color: "#1a3a1a", marginTop: "2px" }}>
+        <div style={{ fontSize: "10px", color: "#4a6a4a", marginTop: "2px" }}>
           — {changeLabel}
         </div>
       )}
@@ -547,7 +547,7 @@ function AccountRow({
           marginBottom: "2px",
         }}
       >
-        <span style={{ color: "#2a4a2a" }}>{name}</span>
+        <span style={{ color: "#4a6a4a" }}>{name}</span>
         <span style={{ color: type === "asset" ? "#e8f0e8" : "#cc3333" }}>
           {fmt(Math.abs(balance))}
         </span>

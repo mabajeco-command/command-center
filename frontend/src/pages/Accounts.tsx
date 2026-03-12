@@ -125,7 +125,7 @@ export default function Accounts() {
               padding: "5px 12px",
               fontSize: "9px",
               letterSpacing: "0.15em",
-              color: "#2a4a2a",
+              color: "#4a6a4a",
               display: "flex",
               justifyContent: "space-between",
             }}
@@ -153,7 +153,7 @@ export default function Accounts() {
               padding: "5px 12px",
               fontSize: "9px",
               letterSpacing: "0.15em",
-              color: "#2a4a2a",
+              color: "#4a6a4a",
               display: "flex",
               justifyContent: "space-between",
             }}
@@ -174,7 +174,7 @@ export default function Accounts() {
           ))}
 
           {allAccounts.length === 0 && (
-            <div style={{ padding: "40px 12px", textAlign: "center", color: "#2a4a2a", fontSize: "10px" }}>
+            <div style={{ padding: "40px 12px", textAlign: "center", color: "#4a6a4a", fontSize: "10px" }}>
               NO ACCOUNTS LINKED
             </div>
           )}
@@ -186,7 +186,7 @@ export default function Accounts() {
             <>
               {/* Detail header */}
               <div style={{ padding: "12px 16px", borderBottom: "1px solid #0f1f0f" }}>
-                <div style={{ fontSize: "9px", color: "#2a4a2a", letterSpacing: "0.1em", marginBottom: "4px" }}>
+                <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "4px" }}>
                   {selected.type.toUpperCase()}
                 </div>
                 <div style={{ fontSize: "16px", color: "#e8f0e8", marginBottom: "4px" }}>
@@ -210,7 +210,7 @@ export default function Accounts() {
                   padding: "5px 12px",
                   fontSize: "9px",
                   letterSpacing: "0.15em",
-                  color: "#2a4a2a",
+                  color: "#4a6a4a",
                 }}
               >
                 BALANCE HISTORY // 30D
@@ -221,12 +221,12 @@ export default function Accounts() {
                     <LineChart data={sparkData}>
                       <XAxis
                         dataKey="date"
-                        tick={{ fill: "#1a3a1a", fontSize: 8 }}
+                        tick={{ fill: "#4a6a4a", fontSize: 8 }}
                         axisLine={false}
                         tickLine={false}
                       />
                       <YAxis
-                        tick={{ fill: "#1a3a1a", fontSize: 8 }}
+                        tick={{ fill: "#4a6a4a", fontSize: 8 }}
                         axisLine={false}
                         tickLine={false}
                         tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
@@ -242,7 +242,7 @@ export default function Accounts() {
                     </LineChart>
                   </ResponsiveContainer>
                 ) : (
-                  <div style={{ height: "120px", display: "flex", alignItems: "center", justifyContent: "center", color: "#2a4a2a", fontSize: "10px" }}>
+                  <div style={{ height: "120px", display: "flex", alignItems: "center", justifyContent: "center", color: "#4a6a4a", fontSize: "10px" }}>
                     NO HISTORY DATA
                   </div>
                 )}
@@ -256,7 +256,7 @@ export default function Accounts() {
                   padding: "5px 12px",
                   fontSize: "9px",
                   letterSpacing: "0.15em",
-                  color: "#2a4a2a",
+                  color: "#4a6a4a",
                 }}
               >
                 RECENT TRANSACTIONS
@@ -276,7 +276,7 @@ export default function Accounts() {
                       <div style={{ fontSize: "11px", color: "#e8f0e8" }}>
                         {t.merchant_name || t.name}
                       </div>
-                      <div style={{ fontSize: "9px", color: "#1a3a1a" }}>
+                      <div style={{ fontSize: "9px", color: "#4a6a4a" }}>
                         {new Date(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
                         {t.category && ` · ${t.category}`}
                       </div>
@@ -287,14 +287,14 @@ export default function Accounts() {
                   </div>
                 ))}
                 {(!transactions.data?.items || transactions.data.items.length === 0) && (
-                  <div style={{ padding: "20px 0", color: "#2a4a2a", fontSize: "10px", textAlign: "center" }}>
+                  <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "10px", textAlign: "center" }}>
                     NO TRANSACTIONS
                   </div>
                 )}
               </div>
             </>
           ) : (
-            <div style={{ padding: "40px 16px", textAlign: "center", color: "#2a4a2a", fontSize: "10px" }}>
+            <div style={{ padding: "40px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "10px" }}>
               SELECT AN ACCOUNT
             </div>
           )}
@@ -333,7 +333,7 @@ function AccountListItem({
     >
       <div style={{ fontSize: "11px", color: "#e8f0e8" }}>{name}</div>
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: "2px" }}>
-        <span style={{ fontSize: "9px", color: "#1a3a1a" }}>{type.toUpperCase()}</span>
+        <span style={{ fontSize: "9px", color: "#4a6a4a" }}>{type.toUpperCase()}</span>
         <span
           style={{
             fontSize: "11px",

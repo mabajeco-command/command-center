@@ -37,7 +37,7 @@ export default function TopNav() {
                 ? "#ffaa00"
                 : isActive
                 ? "#e8f0e8"
-                : "#2a4a2a",
+                : "#4a6a4a",
               background: item.isAI
                 ? isActive
                   ? "#0a0800"
@@ -57,7 +57,7 @@ export default function TopNav() {
         ))}
       </nav>
 
-      <span style={{ fontSize: "10px", letterSpacing: "0.08em", color: "#1a3a1a" }}>
+      <span style={{ fontSize: "10px", letterSpacing: "0.08em", color: "#4a6a4a" }}>
         ALL SYSTEMS{" "}
         <span style={{ color: "#059669" }}>NOMINAL</span>
       </span>

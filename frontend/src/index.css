@@ -23,16 +23,16 @@
   /* Text */
   --text-primary: #e8f0e8;
   --text-white: #ffffff;
-  --text-muted: #2a4a2a;
-  --text-faint: #1a3a1a;
-  --text-ghost: #1a2a1a;
+  --text-muted: #4a6a4a;
+  --text-faint: #4a6a4a;
+  --text-ghost: #3a5a3a;
 
   /* Accents */
   --green-primary: #059669;
   --green-dark: #047857;
   --green-deeper: #1a3a1a;
   --amber-primary: #d4a010;
-  --amber-dark: #554400;
+  --amber-dark: #7a6020;
   --amber-nav: #ffaa00;
   --red-primary: #cc3333;
   --red-dark: #991b1b;

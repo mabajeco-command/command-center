@@ -74,7 +74,7 @@ export default function SettingsPage() {
                   ? "#cc3333"
                   : activeTab === item.id
                   ? "#e8f0e8"
-                  : "#2a4a2a",
+                  : "#4a6a4a",
               borderLeft:
                 activeTab === item.id
                   ? `2px solid ${item.danger ? "#cc3333" : "#059669"}`
@@ -99,7 +99,7 @@ export default function SettingsPage() {
                 padding: "5px 12px",
                 fontSize: "9px",
                 letterSpacing: "0.15em",
-                color: "#2a4a2a",
+                color: "#4a6a4a",
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
@@ -121,7 +121,7 @@ export default function SettingsPage() {
               >
                 <div>
                   <div style={{ fontSize: "11px", color: "#e8f0e8" }}>{account.name}</div>
-                  <div style={{ fontSize: "9px", color: "#1a3a1a", marginTop: "2px" }}>
+                  <div style={{ fontSize: "9px", color: "#4a6a4a", marginTop: "2px" }}>
                     {account.type.toUpperCase()} · LAST SYNC: JUST NOW
                   </div>
                 </div>
@@ -139,7 +139,7 @@ export default function SettingsPage() {
                     style={{
                       fontSize: "9px",
                       padding: "3px 8px",
-                      color: "#2a4a2a",
+                      color: "#4a6a4a",
                       border: "1px solid #1a2a1a",
                       background: "transparent",
                       cursor: "pointer",
@@ -152,7 +152,7 @@ export default function SettingsPage() {
               </div>
             ))}
             {allAccounts.length === 0 && (
-              <div style={{ padding: "40px 12px", textAlign: "center", color: "#2a4a2a", fontSize: "10px" }}>
+              <div style={{ padding: "40px 12px", textAlign: "center", color: "#4a6a4a", fontSize: "10px" }}>
                 NO ACCOUNTS CONNECTED
               </div>
             )}
@@ -168,7 +168,7 @@ export default function SettingsPage() {
                 padding: "5px 12px",
                 fontSize: "9px",
                 letterSpacing: "0.15em",
-                color: "#2a4a2a",
+                color: "#4a6a4a",
               }}
             >
               SYNC SETTINGS
@@ -208,7 +208,7 @@ export default function SettingsPage() {
                 padding: "5px 12px",
                 fontSize: "9px",
                 letterSpacing: "0.15em",
-                color: "#2a4a2a",
+                color: "#4a6a4a",
               }}
             >
               PROFILE
@@ -230,7 +230,7 @@ export default function SettingsPage() {
                 padding: "5px 12px",
                 fontSize: "9px",
                 letterSpacing: "0.15em",
-                color: "#2a4a2a",
+                color: "#4a6a4a",
               }}
             >
               AI ADVISOR SETTINGS
@@ -253,7 +253,7 @@ export default function SettingsPage() {
                 padding: "5px 12px",
                 fontSize: "9px",
                 letterSpacing: "0.15em",
-                color: "#2a4a2a",
+                color: "#4a6a4a",
               }}
             >
               NOTIFICATIONS
@@ -276,13 +276,13 @@ export default function SettingsPage() {
                 padding: "5px 12px",
                 fontSize: "9px",
                 letterSpacing: "0.15em",
-                color: "#2a4a2a",
+                color: "#4a6a4a",
               }}
             >
               EXPORT DATA
             </div>
             <div style={{ padding: "12px" }}>
-              <div style={{ fontSize: "10px", color: "#2a4a2a", marginBottom: "12px" }}>
+              <div style={{ fontSize: "10px", color: "#4a6a4a", marginBottom: "12px" }}>
                 EXPORT YOUR FINANCIAL DATA IN CSV FORMAT
               </div>
               <div style={{ display: "flex", gap: "8px" }}>
@@ -336,7 +336,7 @@ export default function SettingsPage() {
                 <div style={{ fontSize: "10px", color: "#cc3333", marginBottom: "4px" }}>
                   DISCONNECT ALL ACCOUNTS
                 </div>
-                <div style={{ fontSize: "9px", color: "#2a4a2a", marginBottom: "6px" }}>
+                <div style={{ fontSize: "9px", color: "#4a6a4a", marginBottom: "6px" }}>
                   This will remove all linked bank accounts and their data.
                 </div>
                 <button
@@ -357,7 +357,7 @@ export default function SettingsPage() {
                 <div style={{ fontSize: "10px", color: "#cc3333", marginBottom: "4px" }}>
                   RESET DATABASE
                 </div>
-                <div style={{ fontSize: "9px", color: "#2a4a2a", marginBottom: "6px" }}>
+                <div style={{ fontSize: "9px", color: "#4a6a4a", marginBottom: "6px" }}>
                   Permanently delete all data including accounts, transactions, goals, and snapshots.
                 </div>
                 <button
@@ -428,7 +428,7 @@ function InputRow({ label, defaultValue }: { label: string; defaultValue: string
   const [value, setValue] = useState(defaultValue);
   return (
     <div style={{ marginBottom: "8px" }}>
-      <div style={{ fontSize: "9px", color: "#2a4a2a", letterSpacing: "0.1em", marginBottom: "3px" }}>
+      <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "3px" }}>
         {label}
       </div>
       <input

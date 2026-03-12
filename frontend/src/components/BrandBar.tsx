@@ -19,7 +19,7 @@ export default function BrandBar() {
       style={{
         background: "#050505",
         borderBottom: "1px solid #1a2a1a",
-        padding: "8px 16px",
+        padding: "16px 16px 14px",
         display: "flex",
         justifyContent: "space-between",
         alignItems: "center",
@@ -27,7 +27,7 @@ export default function BrandBar() {
       }}
     >
       {/* Left: Date */}
-      <span style={{ color: "#2a4a2a", fontSize: "10px", letterSpacing: "0.1em" }}>
+      <span style={{ color: "#4a6a4a", fontSize: "10px", letterSpacing: "0.1em" }}>
         {dateStr}
       </span>
 
@@ -47,7 +47,7 @@ export default function BrandBar() {
           style={{
             fontSize: "9px",
             letterSpacing: "0.3em",
-            color: "#2a4a2a",
+            color: "#4a6a4a",
             marginTop: "2px",
           }}
         >
@@ -56,7 +56,7 @@ export default function BrandBar() {
       </div>
 
       {/* Right: Plaid Status */}
-      <span style={{ fontSize: "10px", color: "#2a4a2a", letterSpacing: "0.1em" }}>
+      <span style={{ fontSize: "10px", color: "#4a6a4a", letterSpacing: "0.1em" }}>
         PLAID <span style={{ color: "#059669" }}>● CONNECTED</span>
       </span>
     </div>

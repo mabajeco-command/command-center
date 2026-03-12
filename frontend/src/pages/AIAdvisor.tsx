@@ -96,7 +96,7 @@ export default function AIAdvisor() {
           }}
         >
           <span>LIVE INSIGHTS</span>
-          <span style={{ color: "#554400" }}>{MOCK_INSIGHTS.length}</span>
+          <span style={{ color: "#7a6020" }}>{MOCK_INSIGHTS.length}</span>
         </div>
 
         <div style={{ flex: 1, overflow: "auto" }}>
@@ -127,14 +127,14 @@ export default function AIAdvisor() {
                 >
                   {insight.tag}
                 </span>
-                <span style={{ fontSize: "8px", color: "#1a3a1a" }}>
+                <span style={{ fontSize: "8px", color: "#4a6a4a" }}>
                   {insight.priority}
                 </span>
               </div>
               <div style={{ fontSize: "10px", color: "#e8f0e8", lineHeight: "1.4" }}>
                 {insight.title}
               </div>
-              <div style={{ fontSize: "9px", color: "#1a3a1a", marginTop: "2px" }}>
+              <div style={{ fontSize: "9px", color: "#4a6a4a", marginTop: "2px" }}>
                 {insight.detail}
               </div>
             </div>
@@ -159,7 +159,7 @@ export default function AIAdvisor() {
             padding: "6px 16px",
             fontSize: "9px",
             letterSpacing: "0.1em",
-            color: "#2a4a2a",
+            color: "#4a6a4a",
           }}
         >
           ASK ADVISOR // POWERED BY <span style={{ color: "#d4a010" }}>CLAUDE</span> · READS YOUR LIVE DATA
@@ -180,7 +180,7 @@ export default function AIAdvisor() {
               <div
                 style={{
                   fontSize: "8px",
-                  color: msg.role === "ai" ? "#554400" : "#1a3a1a",
+                  color: msg.role === "ai" ? "#7a6020" : "#1a3a1a",
                   marginBottom: "3px",
                   letterSpacing: "0.1em",
                   textAlign: msg.role === "user" ? "right" : "left",
@@ -222,7 +222,7 @@ export default function AIAdvisor() {
               style={{
                 fontSize: "9px",
                 padding: "3px 8px",
-                color: "#2a4a2a",
+                color: "#4a6a4a",
                 border: "1px solid #0f1f0f",
                 background: "transparent",
                 cursor: "pointer",

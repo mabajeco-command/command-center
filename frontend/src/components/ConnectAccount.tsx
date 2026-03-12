@@ -32,7 +32,7 @@ export default function ConnectAccount({
         <div
           style={{
             fontSize: "10px",
-            color: "#2a4a2a",
+            color: "#4a6a4a",
             marginBottom: "16px",
             maxWidth: "400px",
             margin: "0 auto 16px",
@@ -115,7 +115,7 @@ function Toast({
       <button
         onClick={onDismiss}
         style={{
-          color: "#2a4a2a",
+          color: "#4a6a4a",
           background: "transparent",
           border: "none",
           cursor: "pointer",

@@ -93,7 +93,7 @@ export default function NetWorth() {
             borderBottom: "1px solid #0f1f0f",
           }}
         >
-          <div style={{ fontSize: "9px", color: "#2a4a2a", letterSpacing: "0.12em", marginBottom: "4px" }}>
+          <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.12em", marginBottom: "4px" }}>
             NET WORTH
           </div>
           <div style={{ fontSize: "36px", color: "#059669", marginBottom: "4px" }}>
@@ -122,7 +122,7 @@ export default function NetWorth() {
                   fontSize: "9px",
                   letterSpacing: "0.08em",
                   padding: "3px 10px",
-                  color: period === p ? "#e8f0e8" : "#2a4a2a",
+                  color: period === p ? "#e8f0e8" : "#4a6a4a",
                   background: period === p ? "#050f05" : "transparent",
                   border: period === p ? "1px solid #1a3a1a" : "1px solid transparent",
                   cursor: "pointer",
@@ -148,12 +148,12 @@ export default function NetWorth() {
                 <CartesianGrid stroke="#080f08" strokeDasharray="4 4" />
                 <XAxis
                   dataKey="date"
-                  tick={{ fill: "#1a3a1a", fontSize: 8 }}
+                  tick={{ fill: "#4a6a4a", fontSize: 8 }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <YAxis
-                  tick={{ fill: "#1a3a1a", fontSize: 8 }}
+                  tick={{ fill: "#4a6a4a", fontSize: 8 }}
                   axisLine={false}
                   tickLine={false}
                   tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
@@ -177,7 +177,7 @@ export default function NetWorth() {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                color: "#2a4a2a",
+                color: "#4a6a4a",
                 fontSize: "10px",
               }}
             >
@@ -198,7 +198,7 @@ export default function NetWorth() {
                 padding: "5px 12px",
                 fontSize: "9px",
                 letterSpacing: "0.15em",
-                color: "#2a4a2a",
+                color: "#4a6a4a",
                 display: "flex",
                 justifyContent: "space-between",
               }}
@@ -219,7 +219,7 @@ export default function NetWorth() {
                         marginBottom: "2px",
                       }}
                     >
-                      <span style={{ color: "#2a4a2a" }}>{a.name}</span>
+                      <span style={{ color: "#4a6a4a" }}>{a.name}</span>
                       <span style={{ color: "#e8f0e8" }}>{fmt(a.balance)}</span>
                     </div>
                     <div style={{ height: "5px", background: "#080f08", border: "1px solid #0f1f0f" }}>
@@ -247,7 +247,7 @@ export default function NetWorth() {
                 padding: "5px 12px",
                 fontSize: "9px",
                 letterSpacing: "0.15em",
-                color: "#2a4a2a",
+                color: "#4a6a4a",
                 display: "flex",
                 justifyContent: "space-between",
               }}
@@ -271,7 +271,7 @@ export default function NetWorth() {
                         marginBottom: "2px",
                       }}
                     >
-                      <span style={{ color: "#2a4a2a" }}>{l.name}</span>
+                      <span style={{ color: "#4a6a4a" }}>{l.name}</span>
                       <span style={{ color: "#cc3333" }}>{fmt(Math.abs(l.balance))}</span>
                     </div>
                     <div style={{ height: "5px", background: "#080f08", border: "1px solid #0f1f0f" }}>
@@ -281,7 +281,7 @@ export default function NetWorth() {
                 );
               })}
               {(!nw?.breakdown.liabilities || nw.breakdown.liabilities.length === 0) && (
-                <div style={{ padding: "12px 0", color: "#2a4a2a", fontSize: "10px", textAlign: "center" }}>
+                <div style={{ padding: "12px 0", color: "#4a6a4a", fontSize: "10px", textAlign: "center" }}>
                   NO LIABILITIES
                 </div>
               )}
@@ -299,7 +299,7 @@ export default function NetWorth() {
             padding: "5px 12px",
             fontSize: "9px",
             letterSpacing: "0.15em",
-            color: "#2a4a2a",
+            color: "#4a6a4a",
           }}
         >
           MILESTONES
@@ -317,7 +317,7 @@ export default function NetWorth() {
             padding: "5px 12px",
             fontSize: "9px",
             letterSpacing: "0.15em",
-            color: "#2a4a2a",
+            color: "#4a6a4a",
           }}
         >
           SNAPSHOTS
@@ -334,7 +334,7 @@ export default function NetWorth() {
                 borderBottom: "1px solid #080f08",
               }}
             >
-              <span style={{ color: "#1a3a1a" }}>
+              <span style={{ color: "#4a6a4a" }}>
                 {new Date(s.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
               </span>
               <span style={{ color: "#e8f0e8" }}>{fmt(s.net_worth)}</span>
@@ -384,7 +384,7 @@ function MilestoneRow({
           marginBottom: "3px",
         }}
       >
-        <span style={{ color: "#2a4a2a" }}>{label}</span>
+        <span style={{ color: "#4a6a4a" }}>{label}</span>
         <span style={{ color: "#e8f0e8" }}>{value}</span>
       </div>
       <div style={{ height: "5px", background: "#080f08", border: "1px solid #0f1f0f" }}>
