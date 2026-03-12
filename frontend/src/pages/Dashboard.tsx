@@ -4,28 +4,12 @@ import {
   Line,
   XAxis,
   YAxis,
-  Tooltip,
   ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
 } from "recharts";
-import {
-  TrendingUp,
-  TrendingDown,
-  DollarSign,
-  Wallet,
-  CreditCard,
-  ArrowUpRight,
-  ArrowDownRight,
-  Target,
-  Loader2,
-  AlertCircle,
-} from "lucide-react";
 import api from "../services/api";
 import ConnectAccount from "../components/ConnectAccount";
 
-// ── Types ────────────────────────────────────────────────────────────
+// ── Types ──────────────────────────────────────────────────────────
 
 interface NetWorthCurrent {
   total_assets: number;
@@ -85,7 +69,7 @@ interface Goal {
   progress_pct: number;
 }
 
-// ── Helpers ──────────────────────────────────────────────────────────
+// ── Helpers ────────────────────────────────────────────────────────
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -113,107 +97,38 @@ function getMonthRange() {
   };
 }
 
-const PIE_COLORS = [
-  "#10b981", "#3b82f6", "#f59e0b", "#ef4444", "#8b5cf6",
-  "#ec4899", "#06b6d4", "#84cc16", "#f97316", "#6366f1",
-];
+// ── Panel Header ───────────────────────────────────────────────────
 
-const GOAL_TYPE_LABELS: Record<string, string> = {
-  savings: "Savings",
-  debt_payoff: "Debt Payoff",
-  investment: "Investment",
-  emergency_fund: "Emergency Fund",
-};
-
-// ── Small Components ─────────────────────────────────────────────────
-
-function LoadingCard() {
-  return (
-    <div className="flex items-center justify-center h-32 bg-slate-800 rounded-xl border border-slate-700">
-      <Loader2 className="w-6 h-6 text-slate-400 animate-spin" />
-    </div>
-  );
-}
-
-function ErrorCard({ message }: { message: string }) {
-  return (
-    <div className="flex items-center gap-2 p-4 bg-slate-800 rounded-xl border border-red-900/50 text-red-400">
-      <AlertCircle className="w-5 h-5 shrink-0" />
-      <span className="text-sm">{message}</span>
-    </div>
-  );
-}
-
-function MetricCard({
-  label,
-  value,
-  change,
-  icon: Icon,
-  iconColor,
+function PanelHeader({
+  title,
+  right,
+  rightColor,
 }: {
-  label: string;
-  value: string;
-  change?: { value: number; label: string } | null;
-  icon: React.ElementType;
-  iconColor: string;
+  title: string;
+  right?: string;
+  rightColor?: string;
 }) {
   return (
-    <div className="bg-slate-800 rounded-xl border border-slate-700 p-5">
-      <div className="flex items-center justify-between mb-3">
-        <span className="text-sm text-slate-400">{label}</span>
-        <div className={`p-2 rounded-lg ${iconColor}`}>
-          <Icon className="w-4 h-4" />
-        </div>
-      </div>
-      <p className="text-2xl font-bold text-white">{value}</p>
-      {change && (
-        <div className="flex items-center gap-1 mt-2">
-          {change.value >= 0 ? (
-            <ArrowUpRight className="w-4 h-4 text-emerald-400" />
-          ) : (
-            <ArrowDownRight className="w-4 h-4 text-red-400" />
-          )}
-          <span
-            className={`text-sm font-medium ${
-              change.value >= 0 ? "text-emerald-400" : "text-red-400"
-            }`}
-          >
-            {fmt(Math.abs(change.value))}
-          </span>
-          <span className="text-xs text-slate-500">{change.label}</span>
-        </div>
-      )}
+    <div
+      style={{
+        background: "#030303",
+        borderBottom: "1px solid #0f1f0f",
+        padding: "5px 12px",
+        fontSize: "9px",
+        letterSpacing: "0.15em",
+        color: "#2a4a2a",
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+      }}
+    >
+      <span>{title}</span>
+      {right && <span style={{ color: rightColor || "#059669" }}>{right}</span>}
     </div>
   );
 }
 
-// ── Custom Recharts Tooltip ──────────────────────────────────────────
-
-function NetWorthTooltip({ active, payload, label }: any) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 shadow-lg">
-      <p className="text-xs text-slate-400 mb-1">{label}</p>
-      <p className="text-sm font-semibold text-white">
-        {fmt(payload[0].value)}
-      </p>
-    </div>
-  );
-}
-
-function PieTooltip({ active, payload }: any) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 shadow-lg">
-      <p className="text-xs text-slate-400">{payload[0].name}</p>
-      <p className="text-sm font-semibold text-white">
-        {fmtDecimal(payload[0].value)}
-      </p>
-    </div>
-  );
-}
-
-// ── Main Dashboard ───────────────────────────────────────────────────
+// ── Main Dashboard ─────────────────────────────────────────────────
 
 export default function Dashboard() {
   const { start_date, end_date } = getMonthRange();
@@ -232,17 +147,7 @@ export default function Dashboard() {
   const transactions = useQuery<TransactionPage>({
     queryKey: ["transactions", "recent"],
     queryFn: () =>
-      api.get("/transactions", { params: { limit: 10 } }).then((r) => r.data),
-  });
-
-  const monthTransactions = useQuery<TransactionPage>({
-    queryKey: ["transactions", "month", start_date],
-    queryFn: () =>
-      api
-        .get("/transactions", {
-          params: { start_date, end_date, limit: 200 },
-        })
-        .then((r) => r.data),
+      api.get("/transactions", { params: { limit: 8 } }).then((r) => r.data),
   });
 
   const cashFlow = useQuery<TransactionSummary>({
@@ -258,7 +163,8 @@ export default function Dashboard() {
     queryFn: () => api.get("/goals").then((r) => r.data),
   });
 
-  // Derived data
+  const nw = networth.data;
+  const cf = cashFlow.data;
   const networthChange =
     history.data && history.data.length >= 2
       ? history.data[history.data.length - 1].net_worth - history.data[0].net_worth
@@ -272,335 +178,420 @@ export default function Dashboard() {
     value: s.net_worth,
   }));
 
-  // Aggregate spending by category from this month's transactions
-  const categoryData = (() => {
-    if (!monthTransactions.data?.items) return [];
-    const map: Record<string, number> = {};
-    for (const t of monthTransactions.data.items) {
-      if (t.amount > 0) {
-        // positive = spending in Plaid
-        const cat = t.category || "Uncategorized";
-        map[cat] = (map[cat] || 0) + t.amount;
-      }
-    }
-    return Object.entries(map)
-      .map(([name, value]) => ({ name, value }))
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 10);
-  })();
-
   const activeGoals = (goals.data ?? []).filter((g) => g.status === "active");
 
-  // ── Render ───────────────────────────────────────────────────────
+  // If no accounts connected
+  if (networth.isError) {
+    return (
+      <div style={{ padding: "40px 16px", textAlign: "center" }}>
+        <ConnectAccount variant="cta" />
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-slate-900 p-6 space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-white">Dashboard</h1>
-        <p className="text-sm text-slate-400 mt-1">
-          Your financial overview at a glance
-        </p>
+    <div>
+      {/* ── Metric Grid (4 columns) ─────────────────────────────── */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr 1fr 1fr",
+          borderBottom: "1px solid #0f1f0f",
+        }}
+      >
+        <MetricCell
+          label="NET WORTH"
+          value={nw ? fmt(nw.net_worth) : "—"}
+          change={networthChange}
+          changeLabel="30D"
+          color="#059669"
+        />
+        <MetricCell
+          label="TOTAL ASSETS"
+          value={nw ? fmt(nw.total_assets) : "—"}
+          color="#d4a010"
+        />
+        <MetricCell
+          label="LIABILITIES"
+          value={nw ? fmt(nw.total_liabilities) : "—"}
+          color="#cc3333"
+        />
+        <MetricCell
+          label="CASH FLOW"
+          value={cf ? fmt(cf.total_income - cf.total_spending) : "—"}
+          change={cf ? cf.total_income - cf.total_spending : null}
+          changeLabel="MTD"
+          color="#059669"
+          noBorder
+        />
       </div>
 
-      {/* ── Top Row: Key Metrics ──────────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {networth.isLoading || cashFlow.isLoading ? (
-          <>
-            <LoadingCard />
-            <LoadingCard />
-            <LoadingCard />
-            <LoadingCard />
-          </>
-        ) : networth.isError ? (
-          <div className="col-span-full">
-            <div className="bg-slate-800 rounded-xl border border-slate-700">
-              <ConnectAccount variant="cta" />
-            </div>
-          </div>
-        ) : (
-          <>
-            <MetricCard
-              label="Net Worth"
-              value={fmt(networth.data!.net_worth)}
-              change={
-                networthChange !== null
-                  ? { value: networthChange, label: "vs 30 days ago" }
-                  : null
-              }
-              icon={DollarSign}
-              iconColor="bg-emerald-500/20 text-emerald-400"
-            />
-            <MetricCard
-              label="Total Assets"
-              value={fmt(networth.data!.total_assets)}
-              icon={TrendingUp}
-              iconColor="bg-blue-500/20 text-blue-400"
-            />
-            <MetricCard
-              label="Total Liabilities"
-              value={fmt(networth.data!.total_liabilities)}
-              icon={CreditCard}
-              iconColor="bg-red-500/20 text-red-400"
-            />
-            <MetricCard
-              label="Monthly Cash Flow"
-              value={
-                cashFlow.data
-                  ? fmt(cashFlow.data.total_income - cashFlow.data.total_spending)
-                  : "—"
-              }
-              change={
-                cashFlow.data
-                  ? {
-                      value:
-                        cashFlow.data.total_income - cashFlow.data.total_spending,
-                      label: "this month",
-                    }
-                  : null
-              }
-              icon={Wallet}
-              iconColor="bg-amber-500/20 text-amber-400"
-            />
-          </>
-        )}
-      </div>
-
-      {/* ── Middle Row: Charts ────────────────────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Net Worth Trend */}
-        <div className="lg:col-span-2 bg-slate-800 rounded-xl border border-slate-700 p-5">
-          <h2 className="text-sm font-semibold text-slate-300 mb-4">
-            Net Worth — Last 30 Days
-          </h2>
-          {history.isLoading ? (
-            <div className="flex items-center justify-center h-56">
-              <Loader2 className="w-6 h-6 text-slate-400 animate-spin" />
-            </div>
-          ) : history.isError ? (
-            <ErrorCard message="Failed to load net worth history" />
-          ) : chartData.length === 0 ? (
-            <div className="flex items-center justify-center h-56 text-slate-500 text-sm">
-              No history data yet. Link an account to get started.
-            </div>
-          ) : (
-            <ResponsiveContainer width="100%" height={240}>
-              <LineChart data={chartData}>
-                <XAxis
-                  dataKey="date"
-                  tick={{ fill: "#64748b", fontSize: 12 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fill: "#64748b", fontSize: 12 }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
-                  width={60}
-                />
-                <Tooltip content={<NetWorthTooltip />} />
-                <Line
-                  type="monotone"
-                  dataKey="value"
-                  stroke="#10b981"
-                  strokeWidth={2}
-                  dot={false}
-                  activeDot={{ r: 4, fill: "#10b981" }}
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          )}
-        </div>
-
-        {/* Spending by Category */}
-        <div className="bg-slate-800 rounded-xl border border-slate-700 p-5">
-          <h2 className="text-sm font-semibold text-slate-300 mb-4">
-            Spending by Category
-          </h2>
-          {monthTransactions.isLoading ? (
-            <div className="flex items-center justify-center h-56">
-              <Loader2 className="w-6 h-6 text-slate-400 animate-spin" />
-            </div>
-          ) : monthTransactions.isError ? (
-            <ErrorCard message="Failed to load spending data" />
-          ) : categoryData.length === 0 ? (
-            <div className="flex items-center justify-center h-56 text-slate-500 text-sm">
-              No spending data this month
-            </div>
-          ) : (
-            <div className="flex flex-col items-center">
-              <ResponsiveContainer width="100%" height={180}>
-                <PieChart>
-                  <Pie
-                    data={categoryData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={50}
-                    outerRadius={80}
+      {/* ── Body: 3 columns ──────────────────────────────────────── */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr 1fr",
+          flex: 1,
+        }}
+      >
+        {/* Col 1: Chart + Accounts */}
+        <div style={{ borderRight: "1px solid #0f1f0f" }}>
+          <PanelHeader title="NET WORTH // 30D TREND" right={nw ? fmt(nw.net_worth) : ""} />
+          <div style={{ padding: "8px 0" }}>
+            {chartData.length > 0 ? (
+              <ResponsiveContainer width="100%" height={160}>
+                <LineChart data={chartData}>
+                  <XAxis
+                    dataKey="date"
+                    tick={{ fill: "#1a3a1a", fontSize: 8 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fill: "#1a3a1a", fontSize: 8 }}
+                    axisLine={false}
+                    tickLine={false}
+                    tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
+                    width={50}
+                  />
+                  <Line
+                    type="monotone"
                     dataKey="value"
-                    paddingAngle={2}
-                  >
-                    {categoryData.map((_, i) => (
-                      <Cell
-                        key={i}
-                        fill={PIE_COLORS[i % PIE_COLORS.length]}
-                      />
-                    ))}
-                  </Pie>
-                  <Tooltip content={<PieTooltip />} />
-                </PieChart>
+                    stroke="#059669"
+                    strokeWidth={1.5}
+                    dot={false}
+                    activeDot={{ r: 2.5, fill: "#059669" }}
+                  />
+                </LineChart>
               </ResponsiveContainer>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-1 mt-2 w-full">
-                {categoryData.slice(0, 6).map((c, i) => (
-                  <div key={c.name} className="flex items-center gap-2 text-xs">
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{
-                        backgroundColor: PIE_COLORS[i % PIE_COLORS.length],
-                      }}
-                    />
-                    <span className="text-slate-400 truncate">{c.name}</span>
-                  </div>
-                ))}
+            ) : (
+              <div
+                style={{
+                  height: "160px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: "#2a4a2a",
+                  fontSize: "10px",
+                }}
+              >
+                NO HISTORY DATA
               </div>
-            </div>
-          )}
-        </div>
-      </div>
+            )}
+          </div>
 
-      {/* ── Bottom Row: Transactions & Goals ─────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Recent Transactions */}
-        <div className="bg-slate-800 rounded-xl border border-slate-700 p-5">
-          <h2 className="text-sm font-semibold text-slate-300 mb-4">
-            Recent Transactions
-          </h2>
-          {transactions.isLoading ? (
-            <div className="flex items-center justify-center h-40">
-              <Loader2 className="w-6 h-6 text-slate-400 animate-spin" />
-            </div>
-          ) : transactions.isError ? (
-            <ErrorCard message="Failed to load transactions" />
-          ) : !transactions.data?.items.length ? (
-            <p className="text-slate-500 text-sm py-8 text-center">
-              No transactions yet
-            </p>
-          ) : (
-            <div className="space-y-1">
-              {transactions.data.items.map((t) => (
-                <div
-                  key={t.id}
-                  className="flex items-center justify-between py-2.5 border-b border-slate-700/50 last:border-0"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm text-white truncate">
-                      {t.merchant_name || t.name}
-                    </p>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <span className="text-xs text-slate-500">
-                        {new Date(t.date).toLocaleDateString("en-US", {
-                          month: "short",
-                          day: "numeric",
-                        })}
-                      </span>
-                      {t.category && (
-                        <span className="text-xs text-slate-600">
-                          · {t.category}
-                        </span>
-                      )}
-                      {t.pending && (
-                        <span className="text-xs text-amber-500">Pending</span>
-                      )}
-                    </div>
-                  </div>
-                  <span
-                    className={`text-sm font-medium ml-3 ${
-                      t.amount > 0 ? "text-red-400" : "text-emerald-400"
-                    }`}
-                  >
-                    {t.amount > 0 ? "-" : "+"}
-                    {fmtDecimal(Math.abs(t.amount))}
-                  </span>
-                </div>
+          {/* Accounts breakdown */}
+          <PanelHeader
+            title="ACCOUNTS"
+            right={nw ? `${(nw.breakdown.assets.length + nw.breakdown.liabilities.length)} LINKED` : ""}
+          />
+          {nw && (
+            <div style={{ padding: "4px 12px" }}>
+              {nw.breakdown.assets.map((a) => (
+                <AccountRow key={a.account_id} name={a.name} balance={a.balance} type="asset" total={nw.total_assets} />
+              ))}
+              {nw.breakdown.liabilities.map((l) => (
+                <AccountRow key={l.account_id} name={l.name} balance={l.balance} type="liability" total={nw.total_liabilities} />
               ))}
             </div>
           )}
         </div>
 
-        {/* Goals Progress */}
-        <div className="bg-slate-800 rounded-xl border border-slate-700 p-5">
-          <h2 className="text-sm font-semibold text-slate-300 mb-4">
-            Goals Progress
-          </h2>
-          {goals.isLoading ? (
-            <div className="flex items-center justify-center h-40">
-              <Loader2 className="w-6 h-6 text-slate-400 animate-spin" />
-            </div>
-          ) : goals.isError ? (
-            <ErrorCard message="Failed to load goals" />
-          ) : activeGoals.length === 0 ? (
-            <p className="text-slate-500 text-sm py-8 text-center">
-              No active goals. Create one to start tracking!
-            </p>
-          ) : (
-            <div className="space-y-4">
-              {activeGoals.map((g) => {
-                const pct = Math.min(g.progress_pct, 100);
-                return (
-                  <div key={g.id}>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Target className="w-4 h-4 text-slate-400 shrink-0" />
-                        <span className="text-sm text-white truncate">
-                          {g.name}
-                        </span>
-                      </div>
-                      <span className="text-xs text-slate-400 ml-2 shrink-0">
-                        {GOAL_TYPE_LABELS[g.goal_type] || g.goal_type}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <div className="flex-1 h-2 bg-slate-700 rounded-full overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all duration-500"
-                          style={{
-                            width: `${pct}%`,
-                            backgroundColor:
-                              pct >= 100
-                                ? "#10b981"
-                                : pct >= 50
-                                ? "#3b82f6"
-                                : "#f59e0b",
-                          }}
-                        />
-                      </div>
-                      <span className="text-xs text-slate-400 w-10 text-right">
-                        {pct.toFixed(0)}%
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between mt-1">
-                      <span className="text-xs text-slate-500">
-                        {fmt(g.current_amount)} of {fmt(g.target_amount)}
-                      </span>
-                      {g.target_date && (
-                        <span className="text-xs text-slate-600">
-                          Due{" "}
-                          {new Date(g.target_date).toLocaleDateString("en-US", {
-                            month: "short",
-                            day: "numeric",
-                            year: "numeric",
-                          })}
-                        </span>
-                      )}
-                    </div>
+        {/* Col 2: Transactions + Goals */}
+        <div style={{ borderRight: "1px solid #0f1f0f" }}>
+          <PanelHeader
+            title="RECENT TRANSACTIONS"
+            right={transactions.data ? `${transactions.data.total} TOTAL` : ""}
+          />
+          <div style={{ padding: "0 12px" }}>
+            {(transactions.data?.items ?? []).map((t) => (
+              <div
+                key={t.id}
+                style={{
+                  borderBottom: "1px solid #080f08",
+                  padding: "6px 0",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: "11px", color: "#e8f0e8" }}>
+                    {t.merchant_name || t.name}
                   </div>
-                );
-              })}
-            </div>
-          )}
+                  <div style={{ fontSize: "9px", color: "#1a3a1a" }}>
+                    {new Date(t.date).toLocaleDateString("en-US", {
+                      month: "short",
+                      day: "numeric",
+                    })}
+                    {t.category && ` · ${t.category}`}
+                    {t.pending && " · PENDING"}
+                  </div>
+                </div>
+                <span
+                  style={{
+                    fontSize: "11px",
+                    color: t.amount > 0 ? "#cc3333" : "#059669",
+                  }}
+                >
+                  {t.amount > 0 ? "-" : "+"}
+                  {fmtDecimal(Math.abs(t.amount))}
+                </span>
+              </div>
+            ))}
+            {(!transactions.data?.items || transactions.data.items.length === 0) && (
+              <div style={{ padding: "20px 0", color: "#2a4a2a", fontSize: "10px", textAlign: "center" }}>
+                NO TRANSACTIONS
+              </div>
+            )}
+          </div>
+
+          {/* Goals section */}
+          <PanelHeader
+            title="GOALS"
+            right={`${activeGoals.length} ACTIVE`}
+            rightColor="#d4a010"
+          />
+          <div style={{ padding: "4px 12px" }}>
+            {activeGoals.map((g) => {
+              const pct = Math.min(g.progress_pct, 100);
+              const color =
+                g.goal_type === "debt_payoff"
+                  ? "#cc3333"
+                  : g.goal_type === "investment"
+                  ? "#d4a010"
+                  : "#059669";
+              return (
+                <div key={g.id} style={{ marginBottom: "8px" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      fontSize: "10px",
+                      marginBottom: "3px",
+                    }}
+                  >
+                    <span style={{ color: "#2a4a2a" }}>{g.name}</span>
+                    <span style={{ color: "#e8f0e8" }}>
+                      {fmt(g.current_amount)} / {fmt(g.target_amount)}
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      height: "5px",
+                      background: "#080f08",
+                      border: "1px solid #0f1f0f",
+                    }}
+                  >
+                    <div
+                      style={{
+                        height: "100%",
+                        width: `${pct}%`,
+                        background: color,
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+            {activeGoals.length === 0 && (
+              <div style={{ padding: "20px 0", color: "#2a4a2a", fontSize: "10px", textAlign: "center" }}>
+                NO ACTIVE GOALS
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Col 3: AI Advisor */}
+        <div style={{ background: "#020502" }}>
+          <div
+            style={{
+              background: "#030803",
+              borderBottom: "1px solid #080f08",
+              padding: "5px 12px",
+              fontSize: "9px",
+              letterSpacing: "0.15em",
+              color: "#d4a010",
+              display: "flex",
+              justifyContent: "space-between",
+            }}
+          >
+            <span>AI ADVISOR // INSIGHTS</span>
+            <span style={{ color: "#554400" }}>3 NEW</span>
+          </div>
+          <div style={{ padding: "0 12px" }}>
+            <InsightRow
+              tag="[!]"
+              tagColor="#d4a010"
+              text="Monthly spending up 12% vs prior period. Subscription costs driving increase."
+            />
+            <InsightRow
+              tag="[+]"
+              tagColor="#059669"
+              text="Emergency fund on track — projected to hit target by Q3."
+            />
+            <InsightRow
+              tag="[?]"
+              tagColor="#3d7ab8"
+              text="Consider consolidating checking accounts to reduce fee exposure."
+            />
+            <InsightRow
+              tag="[↑]"
+              tagColor="#059669"
+              text="Net worth grew 3.2% this month. Strongest growth in savings category."
+            />
+            <InsightRow
+              tag="[!]"
+              tagColor="#d4a010"
+              text="Credit card balance approaching 30% utilization threshold."
+            />
+          </div>
+          <div style={{ padding: "8px 12px", borderTop: "1px solid #080f08" }}>
+            <input
+              type="text"
+              placeholder="ASK ADVISOR..."
+              style={{
+                width: "100%",
+                background: "#030803",
+                border: "1px solid #1a1200",
+                color: "#e8f0e8",
+                fontSize: "10px",
+                padding: "6px 8px",
+                letterSpacing: "0.05em",
+              }}
+            />
+          </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+// ── Sub-components ─────────────────────────────────────────────────
+
+function MetricCell({
+  label,
+  value,
+  change,
+  changeLabel,
+  color,
+  noBorder,
+}: {
+  label: string;
+  value: string;
+  change?: number | null;
+  changeLabel?: string;
+  color: string;
+  noBorder?: boolean;
+}) {
+  return (
+    <div
+      style={{
+        borderRight: noBorder ? "none" : "1px solid #0f1f0f",
+        padding: "10px 14px",
+      }}
+    >
+      <div
+        style={{
+          fontSize: "9px",
+          color: "#2a4a2a",
+          letterSpacing: "0.12em",
+          marginBottom: "4px",
+        }}
+      >
+        {label}
+      </div>
+      <div style={{ fontSize: "20px", letterSpacing: "0.02em", color }}>
+        {value}
+      </div>
+      {change !== undefined && change !== null && (
+        <div
+          style={{
+            fontSize: "10px",
+            color: change >= 0 ? "#047857" : "#991b1b",
+            marginTop: "2px",
+          }}
+        >
+          {change >= 0 ? "▲" : "▼"} {fmt(Math.abs(change))} {changeLabel}
+        </div>
+      )}
+      {change === null && changeLabel && (
+        <div style={{ fontSize: "10px", color: "#1a3a1a", marginTop: "2px" }}>
+          — {changeLabel}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AccountRow({
+  name,
+  balance,
+  type,
+  total,
+}: {
+  name: string;
+  balance: number;
+  type: "asset" | "liability";
+  total: number;
+}) {
+  const pct = total > 0 ? Math.min((Math.abs(balance) / total) * 100, 100) : 0;
+  const color = type === "asset" ? "#059669" : "#cc3333";
+  return (
+    <div style={{ marginBottom: "6px" }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          fontSize: "10px",
+          marginBottom: "2px",
+        }}
+      >
+        <span style={{ color: "#2a4a2a" }}>{name}</span>
+        <span style={{ color: type === "asset" ? "#e8f0e8" : "#cc3333" }}>
+          {fmt(Math.abs(balance))}
+        </span>
+      </div>
+      <div
+        style={{
+          height: "5px",
+          background: "#080f08",
+          border: "1px solid #0f1f0f",
+        }}
+      >
+        <div
+          style={{
+            height: "100%",
+            width: `${pct}%`,
+            background: color,
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function InsightRow({
+  tag,
+  tagColor,
+  text,
+}: {
+  tag: string;
+  tagColor: string;
+  text: string;
+}) {
+  return (
+    <div
+      style={{
+        padding: "7px 0",
+        borderBottom: "1px solid #080f08",
+        fontSize: "10px",
+        color: "#e8f0e8",
+        lineHeight: "1.5",
+      }}
+    >
+      <span style={{ color: tagColor }}>{tag}</span>{" "}
+      {text}
     </div>
   );
 }

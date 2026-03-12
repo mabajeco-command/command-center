@@ -5,6 +5,7 @@ import Accounts from "./pages/Accounts";
 import Transactions from "./pages/Transactions";
 import NetWorth from "./pages/NetWorth";
 import Goals from "./pages/Goals";
+import AIAdvisor from "./pages/AIAdvisor";
 import SettingsPage from "./pages/SettingsPage";
 
 export default function App() {
@@ -17,6 +18,7 @@ export default function App() {
           <Route path="/transactions" element={<Transactions />} />
           <Route path="/networth" element={<NetWorth />} />
           <Route path="/goals" element={<Goals />} />
+          <Route path="/advisor" element={<AIAdvisor />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Routes>

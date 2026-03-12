@@ -1,9 +1,7 @@
 import { useEffect } from "react";
-import { Landmark, Loader2, CheckCircle2, AlertCircle, X } from "lucide-react";
 import { usePlaidLink } from "../hooks/usePlaidLink";
 
 interface ConnectAccountProps {
-  /** Render a larger CTA for empty states vs a compact button */
   variant?: "default" | "cta";
 }
 
@@ -12,7 +10,6 @@ export default function ConnectAccount({
 }: ConnectAccountProps) {
   const { open, loading, error, success, clearMessages } = usePlaidLink();
 
-  // Auto-dismiss success toast after 5 seconds
   useEffect(() => {
     if (!success) return;
     const timer = setTimeout(clearMessages, 5000);
@@ -21,35 +18,44 @@ export default function ConnectAccount({
 
   if (variant === "cta") {
     return (
-      <div className="flex flex-col items-center justify-center py-12 px-6">
-        <div className="p-4 rounded-full bg-brand-gold/10 mb-4">
-          <Landmark className="w-8 h-8 text-brand-gold" />
+      <div style={{ textAlign: "center", padding: "40px 16px" }}>
+        <div
+          style={{
+            fontSize: "12px",
+            color: "#e8f0e8",
+            letterSpacing: "0.15em",
+            marginBottom: "8px",
+          }}
+        >
+          CONNECT YOUR FIRST ACCOUNT
         </div>
-        <h3 className="text-lg font-semibold text-white mb-2">
-          Connect Your First Account
-        </h3>
-        <p className="text-sm text-slate-400 text-center max-w-sm mb-6">
-          Link a bank account to start tracking your balances, transactions, and
-          net worth automatically.
-        </p>
+        <div
+          style={{
+            fontSize: "10px",
+            color: "#2a4a2a",
+            marginBottom: "16px",
+            maxWidth: "400px",
+            margin: "0 auto 16px",
+          }}
+        >
+          Link a bank account to start tracking balances, transactions, and net worth.
+        </div>
         <button
           onClick={open}
           disabled={loading}
-          className="inline-flex items-center gap-2 px-5 py-2.5 bg-brand-gold text-brand-navy font-semibold rounded-lg hover:bg-brand-gold/90 transition disabled:opacity-50"
+          style={{
+            fontSize: "9px",
+            letterSpacing: "0.1em",
+            padding: "6px 16px",
+            color: "#059669",
+            border: "1px solid #1a3a1a",
+            background: "transparent",
+            cursor: "pointer",
+          }}
         >
-          {loading ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <Landmark className="w-4 h-4" />
-          )}
-          {loading ? "Connecting..." : "Connect Bank Account"}
+          {loading ? "CONNECTING..." : "+ CONNECT BANK ACCOUNT"}
         </button>
-
-        <Toast
-          error={error}
-          success={success}
-          onDismiss={clearMessages}
-        />
+        <Toast error={error} success={success} onDismiss={clearMessages} />
       </div>
     );
   }
@@ -59,16 +65,18 @@ export default function ConnectAccount({
       <button
         onClick={open}
         disabled={loading}
-        className="inline-flex items-center gap-2 px-4 py-2 bg-brand-gold text-brand-navy font-semibold rounded-lg text-sm hover:bg-brand-gold/90 transition disabled:opacity-50"
+        style={{
+          fontSize: "9px",
+          letterSpacing: "0.1em",
+          padding: "4px 12px",
+          color: "#059669",
+          border: "1px solid #1a3a1a",
+          background: "transparent",
+          cursor: "pointer",
+        }}
       >
-        {loading ? (
-          <Loader2 className="w-4 h-4 animate-spin" />
-        ) : (
-          <Landmark className="w-4 h-4" />
-        )}
-        {loading ? "Connecting..." : "Connect Account"}
+        {loading ? "CONNECTING..." : "+ CONNECT ACCOUNT"}
       </button>
-
       <Toast error={error} success={success} onDismiss={clearMessages} />
     </div>
   );
@@ -88,20 +96,33 @@ function Toast({
   const isError = !!error;
   return (
     <div
-      className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg border ${
-        isError
-          ? "bg-red-950 border-red-800 text-red-300"
-          : "bg-emerald-950 border-emerald-800 text-emerald-300"
-      }`}
+      style={{
+        position: "fixed",
+        bottom: "40px",
+        right: "16px",
+        zIndex: 50,
+        display: "flex",
+        alignItems: "center",
+        gap: "8px",
+        padding: "6px 12px",
+        fontSize: "10px",
+        color: isError ? "#cc3333" : "#059669",
+        background: "#030303",
+        border: `1px solid ${isError ? "#3a1a1a" : "#1a3a1a"}`,
+      }}
     >
-      {isError ? (
-        <AlertCircle className="w-5 h-5 shrink-0" />
-      ) : (
-        <CheckCircle2 className="w-5 h-5 shrink-0" />
-      )}
-      <span className="text-sm">{error || success}</span>
-      <button onClick={onDismiss} className="ml-2 hover:opacity-70">
-        <X className="w-4 h-4" />
+      <span>{error || success}</span>
+      <button
+        onClick={onDismiss}
+        style={{
+          color: "#2a4a2a",
+          background: "transparent",
+          border: "none",
+          cursor: "pointer",
+          fontSize: "10px",
+        }}
+      >
+        ✕
       </button>
     </div>
   );

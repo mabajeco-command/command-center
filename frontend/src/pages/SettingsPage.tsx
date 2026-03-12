@@ -1,29 +1,449 @@
+import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import api from "../services/api";
 import ConnectAccount from "../components/ConnectAccount";
 
+interface NetWorthCurrent {
+  breakdown: {
+    assets: { account_id: number; name: string; type: string; balance: number }[];
+    liabilities: { account_id: number; name: string; type: string; balance: number }[];
+  };
+}
+
+type SettingsTab =
+  | "accounts"
+  | "profile"
+  | "sync"
+  | "ai"
+  | "notifications"
+  | "export"
+  | "danger";
+
+const NAV_ITEMS: { id: SettingsTab; label: string; danger?: boolean }[] = [
+  { id: "accounts", label: "CONNECTED ACCOUNTS" },
+  { id: "profile", label: "PROFILE" },
+  { id: "sync", label: "SYNC SETTINGS" },
+  { id: "ai", label: "AI ADVISOR" },
+  { id: "notifications", label: "NOTIFICATIONS" },
+  { id: "export", label: "EXPORT DATA" },
+  { id: "danger", label: "DANGER ZONE", danger: true },
+];
+
 export default function SettingsPage() {
+  const [activeTab, setActiveTab] = useState<SettingsTab>("accounts");
+  const queryClient = useQueryClient();
+
+  const networth = useQuery<NetWorthCurrent>({
+    queryKey: ["networth", "current"],
+    queryFn: () => api.get("/networth/current").then((r) => r.data),
+  });
+
+  const sync = useMutation({
+    mutationFn: () => api.post("/plaid/sync").then((r) => r.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries();
+    },
+  });
+
+  const allAccounts = [
+    ...(networth.data?.breakdown.assets ?? []).map((a) => ({ ...a, kind: "asset" as const })),
+    ...(networth.data?.breakdown.liabilities ?? []).map((l) => ({ ...l, kind: "liability" as const })),
+  ];
+
   return (
-    <div className="min-h-screen bg-slate-900 p-6 space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-white">Settings</h2>
-        <p className="mt-1 text-sm text-slate-400">
-          Connect accounts and manage preferences.
-        </p>
+    <div style={{ display: "flex" }}>
+      {/* Left sidenav */}
+      <div
+        style={{
+          width: "180px",
+          borderRight: "1px solid #0f1f0f",
+          minHeight: "calc(100vh - 90px)",
+        }}
+      >
+        {NAV_ITEMS.map((item) => (
+          <div
+            key={item.id}
+            onClick={() => setActiveTab(item.id)}
+            style={{
+              padding: "8px 12px",
+              fontSize: "10px",
+              letterSpacing: "0.08em",
+              cursor: "pointer",
+              color:
+                item.danger
+                  ? "#cc3333"
+                  : activeTab === item.id
+                  ? "#e8f0e8"
+                  : "#2a4a2a",
+              borderLeft:
+                activeTab === item.id
+                  ? `2px solid ${item.danger ? "#cc3333" : "#059669"}`
+                  : "2px solid transparent",
+              background: activeTab === item.id ? "#050f05" : "transparent",
+              borderBottom: "1px solid #080f08",
+            }}
+          >
+            {item.label}
+          </div>
+        ))}
       </div>
 
-      {/* Connected Accounts */}
-      <section className="bg-slate-800 rounded-xl border border-slate-700 p-6">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h3 className="text-lg font-semibold text-white">
-              Bank Accounts
-            </h3>
-            <p className="text-sm text-slate-400 mt-0.5">
-              Link bank accounts via Plaid to sync balances and transactions.
-            </p>
-          </div>
-          <ConnectAccount />
-        </div>
-      </section>
+      {/* Content area */}
+      <div style={{ flex: 1 }}>
+        {activeTab === "accounts" && (
+          <>
+            <div
+              style={{
+                background: "#030303",
+                borderBottom: "1px solid #0f1f0f",
+                padding: "5px 12px",
+                fontSize: "9px",
+                letterSpacing: "0.15em",
+                color: "#2a4a2a",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <span>CONNECTED ACCOUNTS</span>
+              <ConnectAccount />
+            </div>
+            {allAccounts.map((account) => (
+              <div
+                key={account.account_id}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "8px 12px",
+                  borderBottom: "1px solid #080f08",
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: "11px", color: "#e8f0e8" }}>{account.name}</div>
+                  <div style={{ fontSize: "9px", color: "#1a3a1a", marginTop: "2px" }}>
+                    {account.type.toUpperCase()} · LAST SYNC: JUST NOW
+                  </div>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <span
+                    style={{
+                      width: "6px",
+                      height: "6px",
+                      background: "#059669",
+                      display: "inline-block",
+                    }}
+                  />
+                  <button
+                    onClick={() => sync.mutate()}
+                    style={{
+                      fontSize: "9px",
+                      padding: "3px 8px",
+                      color: "#2a4a2a",
+                      border: "1px solid #1a2a1a",
+                      background: "transparent",
+                      cursor: "pointer",
+                      letterSpacing: "0.08em",
+                    }}
+                  >
+                    SYNC
+                  </button>
+                </div>
+              </div>
+            ))}
+            {allAccounts.length === 0 && (
+              <div style={{ padding: "40px 12px", textAlign: "center", color: "#2a4a2a", fontSize: "10px" }}>
+                NO ACCOUNTS CONNECTED
+              </div>
+            )}
+          </>
+        )}
+
+        {activeTab === "sync" && (
+          <>
+            <div
+              style={{
+                background: "#030303",
+                borderBottom: "1px solid #0f1f0f",
+                padding: "5px 12px",
+                fontSize: "9px",
+                letterSpacing: "0.15em",
+                color: "#2a4a2a",
+              }}
+            >
+              SYNC SETTINGS
+            </div>
+            <div style={{ padding: "12px" }}>
+              <ToggleRow label="AUTO-SYNC ON LAUNCH" defaultOn />
+              <ToggleRow label="SYNC TRANSACTIONS DAILY" defaultOn />
+              <ToggleRow label="DAILY NET WORTH SNAPSHOT" defaultOn={false} />
+              <ToggleRow label="SYNC NOTIFICATIONS" defaultOn={false} />
+            </div>
+            <div style={{ padding: "0 12px" }}>
+              <button
+                onClick={() => sync.mutate()}
+                disabled={sync.isPending}
+                style={{
+                  fontSize: "9px",
+                  letterSpacing: "0.1em",
+                  padding: "5px 12px",
+                  color: "#059669",
+                  border: "1px solid #1a3a1a",
+                  background: "transparent",
+                  cursor: "pointer",
+                }}
+              >
+                {sync.isPending ? "SYNCING..." : "▶ SYNC ALL NOW"}
+              </button>
+            </div>
+          </>
+        )}
+
+        {activeTab === "profile" && (
+          <>
+            <div
+              style={{
+                background: "#030303",
+                borderBottom: "1px solid #0f1f0f",
+                padding: "5px 12px",
+                fontSize: "9px",
+                letterSpacing: "0.15em",
+                color: "#2a4a2a",
+              }}
+            >
+              PROFILE
+            </div>
+            <div style={{ padding: "12px" }}>
+              <InputRow label="DISPLAY NAME" defaultValue="Mabaje Family" />
+              <InputRow label="CURRENCY" defaultValue="USD" />
+              <InputRow label="TIMEZONE" defaultValue="America/New_York" />
+            </div>
+          </>
+        )}
+
+        {activeTab === "ai" && (
+          <>
+            <div
+              style={{
+                background: "#030303",
+                borderBottom: "1px solid #0f1f0f",
+                padding: "5px 12px",
+                fontSize: "9px",
+                letterSpacing: "0.15em",
+                color: "#2a4a2a",
+              }}
+            >
+              AI ADVISOR SETTINGS
+            </div>
+            <div style={{ padding: "12px" }}>
+              <ToggleRow label="ENABLE AI INSIGHTS" defaultOn />
+              <ToggleRow label="SPENDING ALERTS" defaultOn />
+              <ToggleRow label="GOAL PROGRESS NOTIFICATIONS" defaultOn />
+              <ToggleRow label="INVESTMENT SUGGESTIONS" defaultOn={false} />
+            </div>
+          </>
+        )}
+
+        {activeTab === "notifications" && (
+          <>
+            <div
+              style={{
+                background: "#030303",
+                borderBottom: "1px solid #0f1f0f",
+                padding: "5px 12px",
+                fontSize: "9px",
+                letterSpacing: "0.15em",
+                color: "#2a4a2a",
+              }}
+            >
+              NOTIFICATIONS
+            </div>
+            <div style={{ padding: "12px" }}>
+              <ToggleRow label="LARGE TRANSACTION ALERTS" defaultOn />
+              <ToggleRow label="LOW BALANCE WARNINGS" defaultOn />
+              <ToggleRow label="GOAL MILESTONE ALERTS" defaultOn />
+              <ToggleRow label="WEEKLY SUMMARY" defaultOn={false} />
+            </div>
+          </>
+        )}
+
+        {activeTab === "export" && (
+          <>
+            <div
+              style={{
+                background: "#030303",
+                borderBottom: "1px solid #0f1f0f",
+                padding: "5px 12px",
+                fontSize: "9px",
+                letterSpacing: "0.15em",
+                color: "#2a4a2a",
+              }}
+            >
+              EXPORT DATA
+            </div>
+            <div style={{ padding: "12px" }}>
+              <div style={{ fontSize: "10px", color: "#2a4a2a", marginBottom: "12px" }}>
+                EXPORT YOUR FINANCIAL DATA IN CSV FORMAT
+              </div>
+              <div style={{ display: "flex", gap: "8px" }}>
+                <button
+                  style={{
+                    fontSize: "9px",
+                    padding: "5px 12px",
+                    color: "#059669",
+                    border: "1px solid #1a3a1a",
+                    background: "transparent",
+                    cursor: "pointer",
+                    letterSpacing: "0.08em",
+                  }}
+                >
+                  EXPORT TRANSACTIONS
+                </button>
+                <button
+                  style={{
+                    fontSize: "9px",
+                    padding: "5px 12px",
+                    color: "#059669",
+                    border: "1px solid #1a3a1a",
+                    background: "transparent",
+                    cursor: "pointer",
+                    letterSpacing: "0.08em",
+                  }}
+                >
+                  EXPORT NET WORTH
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+
+        {activeTab === "danger" && (
+          <>
+            <div
+              style={{
+                background: "#030303",
+                borderBottom: "1px solid #0f1f0f",
+                padding: "5px 12px",
+                fontSize: "9px",
+                letterSpacing: "0.15em",
+                color: "#cc3333",
+              }}
+            >
+              DANGER ZONE
+            </div>
+            <div style={{ padding: "12px" }}>
+              <div style={{ marginBottom: "16px" }}>
+                <div style={{ fontSize: "10px", color: "#cc3333", marginBottom: "4px" }}>
+                  DISCONNECT ALL ACCOUNTS
+                </div>
+                <div style={{ fontSize: "9px", color: "#2a4a2a", marginBottom: "6px" }}>
+                  This will remove all linked bank accounts and their data.
+                </div>
+                <button
+                  style={{
+                    fontSize: "9px",
+                    padding: "5px 12px",
+                    color: "#cc3333",
+                    border: "1px solid #3a1a1a",
+                    background: "transparent",
+                    cursor: "pointer",
+                    letterSpacing: "0.08em",
+                  }}
+                >
+                  DISCONNECT ALL
+                </button>
+              </div>
+              <div>
+                <div style={{ fontSize: "10px", color: "#cc3333", marginBottom: "4px" }}>
+                  RESET DATABASE
+                </div>
+                <div style={{ fontSize: "9px", color: "#2a4a2a", marginBottom: "6px" }}>
+                  Permanently delete all data including accounts, transactions, goals, and snapshots.
+                </div>
+                <button
+                  style={{
+                    fontSize: "9px",
+                    padding: "5px 12px",
+                    color: "#cc3333",
+                    border: "1px solid #3a1a1a",
+                    background: "transparent",
+                    cursor: "pointer",
+                    letterSpacing: "0.08em",
+                  }}
+                >
+                  RESET ALL DATA
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ToggleRow({ label, defaultOn }: { label: string; defaultOn: boolean }) {
+  const [on, setOn] = useState(defaultOn);
+  return (
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        padding: "6px 0",
+        borderBottom: "1px solid #080f08",
+      }}
+    >
+      <span style={{ fontSize: "10px", color: "#e8f0e8", letterSpacing: "0.05em" }}>
+        {label}
+      </span>
+      <div
+        onClick={() => setOn(!on)}
+        style={{
+          width: "32px",
+          height: "16px",
+          background: on ? "#059669" : "#1a3a1a",
+          cursor: "pointer",
+          position: "relative",
+          display: "flex",
+          alignItems: "center",
+        }}
+      >
+        <div
+          style={{
+            width: "12px",
+            height: "12px",
+            background: "#ffffff",
+            position: "absolute",
+            left: on ? "18px" : "2px",
+            transition: "left 0.15s",
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function InputRow({ label, defaultValue }: { label: string; defaultValue: string }) {
+  const [value, setValue] = useState(defaultValue);
+  return (
+    <div style={{ marginBottom: "8px" }}>
+      <div style={{ fontSize: "9px", color: "#2a4a2a", letterSpacing: "0.1em", marginBottom: "3px" }}>
+        {label}
+      </div>
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        style={{
+          width: "250px",
+          background: "#000000",
+          border: "1px solid #0f1f0f",
+          color: "#e8f0e8",
+          fontSize: "10px",
+          padding: "4px 6px",
+        }}
+      />
     </div>
   );
 }
