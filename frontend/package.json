@@ -2,10 +2,12 @@
   "name": "mabajeco-command-frontend",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
-    "start": "react-scripts start",
-    "build": "react-scripts build",
-    "test": "react-scripts test"
+    "dev": "vite --port 8100",
+    "start": "vite --port 8100",
+    "build": "tsc && vite build",
+    "preview": "vite preview --port 8100"
   },
   "dependencies": {
     "react": "^18.3.1",
@@ -23,10 +25,7 @@
     "postcss": "^8.4.49",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
-    "react-scripts": "5.0.1"
-  },
-  "browserslist": {
-    "production": [">0.2%", "not dead", "not op_mini all"],
-    "development": ["last 1 chrome version", "last 1 firefox version", "last 1 safari version"]
+    "vite": "^6.0.0",
+    "@vitejs/plugin-react": "^4.3.0"
   }
 }
