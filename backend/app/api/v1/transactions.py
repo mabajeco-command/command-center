@@ -4,7 +4,7 @@ import math
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import extract, func, or_
+from sqlalchemy import case, extract, func, or_
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -135,7 +135,7 @@ def get_calendar(db: Session = Depends(get_db)):
             func.count(Transaction.id).label("tx_count"),
             func.coalesce(
                 func.sum(
-                    func.case(
+                    case(
                         (Transaction.amount > 0, Transaction.amount),
                         else_=0,
                     )
@@ -144,7 +144,7 @@ def get_calendar(db: Session = Depends(get_db)):
             ).label("spending"),
             func.coalesce(
                 func.sum(
-                    func.case(
+                    case(
                         (Transaction.amount < 0, Transaction.amount),
                         else_=0,
                     )
