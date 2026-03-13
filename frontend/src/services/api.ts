@@ -420,3 +420,110 @@ export const updateBudget = (id: number, data: { monthly_limit?: number; is_acti
 
 export const deleteBudget = (id: number) =>
   api.delete(`/budgets/${id}`);
+
+// Markets
+export interface MarketIndex {
+  symbol: string;
+  name: string;
+  price: number;
+  change: number;
+  change_pct: number;
+}
+
+export interface MarketHeadline {
+  headline: string;
+  summary: string;
+  source: string;
+  url: string;
+  datetime: number;
+}
+
+export interface WatchlistItemData {
+  symbol: string;
+  name: string;
+  price: number;
+  change: number;
+  change_pct: number;
+  high: number;
+  low: number;
+  sparkline: number[];
+}
+
+export interface StockCandles {
+  closes: number[];
+  timestamps: number[];
+  opens: number[];
+  highs: number[];
+  lows: number[];
+  volumes: number[];
+}
+
+export interface CompanyProfile {
+  name: string | null;
+  ticker: string | null;
+  logo: string | null;
+  industry: string | null;
+  market_cap: number | null;
+  exchange: string | null;
+  currency: string | null;
+  ipo: string | null;
+  weburl: string | null;
+}
+
+export interface StockQuote {
+  symbol: string;
+  price: number;
+  change: number;
+  change_pct: number;
+  high: number;
+  low: number;
+  open: number;
+  prev_close: number;
+  timestamp: number;
+}
+
+export interface StockDetail {
+  symbol: string;
+  quote: StockQuote;
+  candles: StockCandles;
+  news: MarketHeadline[];
+  profile: CompanyProfile;
+}
+
+export interface SymbolSearchResult {
+  symbol: string;
+  description: string;
+  type: string;
+}
+
+export interface AIStockAnalysis {
+  symbol: string;
+  analysis: string;
+  sentiment: "BULLISH" | "BEARISH" | "NEUTRAL";
+  key_points: string[];
+  disclaimer: string;
+}
+
+export const getMarketIndices = () =>
+  api.get<{ indices: MarketIndex[] }>("/markets/indices").then((r) => r.data);
+
+export const getMarketNews = () =>
+  api.get<{ headlines: MarketHeadline[] }>("/markets/news").then((r) => r.data);
+
+export const getWatchlist = () =>
+  api.get<{ watchlist: WatchlistItemData[] }>("/markets/watchlist").then((r) => r.data);
+
+export const addToWatchlist = (symbol: string) =>
+  api.post("/markets/watchlist", { symbol }).then((r) => r.data);
+
+export const removeFromWatchlist = (symbol: string) =>
+  api.delete(`/markets/watchlist/${symbol}`).then((r) => r.data);
+
+export const getStockDetail = (symbol: string) =>
+  api.get<StockDetail>(`/markets/quote/${symbol}`).then((r) => r.data);
+
+export const searchSymbols = (q: string) =>
+  api.get<{ results: SymbolSearchResult[] }>("/markets/search", { params: { q } }).then((r) => r.data);
+
+export const getAIStockAnalysis = (symbol: string) =>
+  api.post<AIStockAnalysis>("/markets/ai-analysis", { symbol }).then((r) => r.data);

@@ -7,6 +7,7 @@ import Calendar from "./pages/Calendar";
 import NetWorth from "./pages/NetWorth";
 import Goals from "./pages/Goals";
 import AIAdvisor from "./pages/AIAdvisor";
+import Markets from "./pages/Markets";
 import SettingsPage from "./pages/SettingsPage";
 
 export default function App() {
@@ -20,6 +21,7 @@ export default function App() {
           <Route path="/calendar" element={<Calendar />} />
           <Route path="/networth" element={<NetWorth />} />
           <Route path="/goals" element={<Goals />} />
+          <Route path="/markets" element={<Markets />} />
           <Route path="/advisor" element={<AIAdvisor />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>

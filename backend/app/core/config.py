@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     PLAID_ENV: str = "sandbox"
     DATABASE_URL: str = "sqlite:///./mabajeco.db"
     ANTHROPIC_API_KEY: str = ""
+    FINNHUB_API_KEY: str = ""
 
     model_config = {"env_file": ".env"}
 
