@@ -7,7 +7,7 @@ import {
   Area,
   AreaChart,
 } from "recharts";
-import { useNetworthCurrent, useNetworthHistory, useSnapshot } from "../hooks/useNetworth";
+import { useNetworthCurrent, useNetworthHistory, useSnapshot, useMilestones } from "../hooks/useNetworth";
 import { useNavigate } from "react-router-dom";
 
 const fmt = (n: number) =>
@@ -28,6 +28,7 @@ export default function NetWorth() {
   const networth = useNetworthCurrent();
   const history = useNetworthHistory(period as "7d" | "30d" | "90d" | "1y" | "all");
   const snapshot = useSnapshot();
+  const milestones = useMilestones();
 
   useEffect(() => {
     if (snapshot.isSuccess) {
@@ -340,8 +341,59 @@ export default function NetWorth() {
           MILESTONES
         </div>
         <div style={{ padding: "8px 12px" }}>
-          <MilestoneRow label="NEXT TARGET" value="$100,000" progress={nw ? Math.min((nw.net_worth / 100000) * 100, 100) : 0} />
-          <MilestoneRow label="DEBT FREE" value="TBD" progress={0} />
+          {milestones.isLoading ? (
+            <div style={{ padding: "8px 0", color: "var(--text-muted)", fontSize: "11px", textAlign: "center" }}>
+              FETCHING...
+            </div>
+          ) : milestones.data ? (
+            milestones.data.milestones.map((m) => {
+              const isNext = milestones.data!.next_milestone?.target === m.target;
+              return (
+                <div
+                  key={m.target}
+                  style={{
+                    marginBottom: "8px",
+                    padding: isNext ? "6px" : "0",
+                    border: isNext ? "1px solid var(--amber)" : "none",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      fontSize: "11px",
+                      marginBottom: "3px",
+                    }}
+                  >
+                    <span style={{ color: m.reached ? "#059669" : "var(--text-muted)" }}>
+                      {m.reached ? "✓ " : "  "}{m.label}
+                    </span>
+                    <span style={{ color: m.reached ? "var(--text-muted)" : "var(--text-primary)", fontSize: "10px" }}>
+                      {m.reached && m.reached_date
+                        ? new Date(m.reached_date).toLocaleDateString("en-US", { month: "short", year: "numeric" })
+                        : isNext
+                        ? `${fmt(milestones.data!.next_milestone!.remaining)} to go`
+                        : `${m.progress_pct}%`}
+                    </span>
+                  </div>
+                  <div style={{ height: "5px", background: "var(--bar-track)", border: "1px solid var(--border-default)" }}>
+                    <div
+                      style={{
+                        height: "100%",
+                        width: `${m.progress_pct}%`,
+                        background: m.reached ? "#059669" : isNext ? "var(--amber)" : "var(--text-muted)",
+                        transition: "width 0.5s ease",
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <div style={{ padding: "8px 0", color: "var(--text-muted)", fontSize: "11px", textAlign: "center" }}>
+              NO DATA
+            </div>
+          )}
         </div>
 
         <div

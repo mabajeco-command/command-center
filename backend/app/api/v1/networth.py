@@ -11,6 +11,8 @@ from app.models.net_worth_snapshot import NetWorthSnapshot as NetWorthSnapshotMo
 from app.services.networth_service import (
     calculate_current_networth,
     get_history,
+    get_milestones,
+    get_wealth_score_with_ai,
     take_snapshot,
 )
 
@@ -52,6 +54,16 @@ def networth_history(
 @router.post("/snapshot", response_model=NetWorthSnapshotOut)
 def create_snapshot(db: Session = Depends(get_db)):
     return take_snapshot(db)
+
+
+@router.get("/milestones")
+def milestones(db: Session = Depends(get_db)):
+    return get_milestones(db)
+
+
+@router.get("/wealth-score")
+def wealth_score(db: Session = Depends(get_db)):
+    return get_wealth_score_with_ai(db)
 
 
 @router.get("/scheduler-status")

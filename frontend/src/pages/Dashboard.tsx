@@ -5,7 +5,8 @@ import {
   YAxis,
   ResponsiveContainer,
 } from "recharts";
-import { useNetworthCurrent, useNetworthHistory } from "../hooks/useNetworth";
+import { useState } from "react";
+import { useNetworthCurrent, useNetworthHistory, useWealthScore } from "../hooks/useNetworth";
 import { useTransactions, useTransactionSummary, useRecurringSummary } from "../hooks/useTransactions";
 import { useGoals } from "../hooks/useGoals";
 import { useBudgetSummary } from "../hooks/useBudgets";
@@ -109,6 +110,8 @@ export default function Dashboard() {
   const goals = useGoals();
   const budgetSummary = useBudgetSummary();
   const recurringSummary = useRecurringSummary();
+  const wealthScore = useWealthScore();
+  const [scoreExpanded, setScoreExpanded] = useState(false);
 
   const nw = networth.data;
   const cf = cashFlow.data;
@@ -453,8 +456,89 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Col 3: AI Advisor */}
+        {/* Col 3: Wealth Score + AI Advisor */}
         <div style={{ background: "var(--bg-ai)" }}>
+          {/* Wealth Score widget */}
+          {hasAccounts && (
+            <>
+              <div
+                onClick={() => setScoreExpanded(!scoreExpanded)}
+                style={{
+                  background: "var(--bg-ai-head)",
+                  borderBottom: "1px solid var(--border-subtle)",
+                  padding: "5px 12px",
+                  fontSize: "11px",
+                  letterSpacing: "0.15em",
+                  color: "var(--amber)",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  cursor: "pointer",
+                }}
+              >
+                <span>WEALTH SCORE</span>
+                <span style={{ color: "var(--text-muted)", fontSize: "10px" }}>
+                  {scoreExpanded ? "▲ COLLAPSE" : "▼ EXPAND"}
+                </span>
+              </div>
+              <div style={{ padding: "8px 12px", borderBottom: "1px solid var(--border-subtle)" }}>
+                {wealthScore.isLoading ? (
+                  <div style={{ padding: "8px 0", color: "var(--text-muted)", fontSize: "11px", textAlign: "center" }}>
+                    CALCULATING...
+                  </div>
+                ) : wealthScore.isError ? (
+                  <div style={{ padding: "8px 0", color: "var(--red)", fontSize: "11px", textAlign: "center" }}>
+                    ERROR LOADING SCORE
+                  </div>
+                ) : wealthScore.data ? (
+                  <>
+                    <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "8px" }}>
+                      <div style={{ fontSize: "32px", color: "var(--text-primary)", lineHeight: 1 }}>
+                        {wealthScore.data.score}
+                      </div>
+                      <div style={{ fontSize: "18px", color: "var(--amber)", fontWeight: "bold" }}>
+                        {wealthScore.data.grade}
+                      </div>
+                    </div>
+                    {wealthScore.data.components.map((c) => {
+                      const barColor = c.score >= 75 ? "var(--green)" : c.score >= 50 ? "var(--amber)" : "var(--red)";
+                      return (
+                        <div key={c.name} style={{ marginBottom: "5px" }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", fontSize: "10px", marginBottom: "2px" }}>
+                            <span style={{ color: "var(--text-muted)", letterSpacing: "0.08em" }}>
+                              {c.name.toUpperCase()}
+                            </span>
+                            <span style={{ color: barColor }}>{c.score}%</span>
+                          </div>
+                          <div style={{ height: "4px", background: "var(--bar-track)", border: "1px solid var(--border-default)" }}>
+                            <div style={{ height: "100%", width: `${c.score}%`, background: barColor, transition: "width 0.5s ease" }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {scoreExpanded && (
+                      <div style={{ marginTop: "8px", borderTop: "1px solid var(--border-subtle)", paddingTop: "8px" }}>
+                        {wealthScore.data.components.map((c) => (
+                          <div key={c.name} style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px", lineHeight: "1.4" }}>
+                            <span style={{ color: c.score >= 75 ? "var(--green)" : c.score >= 50 ? "var(--amber)" : "var(--red)" }}>
+                              {c.name}:
+                            </span>{" "}
+                            {c.detail} ({c.weighted}/{c.max}pts)
+                          </div>
+                        ))}
+                        {wealthScore.data.ai_summary && (
+                          <div style={{ marginTop: "8px", padding: "6px 8px", background: "var(--bg-ai-head)", fontSize: "11px", color: "var(--text-primary)", lineHeight: "1.5", border: "1px solid var(--border-ai)" }}>
+                            <span style={{ color: "var(--amber)", fontSize: "10px", letterSpacing: "0.1em" }}>AI INSIGHT</span>
+                            <div style={{ marginTop: "4px" }}>{wealthScore.data.ai_summary}</div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
+                ) : null}
+              </div>
+            </>
+          )}
+
           {/* Recurring widget */}
           {hasAccounts && recurringSummary.data && (recurringSummary.data.subscription_count + recurringSummary.data.bill_count) > 0 && (
             <>

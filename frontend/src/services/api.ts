@@ -194,6 +194,50 @@ export interface SchedulerStatus {
 export const getSchedulerStatus = () =>
   api.get<SchedulerStatus>("/networth/scheduler-status").then((r) => r.data);
 
+// Net Worth Milestones
+export interface Milestone {
+  label: string;
+  target: number;
+  reached: boolean;
+  reached_date: string | null;
+  progress_pct: number;
+}
+
+export interface NextMilestone {
+  label: string;
+  target: number;
+  remaining: number;
+  progress_pct: number;
+}
+
+export interface MilestonesResponse {
+  current_net_worth: number;
+  milestones: Milestone[];
+  next_milestone: NextMilestone | null;
+}
+
+export const getMilestones = () =>
+  api.get<MilestonesResponse>("/networth/milestones").then((r) => r.data);
+
+// Wealth Score
+export interface WealthScoreComponent {
+  name: string;
+  score: number;
+  max: number;
+  weighted: number;
+  detail: string;
+}
+
+export interface WealthScoreResponse {
+  score: number;
+  grade: string;
+  components: WealthScoreComponent[];
+  ai_summary: string;
+}
+
+export const getWealthScore = () =>
+  api.get<WealthScoreResponse>("/networth/wealth-score").then((r) => r.data);
+
 // Transactions
 export interface TransactionParams {
   page?: number;
