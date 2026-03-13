@@ -833,3 +833,71 @@ export const getPortfolioAnalysis = (user_age?: number) =>
 
 export const syncInvestments = () =>
   api.post<{ holdings_synced: number }>("/investments/sync").then((r) => r.data);
+
+// Weekly Digest
+export interface DigestSections {
+  headline: string;
+  net_worth: {
+    change: number;
+    change_pct: number;
+    current: number;
+    narrative: string;
+  };
+  spending: {
+    total: number;
+    vs_weekly_avg: number;
+    on_budget: number;
+    over_budget: number;
+    over_budget_category: string | null;
+    over_budget_amount: number;
+    narrative: string;
+  };
+  biggest_transaction: {
+    name: string;
+    amount: number;
+    date: string | null;
+    narrative: string;
+  };
+  goals: {
+    summary: string;
+    highlight_goal: string | null;
+    progress_change: number;
+  };
+  action_item: {
+    title: string;
+    detail: string;
+    priority: "HIGH" | "MEDIUM" | "LOW";
+  };
+}
+
+export interface WeeklyDigest {
+  id: number;
+  week_label: string;
+  generated_at: string | null;
+  is_read: boolean;
+  dismissed_at: string | null;
+  sections: DigestSections;
+}
+
+export interface DigestHistoryItem {
+  id: number;
+  week_label: string;
+  generated_at: string | null;
+  is_read: boolean;
+  headline: string;
+}
+
+export const getWeeklyDigest = (force?: boolean) =>
+  api.get<WeeklyDigest>("/ai/weekly-digest", { params: force ? { force: true } : {} }).then((r) => r.data);
+
+export const getDigestHistory = (limit?: number) =>
+  api.get<DigestHistoryItem[]>("/ai/digests", { params: limit ? { limit } : {} }).then((r) => r.data);
+
+export const getDigestDetail = (id: number) =>
+  api.get<WeeklyDigest>(`/ai/digests/${id}`).then((r) => r.data);
+
+export const markDigestRead = (id: number) =>
+  api.post(`/ai/digests/${id}/read`).then((r) => r.data);
+
+export const dismissDigest = (id: number) =>
+  api.post(`/ai/digests/${id}/dismiss`).then((r) => r.data);

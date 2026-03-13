@@ -553,6 +553,159 @@ def tax_insights(db: Session) -> dict:
         }
 
 
+def generate_weekly_digest(db: Session) -> dict:
+    """Generate a Claude-written weekly financial digest covering the past 7 days."""
+    ctx = build_financial_context(db)
+
+    if not ctx["accounts"]:
+        return {
+            "headline": "Connect accounts to receive your weekly digest",
+            "net_worth": {"change": 0, "change_pct": 0, "current": 0, "narrative": "No accounts connected yet."},
+            "spending": {"total": 0, "vs_weekly_avg": 0, "on_budget": 0, "over_budget": 0,
+                         "over_budget_category": None, "over_budget_amount": 0,
+                         "narrative": "Connect your accounts to track spending."},
+            "biggest_transaction": {"name": "N/A", "amount": 0, "date": None, "narrative": "No transactions yet."},
+            "goals": {"summary": "No goals set.", "highlight_goal": None, "progress_change": 0},
+            "action_item": {"title": "Connect your bank accounts", "detail": "Link your accounts via Plaid to get personalized weekly digests.", "priority": "HIGH"},
+        }
+
+    # Gather weekly-specific data
+    today = _dt.date.today()
+    week_start = today - _dt.timedelta(days=7)
+
+    # Weekly transactions
+    weekly_txns = (
+        db.query(Transaction)
+        .filter(Transaction.date >= week_start, Transaction.date <= today, Transaction.pending == False)  # noqa: E712
+        .all()
+    )
+
+    weekly_spending = sum(float(t.amount) for t in weekly_txns if t.amount and float(t.amount) > 0)
+    weekly_income = abs(sum(float(t.amount) for t in weekly_txns if t.amount and float(t.amount) < 0))
+
+    # Biggest transaction
+    biggest = max(weekly_txns, key=lambda t: abs(float(t.amount or 0)), default=None)
+    biggest_info = {
+        "name": biggest.name if biggest else "N/A",
+        "amount": abs(float(biggest.amount)) if biggest else 0,
+        "date": str(biggest.date) if biggest else None,
+    } if biggest else {"name": "N/A", "amount": 0, "date": None}
+
+    # Weekly spending by category
+    cat_spending = {}
+    for t in weekly_txns:
+        if t.amount and float(t.amount) > 0 and t.category:
+            cat_spending[t.category] = cat_spending.get(t.category, 0) + float(t.amount)
+
+    # Budget comparison
+    budgets = ctx.get("budgets", [])
+    weekly_budgets = []
+    for b in budgets:
+        weekly_limit = float(b["limit"]) / 4.33  # monthly to weekly
+        cat_spent = cat_spending.get(b["category"], 0)
+        weekly_budgets.append({
+            "category": b["category"],
+            "weekly_limit": round(weekly_limit, 2),
+            "spent": round(cat_spent, 2),
+            "over": cat_spent > weekly_limit,
+        })
+
+    # Net worth change (7-day)
+    from app.models.net_worth_snapshot import NetWorthSnapshot
+    week_ago_snapshot = (
+        db.query(NetWorthSnapshot)
+        .filter(NetWorthSnapshot.date <= week_start)
+        .order_by(NetWorthSnapshot.date.desc())
+        .first()
+    )
+    nw_change = 0.0
+    nw_change_pct = 0.0
+    if week_ago_snapshot and week_ago_snapshot.net_worth:
+        nw_change = ctx["net_worth"] - float(week_ago_snapshot.net_worth)
+        if float(week_ago_snapshot.net_worth) != 0:
+            nw_change_pct = (nw_change / float(week_ago_snapshot.net_worth)) * 100
+
+    system = _build_system_prompt(ctx)
+
+    digest_schema = json.dumps({
+        "headline": "One-sentence summary of the week (max 15 words)",
+        "net_worth": {
+            "change": 0, "change_pct": 0.0, "current": 0,
+            "narrative": "1-2 sentences explaining the net worth movement"
+        },
+        "spending": {
+            "total": 0, "vs_weekly_avg": 0, "on_budget": 0, "over_budget": 0,
+            "over_budget_category": "CATEGORY or null",
+            "over_budget_amount": 0,
+            "narrative": "1-2 sentences on spending patterns"
+        },
+        "biggest_transaction": {
+            "name": "...", "amount": 0, "date": "YYYY-MM-DD",
+            "narrative": "1 sentence about the biggest transaction"
+        },
+        "goals": {
+            "summary": "1-2 sentences on goal progress",
+            "highlight_goal": "name of most notable goal",
+            "progress_change": 0
+        },
+        "action_item": {
+            "title": "Short actionable title (max 8 words)",
+            "detail": "2-3 sentences with specific dollar amounts and reasoning",
+            "priority": "HIGH | MEDIUM | LOW"
+        }
+    }, indent=2)
+
+    user_msg = (
+        f"Generate my weekly financial digest for the week of "
+        f"{week_start.strftime('%b %d')} - {today.strftime('%b %d, %Y')}.\n\n"
+        f"WEEKLY DATA:\n"
+        f"- Net worth change this week: ${nw_change:+,.2f} ({nw_change_pct:+.1f}%)\n"
+        f"- Current net worth: ${ctx['net_worth']:,.2f}\n"
+        f"- Weekly spending: ${weekly_spending:,.2f}\n"
+        f"- Weekly income: ${weekly_income:,.2f}\n"
+        f"- Biggest transaction: {biggest_info['name']} — ${biggest_info['amount']:,.2f} on {biggest_info['date']}\n"
+        f"- Category spending: {json.dumps(cat_spending)}\n"
+        f"- Budget performance: {json.dumps(weekly_budgets)}\n"
+        f"- Goals: {json.dumps(ctx['goals'])}\n"
+        f"- Liabilities: {json.dumps(ctx['liabilities'])}\n\n"
+        f"Return ONLY valid JSON matching this exact schema — no markdown, no code fences:\n"
+        f"{digest_schema}\n\n"
+        f"Use my REAL numbers. Be specific and direct. "
+        f"The action_item should be the single most impactful thing I can do this week."
+    )
+
+    response = client.messages.create(
+        model=MODEL,
+        max_tokens=2048,
+        system=system,
+        messages=[{"role": "user", "content": user_msg}],
+    )
+
+    text = response.content[0].text.strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else text[3:]
+        if text.endswith("```"):
+            text = text[:-3].strip()
+
+    try:
+        sections = json.loads(text)
+        return sections
+    except json.JSONDecodeError:
+        logger.warning("Failed to parse weekly digest JSON from Claude response")
+        return {
+            "headline": "Weekly digest temporarily unavailable",
+            "net_worth": {"change": round(nw_change, 2), "change_pct": round(nw_change_pct, 1),
+                          "current": round(ctx["net_worth"], 2),
+                          "narrative": "Unable to generate narrative at this time."},
+            "spending": {"total": round(weekly_spending, 2), "vs_weekly_avg": 0, "on_budget": 0,
+                         "over_budget": 0, "over_budget_category": None, "over_budget_amount": 0,
+                         "narrative": "Unable to generate narrative at this time."},
+            "biggest_transaction": {**biggest_info, "narrative": "Unable to generate narrative at this time."},
+            "goals": {"summary": "Unable to generate narrative at this time.", "highlight_goal": None, "progress_change": 0},
+            "action_item": {"title": "Try again later", "detail": "The digest could not be generated. Please try again.", "priority": "MEDIUM"},
+        }
+
+
 def insight_chat(
     insight_title: str,
     insight_detail: str,

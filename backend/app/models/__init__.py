@@ -6,6 +6,7 @@ from app.models.goal import Goal
 from app.models.budget import Budget
 from app.models.watchlist import WatchlistItem
 from app.models.investment_holding import InvestmentHolding
+from app.models.digest import Digest
 
 __all__ = [
     "Institution",
@@ -16,4 +17,5 @@ __all__ = [
     "Budget",
     "WatchlistItem",
     "InvestmentHolding",
+    "Digest",
 ]

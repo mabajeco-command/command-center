@@ -10,8 +10,10 @@ import { useNetworthCurrent, useNetworthHistory, useWealthScore } from "../hooks
 import { useTransactions, useTransactionSummary, useRecurringSummary, useUpcomingPayments } from "../hooks/useTransactions";
 import { useGoals } from "../hooks/useGoals";
 import { useBudgetSummary } from "../hooks/useBudgets";
+import { useWeeklyDigest, useMarkDigestRead, useDismissDigest } from "../hooks/useDigest";
 import ConnectAccount from "../components/ConnectAccount";
 import { useNavigate } from "react-router-dom";
+import type { WeeklyDigest } from "../services/api";
 
 // ── Helpers ────────────────────────────────────────────────────────
 
@@ -112,7 +114,11 @@ export default function Dashboard() {
   const recurringSummary = useRecurringSummary();
   const upcomingPayments = useUpcomingPayments();
   const wealthScore = useWealthScore();
+  const digest = useWeeklyDigest();
+  const markRead = useMarkDigestRead();
+  const dismissMutation = useDismissDigest();
   const [scoreExpanded, setScoreExpanded] = useState(false);
+  const [digestModalOpen, setDigestModalOpen] = useState(false);
 
   const nw = networth.data;
   const cf = cashFlow.data;
@@ -636,6 +642,18 @@ export default function Dashboard() {
             );
           })()}
 
+          {/* Weekly Digest Card */}
+          {hasAccounts && digest.data && !digest.data.dismissed_at && (
+            <DigestCard
+              digest={digest.data}
+              onReadFull={() => {
+                setDigestModalOpen(true);
+                if (!digest.data!.is_read) markRead.mutate(digest.data!.id);
+              }}
+              onDismiss={() => dismissMutation.mutate(digest.data!.id)}
+            />
+          )}
+
           <div
             style={{
               background: "var(--bg-ai-head)",
@@ -703,6 +721,14 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+
+      {/* Digest Modal */}
+      {digestModalOpen && digest.data && (
+        <DigestModal
+          digest={digest.data}
+          onClose={() => setDigestModalOpen(false)}
+        />
+      )}
     </div>
   );
 }
@@ -838,6 +864,408 @@ function InsightRow({
     >
       <span style={{ color: tagColor }}>{tag}</span>{" "}
       {text}
+    </div>
+  );
+}
+
+// ── Weekly Digest Components ──────────────────────────────────────
+
+function DigestCard({
+  digest,
+  onReadFull,
+  onDismiss,
+}: {
+  digest: WeeklyDigest;
+  onReadFull: () => void;
+  onDismiss: () => void;
+}) {
+  const s = digest.sections;
+  const weekRange = digest.week_label.replace("Week of ", "").toUpperCase();
+  const nwColor = s.net_worth.change >= 0 ? "var(--green)" : "var(--red)";
+  const nwArrow = s.net_worth.change >= 0 ? "▲" : "▼";
+  const spendColor = s.spending.vs_weekly_avg <= 0 ? "var(--green)" : "var(--red)";
+  const spendArrow = s.spending.vs_weekly_avg <= 0 ? "▼" : "▲";
+  const priorityColor =
+    s.action_item.priority === "HIGH" ? "var(--red)" : s.action_item.priority === "MEDIUM" ? "var(--amber)" : "var(--green)";
+
+  return (
+    <div style={{ borderBottom: "1px solid var(--border-subtle)" }}>
+      <div
+        style={{
+          background: "var(--bg-ai-head)",
+          borderBottom: "1px solid var(--border-subtle)",
+          padding: "5px 12px",
+          fontSize: "11px",
+          letterSpacing: "0.15em",
+          color: "var(--green)",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+        }}
+      >
+        <span>WEEKLY DIGEST — {weekRange}</span>
+        {!digest.is_read && (
+          <span
+            style={{
+              background: "var(--green)",
+              color: "var(--bg-page)",
+              padding: "1px 6px",
+              fontSize: "9px",
+              letterSpacing: "0.1em",
+            }}
+          >
+            NEW
+          </span>
+        )}
+      </div>
+      <div style={{ padding: "10px 12px" }}>
+        {/* Headline */}
+        <div
+          style={{
+            fontSize: "12px",
+            color: "var(--text-primary)",
+            lineHeight: "1.5",
+            marginBottom: "10px",
+            borderBottom: "1px solid var(--border-subtle)",
+            paddingBottom: "8px",
+          }}
+        >
+          {s.headline}
+        </div>
+
+        {/* Key Metrics */}
+        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px", fontSize: "11px" }}>
+          <span style={{ color: "var(--text-muted)", letterSpacing: "0.08em" }}>NET WORTH</span>
+          <span>
+            <span style={{ color: nwColor }}>{nwArrow} ${Math.abs(s.net_worth.change).toLocaleString()}</span>
+            <span style={{ color: "var(--text-muted)", marginLeft: "6px" }}>{s.net_worth.change_pct >= 0 ? "+" : ""}{s.net_worth.change_pct}%</span>
+            <span style={{ color: "var(--text-primary)", marginLeft: "8px" }}>${s.net_worth.current.toLocaleString()}</span>
+          </span>
+        </div>
+        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px", fontSize: "11px" }}>
+          <span style={{ color: "var(--text-muted)", letterSpacing: "0.08em" }}>SPENDING</span>
+          <span>
+            <span style={{ color: "var(--text-primary)" }}>${s.spending.total.toLocaleString()}</span>
+            <span style={{ color: spendColor, marginLeft: "6px" }}>
+              {spendArrow} ${Math.abs(s.spending.vs_weekly_avg).toLocaleString()} vs avg
+            </span>
+          </span>
+        </div>
+        {s.goals.highlight_goal && (
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px", fontSize: "11px" }}>
+            <span style={{ color: "var(--text-muted)", letterSpacing: "0.08em" }}>GOALS</span>
+            <span style={{ color: "var(--text-primary)" }}>
+              {s.goals.highlight_goal}
+              {s.goals.progress_change !== 0 && (
+                <span style={{ color: "var(--green)", marginLeft: "6px" }}>
+                  +{s.goals.progress_change}% this week
+                </span>
+              )}
+            </span>
+          </div>
+        )}
+
+        {/* Action Item */}
+        <div
+          style={{
+            marginTop: "10px",
+            padding: "8px",
+            background: "var(--bg-ai-head)",
+            border: "1px solid var(--border-ai)",
+            fontSize: "11px",
+            lineHeight: "1.5",
+          }}
+        >
+          <div style={{ color: priorityColor, letterSpacing: "0.1em", fontSize: "10px", marginBottom: "4px" }}>
+            THIS WEEK&apos;S ACTION
+          </div>
+          <div style={{ color: "var(--text-primary)", marginBottom: "2px", fontWeight: "bold", fontSize: "11px" }}>
+            {s.action_item.title}
+          </div>
+          <div style={{ color: "var(--text-muted)" }}>{s.action_item.detail}</div>
+        </div>
+
+        {/* Buttons */}
+        <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
+          <button
+            onClick={onReadFull}
+            style={{
+              flex: 1,
+              background: "transparent",
+              border: "1px solid var(--green)",
+              color: "var(--green)",
+              padding: "5px 8px",
+              fontSize: "10px",
+              letterSpacing: "0.1em",
+              cursor: "pointer",
+            }}
+          >
+            READ FULL DIGEST
+          </button>
+          <button
+            onClick={onDismiss}
+            style={{
+              background: "transparent",
+              border: "1px solid var(--border-default)",
+              color: "var(--text-muted)",
+              padding: "5px 8px",
+              fontSize: "10px",
+              letterSpacing: "0.1em",
+              cursor: "pointer",
+            }}
+          >
+            DISMISS
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DigestModal({
+  digest,
+  onClose,
+}: {
+  digest: WeeklyDigest;
+  onClose: () => void;
+}) {
+  const s = digest.sections;
+  const nwColor = s.net_worth.change >= 0 ? "var(--green)" : "var(--red)";
+  const priorityColor =
+    s.action_item.priority === "HIGH" ? "var(--red)" : s.action_item.priority === "MEDIUM" ? "var(--amber)" : "var(--green)";
+
+  return (
+    <div
+      onClick={onClose}
+      style={{
+        position: "fixed",
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        background: "rgba(0,0,0,0.7)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        zIndex: 1000,
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          background: "var(--bg-panel)",
+          border: "1px solid var(--border-default)",
+          width: "600px",
+          maxHeight: "80vh",
+          overflowY: "auto",
+        }}
+      >
+        {/* Header */}
+        <div
+          style={{
+            background: "var(--bg-ai-head)",
+            padding: "12px 16px",
+            borderBottom: "1px solid var(--border-default)",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+          }}
+        >
+          <div>
+            <div style={{ fontSize: "11px", letterSpacing: "0.15em", color: "var(--green)" }}>
+              WEEKLY FINANCIAL DIGEST
+            </div>
+            <div style={{ fontSize: "13px", color: "var(--text-primary)", marginTop: "2px" }}>
+              {digest.week_label}
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            style={{
+              background: "transparent",
+              border: "1px solid var(--border-default)",
+              color: "var(--text-muted)",
+              padding: "4px 10px",
+              fontSize: "11px",
+              cursor: "pointer",
+            }}
+          >
+            CLOSE
+          </button>
+        </div>
+
+        {/* Headline */}
+        <div
+          style={{
+            padding: "14px 16px",
+            borderBottom: "1px solid var(--border-default)",
+            fontSize: "14px",
+            color: "var(--text-primary)",
+            lineHeight: "1.5",
+          }}
+        >
+          {s.headline}
+        </div>
+
+        {/* Net Worth Section */}
+        <DigestSection title="NET WORTH" color={nwColor}>
+          <div style={{ display: "flex", gap: "20px", marginBottom: "8px" }}>
+            <div>
+              <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em" }}>CHANGE</div>
+              <div style={{ fontSize: "18px", color: nwColor }}>
+                {s.net_worth.change >= 0 ? "+" : ""}${s.net_worth.change.toLocaleString()}
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em" }}>PERCENT</div>
+              <div style={{ fontSize: "18px", color: nwColor }}>
+                {s.net_worth.change_pct >= 0 ? "+" : ""}{s.net_worth.change_pct}%
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em" }}>CURRENT</div>
+              <div style={{ fontSize: "18px", color: "var(--text-primary)" }}>
+                ${s.net_worth.current.toLocaleString()}
+              </div>
+            </div>
+          </div>
+          <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.5" }}>
+            {s.net_worth.narrative}
+          </div>
+        </DigestSection>
+
+        {/* Spending Section */}
+        <DigestSection title="SPENDING" color="var(--amber)">
+          <div style={{ display: "flex", gap: "20px", marginBottom: "8px" }}>
+            <div>
+              <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em" }}>TOTAL</div>
+              <div style={{ fontSize: "18px", color: "var(--text-primary)" }}>${s.spending.total.toLocaleString()}</div>
+            </div>
+            <div>
+              <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em" }}>VS AVG</div>
+              <div style={{ fontSize: "18px", color: s.spending.vs_weekly_avg <= 0 ? "var(--green)" : "var(--red)" }}>
+                {s.spending.vs_weekly_avg <= 0 ? "" : "+"}${s.spending.vs_weekly_avg.toLocaleString()}
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em" }}>ON BUDGET</div>
+              <div style={{ fontSize: "18px", color: "var(--green)" }}>{s.spending.on_budget}</div>
+            </div>
+            <div>
+              <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em" }}>OVER</div>
+              <div style={{ fontSize: "18px", color: s.spending.over_budget > 0 ? "var(--red)" : "var(--green)" }}>
+                {s.spending.over_budget}
+              </div>
+            </div>
+          </div>
+          {s.spending.over_budget_category && (
+            <div style={{ fontSize: "11px", color: "var(--red)", marginBottom: "4px" }}>
+              {s.spending.over_budget_category}: ${s.spending.over_budget_amount.toLocaleString()} over
+            </div>
+          )}
+          <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.5" }}>
+            {s.spending.narrative}
+          </div>
+        </DigestSection>
+
+        {/* Biggest Transaction */}
+        <DigestSection title="BIGGEST TRANSACTION" color="var(--blue)">
+          <div style={{ display: "flex", gap: "20px", marginBottom: "8px" }}>
+            <div>
+              <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em" }}>NAME</div>
+              <div style={{ fontSize: "14px", color: "var(--text-primary)" }}>{s.biggest_transaction.name}</div>
+            </div>
+            <div>
+              <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em" }}>AMOUNT</div>
+              <div style={{ fontSize: "14px", color: "var(--text-primary)" }}>
+                ${s.biggest_transaction.amount.toLocaleString()}
+              </div>
+            </div>
+            {s.biggest_transaction.date && (
+              <div>
+                <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em" }}>DATE</div>
+                <div style={{ fontSize: "14px", color: "var(--text-primary)" }}>{s.biggest_transaction.date}</div>
+              </div>
+            )}
+          </div>
+          <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.5" }}>
+            {s.biggest_transaction.narrative}
+          </div>
+        </DigestSection>
+
+        {/* Goals */}
+        <DigestSection title="GOALS" color="var(--amber)">
+          <div style={{ fontSize: "12px", color: "var(--text-primary)", lineHeight: "1.5", marginBottom: "4px" }}>
+            {s.goals.summary}
+          </div>
+          {s.goals.highlight_goal && (
+            <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+              Highlight: {s.goals.highlight_goal}
+              {s.goals.progress_change !== 0 && (
+                <span style={{ color: "var(--green)", marginLeft: "6px" }}>
+                  +{s.goals.progress_change}%
+                </span>
+              )}
+            </div>
+          )}
+        </DigestSection>
+
+        {/* Action Item */}
+        <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border-default)" }}>
+          <div style={{ fontSize: "10px", letterSpacing: "0.15em", color: priorityColor, marginBottom: "6px" }}>
+            THIS WEEK&apos;S ACTION — {s.action_item.priority}
+          </div>
+          <div style={{ fontSize: "14px", color: "var(--text-primary)", marginBottom: "4px" }}>
+            {s.action_item.title}
+          </div>
+          <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.5" }}>
+            {s.action_item.detail}
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div
+          style={{
+            padding: "10px 16px",
+            fontSize: "10px",
+            color: "var(--text-muted)",
+            textAlign: "center",
+            letterSpacing: "0.08em",
+          }}
+        >
+          {digest.generated_at && (
+            <>GENERATED {new Date(digest.generated_at).toLocaleString().toUpperCase()}</>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DigestSection({
+  title,
+  color,
+  children,
+}: {
+  title: string;
+  color: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border-default)" }}>
+      <div
+        style={{
+          fontSize: "10px",
+          letterSpacing: "0.15em",
+          color,
+          marginBottom: "8px",
+          borderLeft: `2px solid ${color}`,
+          paddingLeft: "8px",
+        }}
+      >
+        {title}
+      </div>
+      {children}
     </div>
   );
 }

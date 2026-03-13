@@ -1,4 +1,5 @@
 import datetime as _dt
+import json
 import logging
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -27,6 +28,55 @@ async def daily_snapshot_job():
         db.close()
 
 
+async def generate_weekly_digest_job():
+    """Generate and cache the weekly digest every Monday at 8am."""
+    from app.core.config import settings
+    if not settings.ANTHROPIC_API_KEY:
+        logger.warning("Skipping weekly digest — ANTHROPIC_API_KEY not configured")
+        return
+
+    logger.info("Generating weekly digest...")
+    db = SessionLocal()
+    try:
+        from app.services.ai_service import generate_weekly_digest
+        from app.models.digest import Digest
+
+        today = _dt.date.today()
+        monday = today - _dt.timedelta(days=today.weekday())
+        sunday = monday + _dt.timedelta(days=6)
+        week_label = f"Week of {monday.strftime('%b %d')} - {sunday.strftime('%b %d, %Y')}"
+
+        existing = db.query(Digest).filter(Digest.week_label == week_label).first()
+        if existing:
+            logger.info(f"Digest already exists for {week_label}, skipping")
+            return
+
+        sections = generate_weekly_digest(db)
+        now = _dt.datetime.now(_dt.timezone.utc)
+
+        digest = Digest(
+            week_label=week_label,
+            content_json=json.dumps(sections),
+            generated_at=now,
+        )
+        db.add(digest)
+        db.commit()
+        logger.info(f"Weekly digest generated: {week_label}")
+
+        # Prune old digests — keep last 12 weeks
+        all_digests = db.query(Digest).order_by(Digest.generated_at.desc()).all()
+        if len(all_digests) > 12:
+            for old in all_digests[12:]:
+                db.delete(old)
+            db.commit()
+            logger.info(f"Pruned {len(all_digests) - 12} old digests")
+
+    except Exception as e:
+        logger.error(f"Weekly digest generation failed: {e}")
+    finally:
+        db.close()
+
+
 def start_scheduler():
     scheduler.add_job(
         daily_snapshot_job,
@@ -34,8 +84,14 @@ def start_scheduler():
         id="daily_snapshot",
         replace_existing=True,
     )
+    scheduler.add_job(
+        generate_weekly_digest_job,
+        CronTrigger(day_of_week="mon", hour=8, minute=0),
+        id="weekly_digest",
+        replace_existing=True,
+    )
     scheduler.start()
-    logger.info("Scheduler started — daily snapshot at midnight")
+    logger.info("Scheduler started — daily snapshot at midnight, weekly digest Monday 8am")
 
 
 def stop_scheduler():
