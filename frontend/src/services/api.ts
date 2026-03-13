@@ -267,11 +267,21 @@ export const syncAccounts = () =>
   api.post<{ accounts_updated: number; transactions_added: number }>("/plaid/sync").then((r) => r.data);
 
 // AI Advisor
+export interface AIKeyNumber {
+  label: string;
+  value: string;
+  type: "positive" | "negative" | "neutral";
+}
+
 export interface AIInsight {
+  id: string;
   tag: "ALERT" | "WARN" | "GOOD" | "INFO";
   priority: "HIGH" | "MEDIUM" | "LOW";
   title: string;
   subtitle: string;
+  detail: string;
+  key_numbers: AIKeyNumber[];
+  opening_message: string;
 }
 
 export interface AIInsightsResponse {
@@ -289,6 +299,23 @@ export const getAIInsights = () =>
 
 export const sendAIChat = (message: string, history: { role: string; content: string }[]) =>
   api.post<AIChatResponse>("/ai/chat", { message, history }).then((r) => r.data);
+
+export const sendInsightChat = (
+  insight_id: string,
+  insight_title: string,
+  insight_detail: string,
+  message: string,
+  history: { role: string; content: string }[],
+) =>
+  api
+    .post<AIChatResponse>("/ai/insight-chat", {
+      insight_id,
+      insight_title,
+      insight_detail,
+      message,
+      history,
+    })
+    .then((r) => r.data);
 
 // Budgets
 export const getBudgets = () =>

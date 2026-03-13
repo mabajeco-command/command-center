@@ -245,17 +245,30 @@ def generate_insights(db: Session) -> list[dict]:
 
     response = client.messages.create(
         model=MODEL,
-        max_tokens=2048,
+        max_tokens=4096,
         system=system,
         messages=[
             {
                 "role": "user",
                 "content": (
                     "Generate exactly 6 financial insights based on my current data. "
-                    "Return ONLY valid JSON — no markdown, no code fences, no extra text. "
-                    "Use this exact format:\n"
-                    '[{"tag":"ALERT|WARN|GOOD|INFO","priority":"HIGH|MEDIUM|LOW",'
-                    '"title":"short title","subtitle":"one-line detail with numbers"}]'
+                    "Return ONLY valid JSON — no markdown, no code fences, no extra text.\n\n"
+                    "For each insight return:\n"
+                    '- id: "insight_1" through "insight_6"\n'
+                    "- tag: ALERT | WARN | GOOD | INFO\n"
+                    "- priority: HIGH | MEDIUM | LOW\n"
+                    "- title: short punchy title (max 8 words)\n"
+                    "- subtitle: one sentence summary shown in the card\n"
+                    "- detail: 3-5 sentence full explanation with specific numbers from the data\n"
+                    '- key_numbers: array of 2-4 objects with { "label": string, "value": string (formatted with $ or %), "type": "positive" | "negative" | "neutral" }\n'
+                    "- opening_message: a conversational opener (2-3 sentences, references specific numbers, ends with a question to invite dialogue)\n\n"
+                    "Example format:\n"
+                    '[{"id":"insight_1","tag":"ALERT","priority":"HIGH",'
+                    '"title":"Negative Net Worth",'
+                    '"subtitle":"Your net worth is -$93,000 driven by auto loan",'
+                    '"detail":"Your current net worth is -$93,000, driven entirely by...",'
+                    '"key_numbers":[{"label":"Net Worth","value":"-$93,000","type":"negative"}],'
+                    '"opening_message":"Your net worth is currently -$93,000... What would you like to explore?"}]'
                 ),
             }
         ],
@@ -289,6 +302,46 @@ def chat(message: str, history: list[dict], db: Session) -> tuple[str, int]:
     """Send a chat message to Claude with full financial context. Returns (response_text, tokens_used)."""
     ctx = build_financial_context(db)
     system = _build_system_prompt(ctx)
+
+    messages = []
+    for msg in history:
+        messages.append({"role": msg["role"], "content": msg["content"]})
+    messages.append({"role": "user", "content": message})
+
+    response = client.messages.create(
+        model=MODEL,
+        max_tokens=1024,
+        system=system,
+        messages=messages,
+    )
+
+    text = response.content[0].text
+    tokens = response.usage.output_tokens
+
+    return text, tokens
+
+
+def insight_chat(
+    insight_title: str,
+    insight_detail: str,
+    message: str,
+    history: list[dict],
+    db: Session,
+) -> tuple[str, int]:
+    """Chat about a specific insight with full financial context."""
+    ctx = build_financial_context(db)
+    base_prompt = _build_system_prompt(ctx)
+
+    system = (
+        f"{base_prompt}\n\n"
+        f"## Current Focus\n"
+        f"The user is asking about a specific financial insight:\n"
+        f"INSIGHT: {insight_title}\n"
+        f"CONTEXT: {insight_detail}\n\n"
+        f"Keep the conversation focused on this specific topic. "
+        f"Reference their actual data when answering. "
+        f"Be specific — give timelines, dollar amounts, projections."
+    )
 
     messages = []
     for msg in history:
