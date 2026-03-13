@@ -219,6 +219,55 @@ export const updateTransaction = (id: number, data: { notes?: string; tags?: str
 export const recategorizeTransactions = () =>
   api.post<{ updated: number; total: number }>("/transactions/recategorize").then((r) => r.data);
 
+// Calendar / Monthly P&L
+export interface CalendarMonth {
+  year: number;
+  month: number;
+  label: string;
+  total_income: number;
+  total_spending: number;
+  net: number;
+  transaction_count: number;
+}
+
+export interface CalendarResponse {
+  months: CalendarMonth[];
+}
+
+export interface CalendarCategoryItem {
+  category: string;
+  amount: number;
+  is_income: boolean;
+  transaction_count: number;
+}
+
+export interface CalendarTopTx {
+  id: number;
+  name: string;
+  amount: number;
+  date: string;
+  category: string;
+}
+
+export interface CalendarMonthDetail {
+  year: number;
+  month: number;
+  label: string;
+  total_income: number;
+  total_spending: number;
+  net: number;
+  transaction_count: number;
+  categories: CalendarCategoryItem[];
+  top_expenses: CalendarTopTx[];
+  top_income: CalendarTopTx[];
+}
+
+export const getCalendar = () =>
+  api.get<CalendarResponse>("/transactions/calendar").then((r) => r.data);
+
+export const getCalendarMonth = (year: number, month: number) =>
+  api.get<CalendarMonthDetail>(`/transactions/calendar/${year}/${month}`).then((r) => r.data);
+
 // Recurring Transactions
 export interface RecurringItem {
   name: string;

@@ -4,6 +4,7 @@ const navItems = [
   { to: "/", label: "OVERVIEW" },
   { to: "/accounts", label: "ACCOUNTS" },
   { to: "/transactions", label: "TRANSACTIONS" },
+  { to: "/calendar", label: "CALENDAR" },
   { to: "/networth", label: "NET WORTH" },
   { to: "/goals", label: "GOALS" },
   { to: "/advisor", label: "AI ADVISOR", isAI: true },

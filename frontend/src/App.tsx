@@ -3,6 +3,7 @@ import Layout from "./components/Layout";
 import Dashboard from "./pages/Dashboard";
 import Accounts from "./pages/Accounts";
 import Transactions from "./pages/Transactions";
+import Calendar from "./pages/Calendar";
 import NetWorth from "./pages/NetWorth";
 import Goals from "./pages/Goals";
 import AIAdvisor from "./pages/AIAdvisor";
@@ -16,6 +17,7 @@ export default function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/accounts" element={<Accounts />} />
           <Route path="/transactions" element={<Transactions />} />
+          <Route path="/calendar" element={<Calendar />} />
           <Route path="/networth" element={<NetWorth />} />
           <Route path="/goals" element={<Goals />} />
           <Route path="/advisor" element={<AIAdvisor />} />

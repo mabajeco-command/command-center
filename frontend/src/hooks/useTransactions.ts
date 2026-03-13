@@ -5,6 +5,8 @@ import {
   updateTransaction,
   getRecurringTransactions,
   getRecurringSummary,
+  getCalendar,
+  getCalendarMonth,
   type TransactionParams,
 } from "../services/api";
 
@@ -34,6 +36,21 @@ export function useRecurringSummary() {
   return useQuery({
     queryKey: ["recurring-summary"],
     queryFn: () => getRecurringSummary(),
+  });
+}
+
+export function useCalendar() {
+  return useQuery({
+    queryKey: ["calendar"],
+    queryFn: () => getCalendar(),
+  });
+}
+
+export function useCalendarMonth(year: number, month: number) {
+  return useQuery({
+    queryKey: ["calendar-month", year, month],
+    queryFn: () => getCalendarMonth(year, month),
+    enabled: !!year && !!month,
   });
 }
 

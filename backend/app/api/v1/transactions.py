@@ -1,9 +1,10 @@
+import calendar as _cal
 import datetime as _dt
 import math
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, or_
+from sqlalchemy import extract, func, or_
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -122,6 +123,144 @@ def get_recurring_summary(db: Session = Depends(get_db)):
     expenses = [r for r in recurring if not r["is_income"]]
     top_names = [r["name"] for r in expenses[:5]]
     return {**summary, "top_names": top_names}
+
+
+@router.get("/calendar")
+def get_calendar(db: Session = Depends(get_db)):
+    """Monthly P&L for every month that has transactions."""
+    rows = (
+        db.query(
+            extract("year", Transaction.date).label("year"),
+            extract("month", Transaction.date).label("month"),
+            func.count(Transaction.id).label("tx_count"),
+            func.coalesce(
+                func.sum(
+                    func.case(
+                        (Transaction.amount > 0, Transaction.amount),
+                        else_=0,
+                    )
+                ),
+                0,
+            ).label("spending"),
+            func.coalesce(
+                func.sum(
+                    func.case(
+                        (Transaction.amount < 0, Transaction.amount),
+                        else_=0,
+                    )
+                ),
+                0,
+            ).label("income"),
+        )
+        .filter(Transaction.pending == False)  # noqa: E712
+        .group_by("year", "month")
+        .order_by(extract("year", Transaction.date).desc(), extract("month", Transaction.date).desc())
+        .all()
+    )
+
+    months = []
+    for r in rows:
+        year, month = int(r.year), int(r.month)
+        income_abs = abs(float(r.income))
+        spending = float(r.spending)
+        months.append({
+            "year": year,
+            "month": month,
+            "label": _dt.date(year, month, 1).strftime("%B %Y"),
+            "total_income": round(income_abs, 2),
+            "total_spending": round(spending, 2),
+            "net": round(income_abs - spending, 2),
+            "transaction_count": r.tx_count,
+        })
+
+    return {"months": months}
+
+
+@router.get("/calendar/{year}/{month}")
+def get_calendar_month(year: int, month: int, db: Session = Depends(get_db)):
+    """Full month detail with category breakdown."""
+    if month < 1 or month > 12:
+        raise HTTPException(status_code=400, detail="Month must be 1-12")
+
+    first_day = _dt.date(year, month, 1)
+    last_day = _dt.date(year, month, _cal.monthrange(year, month)[1])
+
+    base = db.query(Transaction).filter(
+        Transaction.date >= first_day,
+        Transaction.date <= last_day,
+        Transaction.pending == False,  # noqa: E712
+    )
+
+    # Totals
+    spending = float(
+        base.filter(Transaction.amount > 0)
+        .with_entities(func.coalesce(func.sum(Transaction.amount), 0))
+        .scalar()
+    )
+    income_abs = abs(float(
+        base.filter(Transaction.amount < 0)
+        .with_entities(func.coalesce(func.sum(Transaction.amount), 0))
+        .scalar()
+    ))
+    tx_count = base.count()
+
+    # Category breakdown
+    cat_rows = (
+        base.with_entities(
+            func.coalesce(Transaction.category, "OTHER").label("category"),
+            func.sum(Transaction.amount).label("total"),
+            func.count(Transaction.id).label("count"),
+        )
+        .group_by("category")
+        .order_by(func.sum(Transaction.amount).desc())
+        .all()
+    )
+
+    categories = []
+    for cr in cat_rows:
+        amt = float(cr.total)
+        categories.append({
+            "category": cr.category,
+            "amount": round(abs(amt), 2),
+            "is_income": amt < 0,
+            "transaction_count": cr.count,
+        })
+
+    # Top transactions
+    top_expenses = (
+        base.filter(Transaction.amount > 0)
+        .order_by(Transaction.amount.desc())
+        .limit(10)
+        .all()
+    )
+    top_income = (
+        base.filter(Transaction.amount < 0)
+        .order_by(Transaction.amount.asc())
+        .limit(10)
+        .all()
+    )
+
+    def tx_to_dict(t: Transaction) -> dict:
+        return {
+            "id": t.id,
+            "name": t.merchant_name or t.name,
+            "amount": abs(float(t.amount)),
+            "date": t.date.isoformat(),
+            "category": t.category or "OTHER",
+        }
+
+    return {
+        "year": year,
+        "month": month,
+        "label": first_day.strftime("%B %Y"),
+        "total_income": round(income_abs, 2),
+        "total_spending": round(spending, 2),
+        "net": round(income_abs - spending, 2),
+        "transaction_count": tx_count,
+        "categories": categories,
+        "top_expenses": [tx_to_dict(t) for t in top_expenses],
+        "top_income": [tx_to_dict(t) for t in top_income],
+    }
 
 
 @router.get("/{transaction_id}", response_model=TransactionOut)
