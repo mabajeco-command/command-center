@@ -1,15 +1,31 @@
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db
 from app.models.account import Account
 from app.models.transaction import Transaction
-from app.schemas.account import AccountOut, AccountSummary
+from app.schemas.account import (
+    AccountOut,
+    AccountSummary,
+    ManualAccountCreate,
+    ManualAccountUpdate,
+)
 
-ASSET_TYPES = {"checking", "savings", "investment"}
+ASSET_TYPES = {"checking", "savings", "investment", "depository", "other"}
 LIABILITY_TYPES = {"credit", "loan"}
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
+
+
+def _account_to_out(acct: Account) -> AccountOut:
+    data = AccountOut.model_validate(acct).model_dump()
+    if acct.institution:
+        data["institution_name"] = acct.institution.name
+    elif acct.source == "manual":
+        data["institution_name"] = acct.official_name or "Manual Entry"
+    return AccountOut(**data)
 
 
 @router.get("", response_model=list[AccountOut])
@@ -21,12 +37,7 @@ def list_accounts(db: Session = Depends(get_db)):
         .order_by(Account.created_at.desc())
         .all()
     )
-    results = []
-    for acct in accounts:
-        data = AccountOut.model_validate(acct).model_dump()
-        data["institution_name"] = acct.institution.name if acct.institution else None
-        results.append(AccountOut(**data))
-    return results
+    return [_account_to_out(acct) for acct in accounts]
 
 
 @router.get("/summary", response_model=AccountSummary)
@@ -52,6 +63,69 @@ def account_summary(db: Session = Depends(get_db)):
     )
 
 
+@router.post("/manual", response_model=AccountOut)
+def create_manual_account(body: ManualAccountCreate, db: Session = Depends(get_db)):
+    """Create a manually-tracked account (not connected via Plaid)."""
+    now = datetime.utcnow()
+    account = Account(
+        name=body.name,
+        type=body.type,
+        subtype=body.subtype,
+        current_balance=body.balance,
+        available_balance=body.balance,
+        currency="USD",
+        source="manual",
+        official_name=body.institution_name,
+        notes=body.notes,
+        interest_rate=body.interest_rate,
+        last_updated=now,
+        created_at=now,
+    )
+    db.add(account)
+    db.commit()
+    db.refresh(account)
+
+    # Take a net worth snapshot after adding
+    from app.services.networth_service import take_snapshot
+    take_snapshot(db)
+
+    data = AccountOut.model_validate(account).model_dump()
+    data["institution_name"] = body.institution_name
+    return AccountOut(**data)
+
+
+@router.patch("/manual/{account_id}", response_model=AccountOut)
+def update_manual_account(account_id: int, body: ManualAccountUpdate, db: Session = Depends(get_db)):
+    """Update a manual account's balance or details."""
+    account = db.query(Account).filter_by(id=account_id).first()
+    if not account:
+        raise HTTPException(status_code=404, detail="Account not found")
+    if account.source != "manual":
+        raise HTTPException(status_code=400, detail="Only manual accounts can be updated this way")
+
+    if body.balance is not None:
+        account.current_balance = body.balance
+        account.available_balance = body.balance
+    if body.name is not None:
+        account.name = body.name
+    if body.institution_name is not None:
+        account.official_name = body.institution_name
+    if body.interest_rate is not None:
+        account.interest_rate = body.interest_rate
+    if body.notes is not None:
+        account.notes = body.notes
+
+    account.last_updated = datetime.utcnow()
+    db.commit()
+    db.refresh(account)
+
+    # Take a net worth snapshot after balance update
+    from app.services.networth_service import take_snapshot
+    take_snapshot(db)
+
+    return _account_to_out(account)
+
+
 @router.get("/{account_id}", response_model=AccountOut)
 def get_account(account_id: int, db: Session = Depends(get_db)):
     """Return a single account with full detail."""
@@ -63,9 +137,7 @@ def get_account(account_id: int, db: Session = Depends(get_db)):
     )
     if not account:
         raise HTTPException(status_code=404, detail="Account not found")
-    data = AccountOut.model_validate(account).model_dump()
-    data["institution_name"] = account.institution.name if account.institution else None
-    return AccountOut(**data)
+    return _account_to_out(account)
 
 
 @router.delete("/{account_id}", status_code=204)

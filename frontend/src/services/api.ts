@@ -30,6 +30,8 @@ export interface Account {
   name: string;
   type: string;
   balance: number;
+  source?: string;
+  last_updated?: string | null;
 }
 
 export interface AccountDetail {
@@ -44,6 +46,28 @@ export interface AccountDetail {
   institution_name: string | null;
   last_synced: string | null;
   created_at: string;
+  source: string;
+  last_updated: string | null;
+  notes: string | null;
+  interest_rate: number | null;
+}
+
+export interface ManualAccountCreate {
+  name: string;
+  type: string;
+  subtype?: string;
+  balance: number;
+  institution_name?: string;
+  interest_rate?: number;
+  notes?: string;
+}
+
+export interface ManualAccountUpdate {
+  balance?: number;
+  name?: string;
+  institution_name?: string;
+  interest_rate?: number;
+  notes?: string;
 }
 
 export interface AccountSummary {
@@ -207,6 +231,12 @@ export const getAccount = (id: number) =>
 
 export const deleteAccount = (id: number) =>
   api.delete(`/accounts/${id}`);
+
+export const createManualAccount = (data: ManualAccountCreate) =>
+  api.post<AccountDetail>("/accounts/manual", data).then((r) => r.data);
+
+export const updateManualAccount = (id: number, data: ManualAccountUpdate) =>
+  api.patch<AccountDetail>(`/accounts/manual/${id}`, data).then((r) => r.data);
 
 // Goals
 export const getGoals = (params?: { status?: string; goal_type?: string }) =>

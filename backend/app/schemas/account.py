@@ -16,6 +16,10 @@ class AccountOut(BaseModel):
     institution_name: Optional[str] = None
     last_synced: Optional[datetime] = None
     created_at: datetime
+    source: str = "plaid"
+    last_updated: Optional[datetime] = None
+    notes: Optional[str] = None
+    interest_rate: Optional[float] = None
 
     model_config = {"from_attributes": True}
 
@@ -25,3 +29,21 @@ class AccountSummary(BaseModel):
     total_liabilities: float
     net_worth: float
     account_count: int
+
+
+class ManualAccountCreate(BaseModel):
+    name: str
+    type: str
+    subtype: str = "other"
+    balance: float
+    institution_name: str = "Manual Entry"
+    interest_rate: Optional[float] = None
+    notes: Optional[str] = None
+
+
+class ManualAccountUpdate(BaseModel):
+    balance: Optional[float] = None
+    name: Optional[str] = None
+    institution_name: Optional[str] = None
+    interest_rate: Optional[float] = None
+    notes: Optional[str] = None

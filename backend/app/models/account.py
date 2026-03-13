@@ -11,9 +11,9 @@ class Account(Base):
     __tablename__ = "accounts"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    institution_id: Mapped[int] = mapped_column(ForeignKey("institutions.id"))
-    plaid_account_id: Mapped[str] = mapped_column(String(100), unique=True, index=True)
-    plaid_access_token: Mapped[str] = mapped_column(String(255))
+    institution_id: Mapped[Optional[int]] = mapped_column(ForeignKey("institutions.id"), nullable=True)
+    plaid_account_id: Mapped[Optional[str]] = mapped_column(String(100), unique=True, index=True, nullable=True)
+    plaid_access_token: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     name: Mapped[str] = mapped_column(String(255))
     official_name: Mapped[Optional[str]] = mapped_column(String(255))
     type: Mapped[str] = mapped_column(String(50))  # checking, savings, investment, credit, loan
@@ -23,6 +23,10 @@ class Account(Base):
     currency: Mapped[str] = mapped_column(String(10), default="USD")
     last_synced: Mapped[Optional[datetime]] = mapped_column()
     created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+    source: Mapped[str] = mapped_column(String(20), default="plaid")  # "plaid" | "manual"
+    last_updated: Mapped[Optional[datetime]] = mapped_column()
+    notes: Mapped[Optional[str]] = mapped_column(String(500))
+    interest_rate: Mapped[Optional[float]] = mapped_column(Numeric(6, 3))
 
-    institution: Mapped["Institution"] = relationship(back_populates="accounts")  # noqa: F821
+    institution: Mapped[Optional["Institution"]] = relationship(back_populates="accounts")  # noqa: F821
     transactions: Mapped[list["Transaction"]] = relationship(back_populates="account")  # noqa: F821

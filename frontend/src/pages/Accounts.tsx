@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   LineChart,
   Line,
@@ -10,6 +11,12 @@ import { useNetworthCurrent, useNetworthHistory } from "../hooks/useNetworth";
 import { useTransactions, useTransactionSummary } from "../hooks/useTransactions";
 import ConnectAccount from "../components/ConnectAccount";
 import { useNavigate } from "react-router-dom";
+import {
+  createManualAccount,
+  updateManualAccount,
+  ManualAccountCreate,
+  ManualAccountUpdate,
+} from "../services/api";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -37,9 +44,44 @@ function getMonthRange() {
   };
 }
 
+function timeAgo(dateStr: string | null | undefined): string {
+  if (!dateStr) return "";
+  const diff = Date.now() - new Date(dateStr).getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ago`;
+}
+
+const LIABILITY_TYPES = ["loan", "credit"];
+
+const ACCOUNT_TYPE_OPTIONS = [
+  { label: "CHECKING", type: "depository", subtype: "checking" },
+  { label: "SAVINGS", type: "depository", subtype: "savings" },
+  { label: "CASH", type: "depository", subtype: "cash" },
+  { label: "HSA", type: "depository", subtype: "hsa" },
+  { label: "INVESTMENT", type: "investment", subtype: "brokerage" },
+  { label: "401K", type: "investment", subtype: "401k" },
+  { label: "IRA", type: "investment", subtype: "ira" },
+  { label: "ROTH IRA", type: "investment", subtype: "roth" },
+  { label: "CRYPTO", type: "investment", subtype: "crypto" },
+  { label: "REAL ESTATE", type: "investment", subtype: "real_estate" },
+  { label: "STUDENT LOAN", type: "loan", subtype: "student" },
+  { label: "AUTO LOAN", type: "loan", subtype: "auto" },
+  { label: "MORTGAGE", type: "loan", subtype: "mortgage" },
+  { label: "PERSONAL LOAN", type: "loan", subtype: "personal" },
+  { label: "CREDIT CARD", type: "credit", subtype: "credit_card" },
+  { label: "OTHER", type: "other", subtype: "other" },
+];
+
 export default function Accounts() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [updateBalanceId, setUpdateBalanceId] = useState<number | null>(null);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { start_date, end_date } = getMonthRange();
 
   const networth = useNetworthCurrent();
@@ -70,7 +112,7 @@ export default function Accounts() {
   }));
 
   // Empty state
-  if (networth.isSuccess && allAccounts.length === 0) {
+  if (networth.isSuccess && allAccounts.length === 0 && !showAddForm) {
     return (
       <div style={{ padding: "60px 16px", textAlign: "center" }}>
         <div style={{ border: "1px solid #1a3a1a", padding: "40px 20px", maxWidth: "400px", margin: "0 auto" }}>
@@ -78,22 +120,38 @@ export default function Accounts() {
             NO ACCOUNTS LINKED
           </div>
           <div style={{ fontSize: "10px", color: "#4a6a4a", marginBottom: "16px" }}>
-            Connect a bank account in Settings to start tracking your finances.
+            Connect a bank account or add one manually to start tracking your finances.
           </div>
-          <button
-            onClick={() => navigate("/settings")}
-            style={{
-              fontSize: "9px",
-              letterSpacing: "0.1em",
-              padding: "6px 16px",
-              color: "#059669",
-              border: "1px solid #1a3a1a",
-              background: "transparent",
-              cursor: "pointer",
-            }}
-          >
-            → GO TO SETTINGS
-          </button>
+          <div style={{ display: "flex", gap: "8px", justifyContent: "center" }}>
+            <button
+              onClick={() => navigate("/settings")}
+              style={{
+                fontSize: "9px",
+                letterSpacing: "0.1em",
+                padding: "6px 16px",
+                color: "#059669",
+                border: "1px solid #1a3a1a",
+                background: "transparent",
+                cursor: "pointer",
+              }}
+            >
+              → CONNECT ACCOUNT
+            </button>
+            <button
+              onClick={() => setShowAddForm(true)}
+              style={{
+                fontSize: "9px",
+                letterSpacing: "0.1em",
+                padding: "6px 16px",
+                color: "#d4a010",
+                border: "1px solid #2a2000",
+                background: "transparent",
+                cursor: "pointer",
+              }}
+            >
+              + ADD MANUAL
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -114,14 +172,30 @@ export default function Accounts() {
         <span style={{ fontSize: "12px", letterSpacing: "0.15em", color: "#e8f0e8" }}>
           ACCOUNTS
         </span>
-        <ConnectAccount />
+        <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+          <button
+            onClick={() => { setShowAddForm(true); setUpdateBalanceId(null); }}
+            style={{
+              fontSize: "9px",
+              letterSpacing: "0.08em",
+              padding: "4px 10px",
+              color: "#d4a010",
+              border: "1px solid #2a2000",
+              background: "transparent",
+              cursor: "pointer",
+            }}
+          >
+            + ADD MANUAL ACCOUNT
+          </button>
+          <ConnectAccount />
+        </div>
       </div>
 
       <div style={{ display: "flex" }}>
         {/* Left panel: account list */}
         <div
           style={{
-            width: "260px",
+            width: "280px",
             borderRight: "1px solid #0f1f0f",
             minHeight: "calc(100vh - 140px)",
           }}
@@ -159,8 +233,10 @@ export default function Accounts() {
                   type={a.type}
                   balance={a.balance}
                   kind="asset"
+                  source={a.source}
+                  lastUpdated={a.last_updated}
                   isSelected={effectiveId === a.account_id}
-                  onClick={() => setSelectedId(a.account_id)}
+                  onClick={() => { setSelectedId(a.account_id); setShowAddForm(false); setUpdateBalanceId(null); }}
                 />
               ))}
 
@@ -187,33 +263,82 @@ export default function Accounts() {
                   type={l.type}
                   balance={l.balance}
                   kind="liability"
+                  source={l.source}
+                  lastUpdated={l.last_updated}
                   isSelected={effectiveId === l.account_id}
-                  onClick={() => setSelectedId(l.account_id)}
+                  onClick={() => { setSelectedId(l.account_id); setShowAddForm(false); setUpdateBalanceId(null); }}
                 />
               ))}
             </>
           )}
         </div>
 
-        {/* Right panel: detail */}
+        {/* Right panel: detail or add form */}
         <div style={{ flex: 1 }}>
-          {selected ? (
+          {showAddForm ? (
+            <AddManualAccountForm
+              onClose={() => setShowAddForm(false)}
+              onSuccess={() => {
+                setShowAddForm(false);
+                queryClient.invalidateQueries();
+              }}
+            />
+          ) : updateBalanceId !== null ? (
+            <UpdateBalanceForm
+              accountId={updateBalanceId}
+              account={selected}
+              onClose={() => setUpdateBalanceId(null)}
+              onSuccess={() => {
+                setUpdateBalanceId(null);
+                queryClient.invalidateQueries();
+              }}
+            />
+          ) : selected ? (
             <>
               {/* Detail header */}
               <div style={{ padding: "12px 16px", borderBottom: "1px solid #0f1f0f" }}>
-                <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "4px" }}>
-                  {selected.type.toUpperCase()}
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                  <div>
+                    <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "4px" }}>
+                      {selected.type.toUpperCase()}
+                    </div>
+                    <div style={{ fontSize: "16px", color: "#e8f0e8", marginBottom: "4px" }}>
+                      {selected.name}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: "24px",
+                        color: selected.kind === "asset" ? "#059669" : "#cc3333",
+                      }}
+                    >
+                      {fmt(Math.abs(selected.balance))}
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                    <SourceBadge source={selected.source} />
+                    {selected.source === "manual" && (
+                      <button
+                        onClick={() => setUpdateBalanceId(selected.account_id)}
+                        style={{
+                          fontSize: "9px",
+                          letterSpacing: "0.08em",
+                          padding: "3px 8px",
+                          color: "#d4a010",
+                          border: "1px solid #2a2000",
+                          background: "transparent",
+                          cursor: "pointer",
+                        }}
+                      >
+                        UPDATE BALANCE
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div style={{ fontSize: "16px", color: "#e8f0e8", marginBottom: "4px" }}>
-                  {selected.name}
-                </div>
-                <div
-                  style={{
-                    fontSize: "24px",
-                    color: selected.kind === "asset" ? "#059669" : "#cc3333",
-                  }}
-                >
-                  {fmt(Math.abs(selected.balance))}
+                {/* Sync/update time */}
+                <div style={{ fontSize: "9px", color: "#4a6a4a", marginTop: "4px" }}>
+                  {selected.source === "manual"
+                    ? `✎ UPDATED ${timeAgo(selected.last_updated)}`
+                    : `↻ SYNCED ${timeAgo(selected.last_updated)}`}
                 </div>
                 {/* Monthly summary */}
                 {accountSummary.data && (
@@ -349,11 +474,31 @@ export default function Accounts() {
   );
 }
 
+function SourceBadge({ source }: { source?: string }) {
+  const isManual = source === "manual";
+  return (
+    <span
+      style={{
+        fontSize: "8px",
+        letterSpacing: "0.1em",
+        padding: "2px 5px",
+        color: isManual ? "#d4a010" : "#059669",
+        border: `1px solid ${isManual ? "#2a2000" : "#1a3a1a"}`,
+        background: isManual ? "#0a0800" : "#020802",
+      }}
+    >
+      {isManual ? "MANUAL" : "PLAID"}
+    </span>
+  );
+}
+
 function AccountListItem({
   name,
   type,
   balance,
   kind,
+  source,
+  lastUpdated,
   isSelected,
   onClick,
 }: {
@@ -361,10 +506,13 @@ function AccountListItem({
   type: string;
   balance: number;
   kind: "asset" | "liability";
+  source?: string;
+  lastUpdated?: string | null;
   isSelected: boolean;
   onClick: () => void;
 }) {
   const borderColor = kind === "asset" ? "#059669" : "#cc3333";
+  const isManual = source === "manual";
   return (
     <div
       onClick={onClick}
@@ -376,9 +524,18 @@ function AccountListItem({
         cursor: "pointer",
       }}
     >
-      <div style={{ fontSize: "11px", color: "#e8f0e8" }}>{name}</div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ fontSize: "11px", color: "#e8f0e8" }}>{name}</div>
+        <SourceBadge source={source} />
+      </div>
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: "2px" }}>
-        <span style={{ fontSize: "9px", color: "#4a6a4a" }}>{type.toUpperCase()}</span>
+        <span style={{ fontSize: "9px", color: "#4a6a4a" }}>
+          {type.toUpperCase()}
+          {" · "}
+          {isManual
+            ? `✎ ${timeAgo(lastUpdated) || "JUST NOW"}`
+            : `↻ ${timeAgo(lastUpdated) || "SYNCED"}`}
+        </span>
         <span
           style={{
             fontSize: "11px",
@@ -388,6 +545,309 @@ function AccountListItem({
           {fmt(Math.abs(balance))}
         </span>
       </div>
+    </div>
+  );
+}
+
+function AddManualAccountForm({
+  onClose,
+  onSuccess,
+}: {
+  onClose: () => void;
+  onSuccess: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [typeIndex, setTypeIndex] = useState(0);
+  const [institution, setInstitution] = useState("");
+  const [balanceStr, setBalanceStr] = useState("");
+  const [interestRate, setInterestRate] = useState("");
+  const [notes, setNotes] = useState("");
+  const [error, setError] = useState("");
+
+  const selectedType = ACCOUNT_TYPE_OPTIONS[typeIndex];
+  const isLiability = LIABILITY_TYPES.includes(selectedType.type);
+
+  const create = useMutation({
+    mutationFn: createManualAccount,
+    onSuccess: () => onSuccess(),
+    onError: (err: any) => {
+      setError(err.response?.data?.detail || "Failed to create account");
+    },
+  });
+
+  const handleSubmit = () => {
+    setError("");
+    if (!name.trim()) { setError("Name is required"); return; }
+    const bal = parseFloat(balanceStr);
+    if (isNaN(bal)) { setError("Balance must be a valid number"); return; }
+
+    const finalBalance = isLiability ? -Math.abs(bal) : Math.abs(bal);
+
+    const data: ManualAccountCreate = {
+      name: name.trim(),
+      type: selectedType.type,
+      subtype: selectedType.subtype,
+      balance: finalBalance,
+      institution_name: institution.trim() || "Manual Entry",
+      interest_rate: interestRate ? parseFloat(interestRate) : undefined,
+      notes: notes.trim() || undefined,
+    };
+    create.mutate(data);
+  };
+
+  return (
+    <div style={{ padding: "16px" }}>
+      <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "#e8f0e8", marginBottom: "4px" }}>
+        ADD MANUAL ACCOUNT
+      </div>
+      <div style={{ width: "100%", height: "1px", background: "#0f1f0f", marginBottom: "16px" }} />
+
+      <FormField label="NAME" value={name} onChange={setName} placeholder="e.g. Federal Student Loan" />
+
+      <div style={{ marginBottom: "10px" }}>
+        <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "3px" }}>TYPE</div>
+        <select
+          value={typeIndex}
+          onChange={(e) => setTypeIndex(Number(e.target.value))}
+          style={{
+            width: "320px",
+            background: "#000000",
+            border: "1px solid #0f1f0f",
+            color: "#e8f0e8",
+            fontSize: "10px",
+            padding: "4px 6px",
+          }}
+        >
+          {ACCOUNT_TYPE_OPTIONS.map((opt, i) => (
+            <option key={i} value={i}>{opt.label}</option>
+          ))}
+        </select>
+      </div>
+
+      <FormField label="INSTITUTION" value={institution} onChange={setInstitution} placeholder="e.g. Navient" />
+
+      <div style={{ marginBottom: "10px" }}>
+        <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "3px" }}>BALANCE</div>
+        <input
+          type="text"
+          value={balanceStr}
+          onChange={(e) => setBalanceStr(e.target.value)}
+          placeholder={isLiability ? "e.g. 24500.00" : "e.g. 12000.00"}
+          style={{
+            width: "320px",
+            background: "#000000",
+            border: "1px solid #0f1f0f",
+            color: isLiability ? "#cc3333" : "#059669",
+            fontSize: "10px",
+            padding: "4px 6px",
+          }}
+        />
+        <div style={{ fontSize: "8px", color: "#4a6a4a", marginTop: "2px" }}>
+          {isLiability
+            ? "Enter as positive — will be stored as negative (liability)"
+            : "Positive value = asset"}
+        </div>
+      </div>
+
+      <div style={{ marginBottom: "10px" }}>
+        <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "3px" }}>
+          INTEREST RATE % (optional)
+        </div>
+        <input
+          type="text"
+          value={interestRate}
+          onChange={(e) => setInterestRate(e.target.value)}
+          placeholder="e.g. 5.05"
+          style={{
+            width: "120px",
+            background: "#000000",
+            border: "1px solid #0f1f0f",
+            color: "#e8f0e8",
+            fontSize: "10px",
+            padding: "4px 6px",
+          }}
+        />
+      </div>
+
+      <FormField label="NOTES (optional)" value={notes} onChange={setNotes} placeholder="e.g. Subsidized federal loan" />
+
+      {error && (
+        <div style={{ fontSize: "9px", color: "#cc3333", marginBottom: "8px" }}>{error}</div>
+      )}
+
+      <div style={{ display: "flex", gap: "8px", marginTop: "16px" }}>
+        <button
+          onClick={onClose}
+          style={{
+            fontSize: "9px",
+            letterSpacing: "0.08em",
+            padding: "5px 12px",
+            color: "#4a6a4a",
+            border: "1px solid #0f1f0f",
+            background: "transparent",
+            cursor: "pointer",
+          }}
+        >
+          CANCEL
+        </button>
+        <button
+          onClick={handleSubmit}
+          disabled={create.isPending}
+          style={{
+            fontSize: "9px",
+            letterSpacing: "0.08em",
+            padding: "5px 12px",
+            color: "#d4a010",
+            border: "1px solid #2a2000",
+            background: "transparent",
+            cursor: "pointer",
+          }}
+        >
+          {create.isPending ? "ADDING..." : "+ ADD ACCOUNT"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function UpdateBalanceForm({
+  accountId,
+  account,
+  onClose,
+  onSuccess,
+}: {
+  accountId: number;
+  account: { name: string; balance: number; kind: string } | undefined;
+  onClose: () => void;
+  onSuccess: () => void;
+}) {
+  const [balanceStr, setBalanceStr] = useState("");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+
+  const update = useMutation({
+    mutationFn: (data: ManualAccountUpdate) => updateManualAccount(accountId, data),
+    onSuccess: () => onSuccess(),
+    onError: (err: any) => {
+      setError(err.response?.data?.detail || "Failed to update balance");
+    },
+  });
+
+  const handleSubmit = () => {
+    setError("");
+    const bal = parseFloat(balanceStr);
+    if (isNaN(bal)) { setError("Balance must be a valid number"); return; }
+
+    const data: ManualAccountUpdate = {
+      balance: bal,
+      notes: note.trim() || undefined,
+    };
+    update.mutate(data);
+  };
+
+  return (
+    <div style={{ padding: "16px" }}>
+      <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "#e8f0e8", marginBottom: "4px" }}>
+        {account?.name?.toUpperCase() || "UPDATE BALANCE"}
+      </div>
+      <div style={{ fontSize: "10px", color: "#4a6a4a", marginBottom: "12px" }}>
+        Current balance: <span style={{ color: account?.kind === "asset" ? "#059669" : "#cc3333" }}>
+          {account ? fmtDecimal(Math.abs(account.balance)) : "—"}
+        </span>
+      </div>
+      <div style={{ width: "100%", height: "1px", background: "#0f1f0f", marginBottom: "16px" }} />
+
+      <div style={{ marginBottom: "10px" }}>
+        <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "3px" }}>
+          NEW BALANCE
+        </div>
+        <input
+          type="text"
+          value={balanceStr}
+          onChange={(e) => setBalanceStr(e.target.value)}
+          placeholder="e.g. -23800.00"
+          style={{
+            width: "320px",
+            background: "#000000",
+            border: "1px solid #0f1f0f",
+            color: "#e8f0e8",
+            fontSize: "10px",
+            padding: "4px 6px",
+          }}
+        />
+      </div>
+
+      <FormField label="NOTE (optional)" value={note} onChange={setNote} placeholder="e.g. Made $700 payment" />
+
+      {error && (
+        <div style={{ fontSize: "9px", color: "#cc3333", marginBottom: "8px" }}>{error}</div>
+      )}
+
+      <div style={{ display: "flex", gap: "8px", marginTop: "16px" }}>
+        <button
+          onClick={onClose}
+          style={{
+            fontSize: "9px",
+            letterSpacing: "0.08em",
+            padding: "5px 12px",
+            color: "#4a6a4a",
+            border: "1px solid #0f1f0f",
+            background: "transparent",
+            cursor: "pointer",
+          }}
+        >
+          CANCEL
+        </button>
+        <button
+          onClick={handleSubmit}
+          disabled={update.isPending}
+          style={{
+            fontSize: "9px",
+            letterSpacing: "0.08em",
+            padding: "5px 12px",
+            color: "#059669",
+            border: "1px solid #1a3a1a",
+            background: "transparent",
+            cursor: "pointer",
+          }}
+        >
+          {update.isPending ? "SAVING..." : "SAVE"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function FormField({
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+}) {
+  return (
+    <div style={{ marginBottom: "10px" }}>
+      <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "3px" }}>
+        {label}
+      </div>
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        style={{
+          width: "320px",
+          background: "#000000",
+          border: "1px solid #0f1f0f",
+          color: "#e8f0e8",
+          fontSize: "10px",
+          padding: "4px 6px",
+        }}
+      />
     </div>
   );
 }

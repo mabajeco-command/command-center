@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { syncAccounts, deleteAccount, recategorizeTransactions } from "../services/api";
+import { syncAccounts, deleteAccount, recategorizeTransactions, updateManualAccount } from "../services/api";
 import { useNetworthCurrent, useSchedulerStatus, useSnapshot } from "../hooks/useNetworth";
 import ConnectAccount from "../components/ConnectAccount";
 
@@ -108,108 +108,148 @@ export default function SettingsPage() {
               <span>CONNECTED ACCOUNTS</span>
               <ConnectAccount />
             </div>
-            {allAccounts.map((account) => (
-              <div
-                key={account.account_id}
-                style={{
-                  padding: "8px 12px",
-                  borderBottom: "1px solid #080f08",
-                }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                    <span
-                      style={{
-                        width: "6px",
-                        height: "6px",
-                        background: sync.isPending ? "#d4a010" : "#059669",
-                        display: "inline-block",
-                      }}
-                    />
-                    <div>
-                      <div style={{ fontSize: "11px", color: "#e8f0e8" }}>{account.name}</div>
-                      <div style={{ fontSize: "9px", color: "#4a6a4a", marginTop: "2px" }}>
-                        {account.type.toUpperCase()} · {account.kind.toUpperCase()}
+            {allAccounts.map((account) => {
+              const isManual = account.source === "manual";
+              return (
+                <div
+                  key={account.account_id}
+                  style={{
+                    padding: "8px 12px",
+                    borderBottom: "1px solid #080f08",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                      <span
+                        style={{
+                          width: "6px",
+                          height: "6px",
+                          background: isManual ? "#d4a010" : sync.isPending ? "#d4a010" : "#059669",
+                          display: "inline-block",
+                        }}
+                      />
+                      <div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                          <span style={{ fontSize: "11px", color: "#e8f0e8" }}>{account.name}</span>
+                          <span
+                            style={{
+                              fontSize: "8px",
+                              letterSpacing: "0.1em",
+                              padding: "1px 4px",
+                              color: isManual ? "#d4a010" : "#059669",
+                              border: `1px solid ${isManual ? "#2a2000" : "#1a3a1a"}`,
+                            }}
+                          >
+                            {isManual ? "MANUAL" : "PLAID"}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: "9px", color: "#4a6a4a", marginTop: "2px" }}>
+                          {account.type.toUpperCase()} · {account.kind.toUpperCase()}
+                        </div>
                       </div>
                     </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                      {isManual ? (
+                        <button
+                          onClick={() => {
+                            const newBal = prompt("Enter new balance:", String(account.balance));
+                            if (newBal !== null && !isNaN(parseFloat(newBal))) {
+                              updateManualAccount(account.account_id, { balance: parseFloat(newBal) }).then(() => {
+                                queryClient.invalidateQueries();
+                              });
+                            }
+                          }}
+                          style={{
+                            fontSize: "9px",
+                            padding: "3px 8px",
+                            color: "#d4a010",
+                            border: "1px solid #2a2000",
+                            background: "transparent",
+                            cursor: "pointer",
+                            letterSpacing: "0.08em",
+                          }}
+                        >
+                          UPDATE
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => sync.mutate()}
+                          disabled={sync.isPending}
+                          style={{
+                            fontSize: "9px",
+                            padding: "3px 8px",
+                            color: "#4a6a4a",
+                            border: "1px solid #1a3a1a",
+                            background: "transparent",
+                            cursor: "pointer",
+                            letterSpacing: "0.08em",
+                          }}
+                        >
+                          {sync.isPending ? "SYNCING..." : "SYNC"}
+                        </button>
+                      )}
+                      <button
+                        onClick={() => setConfirmUnlink(account.account_id)}
+                        style={{
+                          fontSize: "9px",
+                          padding: "3px 8px",
+                          color: "#cc3333",
+                          border: "1px solid #3a1a1a",
+                          background: "transparent",
+                          cursor: "pointer",
+                          letterSpacing: "0.08em",
+                        }}
+                      >
+                        {isManual ? "DELETE" : "UNLINK"}
+                      </button>
+                    </div>
                   </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                    <button
-                      onClick={() => sync.mutate()}
-                      disabled={sync.isPending}
+                  {confirmUnlink === account.account_id && (
+                    <div
                       style={{
-                        fontSize: "9px",
-                        padding: "3px 8px",
-                        color: "#4a6a4a",
-                        border: "1px solid #1a3a1a",
-                        background: "transparent",
-                        cursor: "pointer",
-                        letterSpacing: "0.08em",
-                      }}
-                    >
-                      {sync.isPending ? "SYNCING..." : "SYNC"}
-                    </button>
-                    <button
-                      onClick={() => setConfirmUnlink(account.account_id)}
-                      style={{
-                        fontSize: "9px",
-                        padding: "3px 8px",
-                        color: "#cc3333",
+                        marginTop: "6px",
+                        padding: "6px 8px",
                         border: "1px solid #3a1a1a",
-                        background: "transparent",
-                        cursor: "pointer",
-                        letterSpacing: "0.08em",
+                        background: "#0a0505",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                        fontSize: "9px",
                       }}
                     >
-                      UNLINK
-                    </button>
-                  </div>
+                      <span style={{ color: "#cc3333" }}>CONFIRM {isManual ? "DELETE" : "UNLINK"}?</span>
+                      <button
+                        onClick={() => unlink.mutate(account.account_id)}
+                        disabled={unlink.isPending}
+                        style={{
+                          fontSize: "9px",
+                          padding: "2px 8px",
+                          color: "#cc3333",
+                          border: "1px solid #3a1a1a",
+                          background: "transparent",
+                          cursor: "pointer",
+                        }}
+                      >
+                        {unlink.isPending ? "REMOVING..." : "YES"}
+                      </button>
+                      <button
+                        onClick={() => setConfirmUnlink(null)}
+                        style={{
+                          fontSize: "9px",
+                          padding: "2px 8px",
+                          color: "#4a6a4a",
+                          border: "1px solid #0f1f0f",
+                          background: "transparent",
+                          cursor: "pointer",
+                        }}
+                      >
+                        NO
+                      </button>
+                    </div>
+                  )}
                 </div>
-                {confirmUnlink === account.account_id && (
-                  <div
-                    style={{
-                      marginTop: "6px",
-                      padding: "6px 8px",
-                      border: "1px solid #3a1a1a",
-                      background: "#0a0505",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "8px",
-                      fontSize: "9px",
-                    }}
-                  >
-                    <span style={{ color: "#cc3333" }}>CONFIRM UNLINK?</span>
-                    <button
-                      onClick={() => unlink.mutate(account.account_id)}
-                      disabled={unlink.isPending}
-                      style={{
-                        fontSize: "9px",
-                        padding: "2px 8px",
-                        color: "#cc3333",
-                        border: "1px solid #3a1a1a",
-                        background: "transparent",
-                        cursor: "pointer",
-                      }}
-                    >
-                      {unlink.isPending ? "REMOVING..." : "YES"}
-                    </button>
-                    <button
-                      onClick={() => setConfirmUnlink(null)}
-                      style={{
-                        fontSize: "9px",
-                        padding: "2px 8px",
-                        color: "#4a6a4a",
-                        border: "1px solid #0f1f0f",
-                        background: "transparent",
-                        cursor: "pointer",
-                      }}
-                    >
-                      NO
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+              );
+            })}
             {allAccounts.length === 0 && (
               <div style={{ padding: "40px 12px", textAlign: "center", color: "#4a6a4a", fontSize: "10px" }}>
                 NO ACCOUNTS CONNECTED

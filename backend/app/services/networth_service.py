@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.models.account import Account
 from app.models.net_worth_snapshot import NetWorthSnapshot
 
-ASSET_TYPES = {"checking", "savings", "investment"}
+ASSET_TYPES = {"checking", "savings", "investment", "depository", "other"}
 LIABILITY_TYPES = {"credit", "loan"}
 
 
@@ -24,6 +24,8 @@ def calculate_current_networth(db: Session) -> dict:
             "name": acct.name,
             "type": acct.type,
             "balance": balance,
+            "source": getattr(acct, "source", "plaid") or "plaid",
+            "last_updated": str(acct.last_updated) if getattr(acct, "last_updated", None) else None,
         }
         if acct.type in ASSET_TYPES:
             total_assets += balance
