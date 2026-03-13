@@ -16,5 +16,8 @@ node_modules/
 build/
 dist/
 
+# Runtime
+.pids
+
 # OS
 .DS_Store

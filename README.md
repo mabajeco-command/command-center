@@ -4,13 +4,25 @@ Private family finance dashboard. Tracks net worth, bank accounts, transactions,
 
 ## Quick Start
 
+### First time setup
 ```bash
-./setup.sh          # First-time setup (venv, deps, .env)
-# Edit backend/.env with your Plaid credentials
-./start.sh          # Start frontend + backend
+./setup.sh
+```
+Then fill in your credentials in `backend/.env`.
+
+### Run the app
+```bash
+./start.sh
 ```
 
-Open http://localhost:8100 in your browser.
+### Stop the app
+```bash
+./stop.sh
+```
+
+### Access
+- Dashboard: http://localhost:8100
+- API Docs: http://localhost:8101/docs
 
 ## Scripts
 
