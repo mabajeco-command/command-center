@@ -14,6 +14,7 @@ from app.schemas.transaction import (
     TransactionSummary,
     TransactionUpdate,
 )
+from app.services.categorization_service import categorize_transaction
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
@@ -128,3 +129,17 @@ def update_transaction(
     db.commit()
     db.refresh(txn)
     return txn
+
+
+@router.post("/recategorize")
+def recategorize_all(db: Session = Depends(get_db)):
+    """Re-run auto-categorization on all existing transactions."""
+    transactions = db.query(Transaction).all()
+    updated = 0
+    for tx in transactions:
+        new_cat = categorize_transaction(tx.name, tx.plaid_category)
+        if new_cat != tx.category:
+            tx.category = new_cat
+            updated += 1
+    db.commit()
+    return {"updated": updated, "total": len(transactions)}

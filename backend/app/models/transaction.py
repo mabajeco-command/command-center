@@ -18,8 +18,9 @@ class Transaction(Base):
     date: Mapped[_dt.date] = mapped_column(index=True)
     name: Mapped[str] = mapped_column(String(255))
     merchant_name: Mapped[Optional[str]] = mapped_column(String(255))
-    category: Mapped[Optional[str]] = mapped_column(String(100))
+    category: Mapped[Optional[str]] = mapped_column(String(100), default="OTHER")
     subcategory: Mapped[Optional[str]] = mapped_column(String(100))
+    plaid_category: Mapped[Optional[str]] = mapped_column(String(255))
     pending: Mapped[bool] = mapped_column(Boolean, default=False)
     notes: Mapped[Optional[str]] = mapped_column(Text)
     tags: Mapped[Optional[str]] = mapped_column(Text)  # stored as comma-separated or JSON

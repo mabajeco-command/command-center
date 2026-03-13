@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { syncAccounts, deleteAccount } from "../services/api";
+import { syncAccounts, deleteAccount, recategorizeTransactions } from "../services/api";
 import { useNetworthCurrent, useSchedulerStatus, useSnapshot } from "../hooks/useNetworth";
 import ConnectAccount from "../components/ConnectAccount";
 
@@ -218,7 +218,7 @@ export default function SettingsPage() {
           </>
         )}
 
-        {activeTab === "sync" && <SyncSettingsTab sync={sync} />}
+        {activeTab === "sync" && <SyncSettingsTab sync={sync} queryClient={queryClient} />}
 
         {activeTab === "profile" && (
           <>
@@ -403,10 +403,19 @@ export default function SettingsPage() {
   );
 }
 
-function SyncSettingsTab({ sync }: { sync: ReturnType<typeof useMutation<{ accounts_updated: number; transactions_added: number }>> }) {
+function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMutation<{ accounts_updated: number; transactions_added: number }>>; queryClient: ReturnType<typeof useQueryClient> }) {
   const schedulerStatus = useSchedulerStatus();
   const snapshot = useSnapshot();
   const [snapshotSaved, setSnapshotSaved] = useState(false);
+  const [recatResult, setRecatResult] = useState<{ updated: number; total: number } | null>(null);
+
+  const recategorize = useMutation({
+    mutationFn: recategorizeTransactions,
+    onSuccess: (data) => {
+      setRecatResult(data);
+      queryClient.invalidateQueries({ queryKey: ["transactions"] });
+    },
+  });
 
   useEffect(() => {
     if (snapshotSaved) {
@@ -516,7 +525,7 @@ function SyncSettingsTab({ sync }: { sync: ReturnType<typeof useMutation<{ accou
         </button>
       </div>
 
-      <div style={{ padding: "0 12px" }}>
+      <div style={{ padding: "0 12px", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
         <button
           onClick={() => sync.mutate()}
           disabled={sync.isPending}
@@ -532,6 +541,29 @@ function SyncSettingsTab({ sync }: { sync: ReturnType<typeof useMutation<{ accou
         >
           {sync.isPending ? "SYNCING..." : "\u25b6 SYNC ALL NOW"}
         </button>
+        <button
+          onClick={() => {
+            setRecatResult(null);
+            recategorize.mutate();
+          }}
+          disabled={recategorize.isPending}
+          style={{
+            fontSize: "9px",
+            letterSpacing: "0.1em",
+            padding: "5px 12px",
+            color: "#d4a010",
+            border: "1px solid #2a2000",
+            background: "transparent",
+            cursor: "pointer",
+          }}
+        >
+          {recategorize.isPending ? "RECATEGORIZING..." : "\u21ba RECATEGORIZE ALL TRANSACTIONS"}
+        </button>
+        {recatResult && (
+          <span style={{ fontSize: "9px", color: "#059669", letterSpacing: "0.08em" }}>
+            UPDATED {recatResult.updated} OF {recatResult.total} TRANSACTIONS
+          </span>
+        )}
       </div>
     </>
   );

@@ -9,6 +9,7 @@ from app.models.account import Account
 from app.models.institution import Institution
 from app.models.transaction import Transaction
 from app.services import plaid_service
+from app.services.categorization_service import categorize_transaction
 from app.services.networth_service import take_snapshot
 
 router = APIRouter(prefix="/plaid", tags=["plaid"])
@@ -147,7 +148,8 @@ def exchange_token(body: ExchangeTokenRequest, db: Session = Depends(get_db)):
                         date=t["date"],
                         name=t["name"],
                         merchant_name=t["merchant_name"],
-                        category=t["category"],
+                        category=categorize_transaction(t["name"], t["category"]),
+                        plaid_category=t["category"],
                         subcategory=t["subcategory"],
                         pending=t["pending"],
                     )
@@ -229,7 +231,8 @@ def sync_accounts(db: Session = Depends(get_db)):
                         date=t["date"],
                         name=t["name"],
                         merchant_name=t["merchant_name"],
-                        category=t["category"],
+                        category=categorize_transaction(t["name"], t["category"]),
+                        plaid_category=t["category"],
                         subcategory=t["subcategory"],
                         pending=t["pending"],
                     )

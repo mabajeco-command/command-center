@@ -84,6 +84,7 @@ export interface Transaction {
   pending: boolean;
   notes: string | null;
   tags: string | null;
+  plaid_category: string | null;
   created_at: string;
 }
 
@@ -161,6 +162,9 @@ export const getTransactionSummary = (start_date: string, end_date: string, acco
 
 export const updateTransaction = (id: number, data: { notes?: string; tags?: string; category?: string }) =>
   api.patch<Transaction>(`/transactions/${id}`, data).then((r) => r.data);
+
+export const recategorizeTransactions = () =>
+  api.post<{ updated: number; total: number }>("/transactions/recategorize").then((r) => r.data);
 
 // Accounts
 export const getAccounts = () =>

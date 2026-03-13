@@ -14,6 +14,7 @@ class TransactionOut(BaseModel):
     merchant_name: Optional[str] = None
     category: Optional[str] = None
     subcategory: Optional[str] = None
+    plaid_category: Optional[str] = None
     pending: bool
     notes: Optional[str] = None
     tags: Optional[str] = None

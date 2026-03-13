@@ -12,16 +12,28 @@ const fmt = (n: number) =>
     maximumFractionDigits: 2,
   }).format(n);
 
-const CATEGORY_COLORS: Record<string, { text: string; border: string }> = {
-  Groceries: { text: "#047857", border: "#1a3a1a" },
-  Income: { text: "#059669", border: "#1a3a1a" },
-  Subscriptions: { text: "#d4a010", border: "#2a2a1a" },
-  Transport: { text: "#3d7ab8", border: "#1a1a3a" },
-  Shopping: { text: "#9333ea", border: "#2a1a2a" },
+const ALL_CATEGORIES = [
+  "INCOME", "HOUSING", "FOOD", "TRANSPORT", "SHOPPING", "SUBSCRIPTIONS",
+  "HEALTH", "TRAVEL", "INVESTMENT", "TRANSFER", "FEES", "OTHER",
+] as const;
+
+const CATEGORY_COLORS: Record<string, { bg: string; border: string; text: string }> = {
+  INCOME:        { bg: "#050f05", border: "#1a3a1a", text: "#059669" },
+  HOUSING:       { bg: "#0d0514", border: "#2a1040", text: "#7c3aed" },
+  FOOD:          { bg: "#0f0800", border: "#3a2000", text: "#d97706" },
+  TRANSPORT:     { bg: "#030814", border: "#0a1a3a", text: "#3d7ab8" },
+  SHOPPING:      { bg: "#0d0514", border: "#2a1040", text: "#9333ea" },
+  SUBSCRIPTIONS: { bg: "#0a0800", border: "#2a2000", text: "#d4a010" },
+  HEALTH:        { bg: "#0f0305", border: "#3a0a14", text: "#e11d48" },
+  TRAVEL:        { bg: "#030a0f", border: "#0a2030", text: "#0891b2" },
+  INVESTMENT:    { bg: "#050f05", border: "#1a3a1a", text: "#059669" },
+  TRANSFER:      { bg: "#050805", border: "#1a2a1a", text: "#4a6a4a" },
+  FEES:          { bg: "#0f0303", border: "#3a0a0a", text: "#cc3333" },
+  OTHER:         { bg: "#050805", border: "#1a2a1a", text: "#4a6a4a" },
 };
 
 function getCategoryStyle(cat: string) {
-  return CATEGORY_COLORS[cat] || { text: "#4a6a4a", border: "#0f1f0f" };
+  return CATEGORY_COLORS[cat.toUpperCase()] || CATEGORY_COLORS.OTHER;
 }
 
 function getMonthRange() {
@@ -36,11 +48,13 @@ function getMonthRange() {
 
 export default function Transactions() {
   const [filter, setFilter] = useState<"all" | "income" | "expenses">("all");
+  const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [editNotes, setEditNotes] = useState("");
   const [editTags, setEditTags] = useState("");
+  const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
   const navigate = useNavigate();
   const { start_date, end_date } = getMonthRange();
 
@@ -51,7 +65,7 @@ export default function Transactions() {
     page,
     limit: 20,
     ...(search ? { search } : {}),
-    ...(filter === "income" ? { category: "Income" } : {}),
+    ...(categoryFilter ? { category: categoryFilter } : {}),
   });
 
   const summary = useTransactionSummary(start_date, end_date);
@@ -64,12 +78,18 @@ export default function Transactions() {
       ? items.filter((t) => t.amount <= 0)
       : items;
 
+  // Collect unique categories from current results for filter pills
+  const activeCategories = Array.from(
+    new Set(items.map((t) => t.category?.toUpperCase()).filter(Boolean) as string[])
+  ).sort((a, b) => ALL_CATEGORIES.indexOf(a as any) - ALL_CATEGORIES.indexOf(b as any));
+
   const selected = filteredItems.find((t) => t.id === selectedId);
 
   const handleSelect = (t: Transaction) => {
     setSelectedId(t.id);
     setEditNotes(t.notes || "");
     setEditTags(t.tags || "");
+    setShowCategoryDropdown(false);
   };
 
   const handleSaveNotes = () => {
@@ -80,6 +100,12 @@ export default function Transactions() {
   const handleSaveTags = () => {
     if (!selectedId) return;
     updateTx.mutate({ id: selectedId, data: { tags: editTags || undefined } });
+  };
+
+  const handleCategoryChange = (newCategory: string) => {
+    if (!selectedId) return;
+    updateTx.mutate({ id: selectedId, data: { category: newCategory } });
+    setShowCategoryDropdown(false);
   };
 
   // Empty state
@@ -126,6 +152,7 @@ export default function Transactions() {
           padding: "6px 16px",
           borderBottom: "1px solid #0f1f0f",
           background: "#030303",
+          flexWrap: "wrap",
         }}
       >
         <input
@@ -151,21 +178,54 @@ export default function Transactions() {
             key={f}
             onClick={() => {
               setFilter(f);
+              setCategoryFilter(null);
               setPage(1);
             }}
             style={{
               fontSize: "9px",
               letterSpacing: "0.08em",
               padding: "4px 10px",
-              color: filter === f ? "#e8f0e8" : "#4a6a4a",
-              background: filter === f ? "#050f05" : "transparent",
-              border: filter === f ? "1px solid #1a3a1a" : "1px solid transparent",
+              color: filter === f && !categoryFilter ? "#e8f0e8" : "#4a6a4a",
+              background: filter === f && !categoryFilter ? "#050f05" : "transparent",
+              border: filter === f && !categoryFilter ? "1px solid #1a3a1a" : "1px solid transparent",
               cursor: "pointer",
             }}
           >
             {f.toUpperCase()}
           </button>
         ))}
+
+        {/* Category filter pills */}
+        {activeCategories.length > 0 && (
+          <>
+            <span style={{ color: "#1a3a1a", fontSize: "10px" }}>|</span>
+            {activeCategories.map((cat) => {
+              const style = getCategoryStyle(cat);
+              const isActive = categoryFilter === cat;
+              return (
+                <button
+                  key={cat}
+                  onClick={() => {
+                    setCategoryFilter(isActive ? null : cat);
+                    setFilter("all");
+                    setPage(1);
+                  }}
+                  style={{
+                    fontSize: "8px",
+                    letterSpacing: "0.06em",
+                    padding: "3px 8px",
+                    color: isActive ? "#e8f0e8" : style.text,
+                    background: isActive ? style.bg : "transparent",
+                    border: `1px solid ${isActive ? style.text : style.border}`,
+                    cursor: "pointer",
+                  }}
+                >
+                  {cat}
+                </button>
+              );
+            })}
+          </>
+        )}
       </div>
 
       <div style={{ display: "flex" }}>
@@ -207,70 +267,74 @@ export default function Transactions() {
           )}
 
           {/* Rows */}
-          {!transactions.isLoading && !transactions.isError && filteredItems.map((t) => (
-            <div
-              key={t.id}
-              onClick={() => handleSelect(t)}
-              style={{
-                display: "grid",
-                gridTemplateColumns: "80px 1fr 120px 100px 90px 70px",
-                padding: "7px 16px",
-                borderBottom: "1px solid #080f08",
-                borderLeft:
-                  selectedId === t.id
-                    ? "2px solid #059669"
-                    : "2px solid transparent",
-                cursor: "pointer",
-                alignItems: "center",
-              }}
-            >
-              <span style={{ fontSize: "10px", color: "#4a6a4a" }}>
-                {new Date(t.date).toLocaleDateString("en-US", {
-                  month: "short",
-                  day: "numeric",
-                })}
-              </span>
-              <span style={{ fontSize: "11px", color: "#e8f0e8" }}>
-                {t.merchant_name || t.name}
-              </span>
-              <span style={{ fontSize: "10px", color: "#4a6a4a" }}>
-                #{t.account_id}
-              </span>
-              <span>
-                {t.category && (
-                  <span
-                    style={{
-                      fontSize: "9px",
-                      padding: "2px 6px",
-                      color: getCategoryStyle(t.category).text,
-                      border: `1px solid ${getCategoryStyle(t.category).border}`,
-                    }}
-                  >
-                    {t.category.toUpperCase()}
-                  </span>
-                )}
-              </span>
-              <span
+          {!transactions.isLoading && !transactions.isError && filteredItems.map((t) => {
+            const catStyle = t.category ? getCategoryStyle(t.category) : null;
+            return (
+              <div
+                key={t.id}
+                onClick={() => handleSelect(t)}
                 style={{
-                  fontSize: "11px",
-                  textAlign: "right",
-                  color: t.amount > 0 ? "#cc3333" : "#059669",
+                  display: "grid",
+                  gridTemplateColumns: "80px 1fr 120px 100px 90px 70px",
+                  padding: "7px 16px",
+                  borderBottom: "1px solid #080f08",
+                  borderLeft:
+                    selectedId === t.id
+                      ? "2px solid #059669"
+                      : "2px solid transparent",
+                  cursor: "pointer",
+                  alignItems: "center",
                 }}
               >
-                {t.amount > 0 ? "-" : "+"}
-                {fmt(Math.abs(t.amount))}
-              </span>
-              <span
-                style={{
-                  fontSize: "9px",
-                  textAlign: "right",
-                  color: t.pending ? "#d4a010" : "#047857",
-                }}
-              >
-                {t.pending ? "PENDING" : "CLEARED"}
-              </span>
-            </div>
-          ))}
+                <span style={{ fontSize: "10px", color: "#4a6a4a" }}>
+                  {new Date(t.date).toLocaleDateString("en-US", {
+                    month: "short",
+                    day: "numeric",
+                  })}
+                </span>
+                <span style={{ fontSize: "11px", color: "#e8f0e8" }}>
+                  {t.merchant_name || t.name}
+                </span>
+                <span style={{ fontSize: "10px", color: "#4a6a4a" }}>
+                  #{t.account_id}
+                </span>
+                <span>
+                  {t.category && catStyle && (
+                    <span
+                      style={{
+                        fontSize: "8px",
+                        padding: "2px 6px",
+                        color: catStyle.text,
+                        background: catStyle.bg,
+                        border: `1px solid ${catStyle.border}`,
+                      }}
+                    >
+                      {t.category.toUpperCase()}
+                    </span>
+                  )}
+                </span>
+                <span
+                  style={{
+                    fontSize: "11px",
+                    textAlign: "right",
+                    color: t.amount > 0 ? "#cc3333" : "#059669",
+                  }}
+                >
+                  {t.amount > 0 ? "-" : "+"}
+                  {fmt(Math.abs(t.amount))}
+                </span>
+                <span
+                  style={{
+                    fontSize: "9px",
+                    textAlign: "right",
+                    color: t.pending ? "#d4a010" : "#047857",
+                  }}
+                >
+                  {t.pending ? "PENDING" : "CLEARED"}
+                </span>
+              </div>
+            );
+          })}
 
           {!transactions.isLoading && !transactions.isError && filteredItems.length === 0 && (
             <div
@@ -356,9 +420,73 @@ export default function Transactions() {
                 value={selected.pending ? "PENDING" : "CLEARED"}
                 valueColor={selected.pending ? "#d4a010" : "#047857"}
               />
-              {selected.category && (
-                <DetailRow label="CATEGORY" value={selected.category.toUpperCase()} />
-              )}
+
+              {/* Category with override dropdown */}
+              <div style={{ marginBottom: "8px", position: "relative" }}>
+                <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "2px" }}>
+                  CATEGORY
+                </div>
+                <div
+                  onClick={() => setShowCategoryDropdown(!showCategoryDropdown)}
+                  style={{ cursor: "pointer", display: "inline-block" }}
+                >
+                  {selected.category ? (
+                    <span
+                      style={{
+                        fontSize: "9px",
+                        padding: "2px 8px",
+                        color: getCategoryStyle(selected.category).text,
+                        background: getCategoryStyle(selected.category).bg,
+                        border: `1px solid ${getCategoryStyle(selected.category).border}`,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {selected.category.toUpperCase()} ▾
+                    </span>
+                  ) : (
+                    <span style={{ fontSize: "9px", color: "#4a6a4a", cursor: "pointer" }}>
+                      SET CATEGORY ▾
+                    </span>
+                  )}
+                </div>
+                {showCategoryDropdown && (
+                  <div
+                    style={{
+                      position: "absolute",
+                      top: "100%",
+                      left: 0,
+                      zIndex: 10,
+                      background: "#0a0a0a",
+                      border: "1px solid #1a3a1a",
+                      maxHeight: "200px",
+                      overflowY: "auto",
+                      width: "140px",
+                    }}
+                  >
+                    {ALL_CATEGORIES.map((cat) => {
+                      const style = getCategoryStyle(cat);
+                      return (
+                        <div
+                          key={cat}
+                          onClick={() => handleCategoryChange(cat)}
+                          style={{
+                            padding: "4px 8px",
+                            fontSize: "9px",
+                            color: style.text,
+                            cursor: "pointer",
+                            borderBottom: "1px solid #080f08",
+                            letterSpacing: "0.06em",
+                          }}
+                          onMouseEnter={(e) => (e.currentTarget.style.background = style.bg)}
+                          onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+                        >
+                          {cat}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
 
               {/* Editable notes */}
               <div style={{ marginBottom: "8px" }}>
