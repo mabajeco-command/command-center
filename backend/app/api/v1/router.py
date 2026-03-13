@@ -7,6 +7,7 @@ from app.api.v1.goals import router as goals_router
 from app.api.v1.networth import router as networth_router
 from app.api.v1.plaid import router as plaid_router
 from app.api.v1.markets import router as markets_router
+from app.api.v1.retirement import router as retirement_router
 from app.api.v1.transactions import router as transactions_router
 
 router = APIRouter()
@@ -18,3 +19,4 @@ router.include_router(transactions_router)
 router.include_router(networth_router)
 router.include_router(goals_router)
 router.include_router(markets_router)
+router.include_router(retirement_router)

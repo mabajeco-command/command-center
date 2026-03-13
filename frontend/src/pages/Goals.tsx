@@ -1,9 +1,14 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useGoals, useCreateGoal, useDeleteGoal } from "../hooks/useGoals";
 import { useBudgetSummary, useCreateBudget, useUpdateBudget, useDeleteBudget } from "../hooks/useBudgets";
 import { useNetworthCurrent } from "../hooks/useNetworth";
 import { useNavigate } from "react-router-dom";
-import type { Goal, BudgetItem } from "../services/api";
+import {
+  LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer,
+  ReferenceLine, Area, ComposedChart,
+} from "recharts";
+import type { Goal, BudgetItem, RetirementProjection } from "../services/api";
+import { getRetirementProjection, getRetirementAIAnalysis, getAccountSummary } from "../services/api";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -48,7 +53,7 @@ const STATUS_COLOR: Record<string, string> = {
 };
 
 export default function Goals() {
-  const [tab, setTab] = useState<"goals" | "budgets">("goals");
+  const [tab, setTab] = useState<"goals" | "budgets" | "retirement">("goals");
   const [newGoal, setNewGoal] = useState({ name: "", target_amount: "", target_date: "", goal_type: "savings" });
   const [newBudget, setNewBudget] = useState({ category: "FOOD", monthly_limit: "" });
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
@@ -56,6 +61,23 @@ export default function Goals() {
   const [editLimit, setEditLimit] = useState("");
   const [hoveredBudgetId, setHoveredBudgetId] = useState<number | null>(null);
   const navigate = useNavigate();
+
+  // Retirement state
+  const [retInputs, setRetInputs] = useState({
+    current_age: "",
+    retirement_age: "65",
+    current_savings: "",
+    monthly_contribution: "",
+    expected_return: "7.0",
+    monthly_budget: "",
+  });
+  const [retProjection, setRetProjection] = useState<RetirementProjection | null>(null);
+  const [retLoading, setRetLoading] = useState(false);
+  const [retError, setRetError] = useState("");
+  const [retAI, setRetAI] = useState("");
+  const [retAILoading, setRetAILoading] = useState(false);
+  const [retSavingsLoaded, setRetSavingsLoaded] = useState(false);
+  const retAIRef = useRef<HTMLDivElement>(null!);
 
   const goals = useGoals();
   const createGoal = useCreateGoal();
@@ -155,21 +177,70 @@ export default function Goals() {
           >
             BUDGETS
           </span>
+          <span style={{ color: "var(--border-default)", fontSize: "12px" }}>|</span>
+          <span
+            onClick={() => {
+              setTab("retirement");
+              if (!retSavingsLoaded) {
+                setRetSavingsLoaded(true);
+                getAccountSummary().then((s) => {
+                  setRetInputs((prev) => ({
+                    ...prev,
+                    current_savings: prev.current_savings || String(Math.max(0, s.total_assets)),
+                  }));
+                }).catch(() => {});
+              }
+            }}
+            style={{
+              fontSize: "12px",
+              letterSpacing: "0.15em",
+              color: tab === "retirement" ? "var(--text-primary)" : "var(--text-muted)",
+              cursor: "pointer",
+              borderBottom: tab === "retirement" ? "2px solid var(--green)" : "2px solid transparent",
+              paddingBottom: "2px",
+            }}
+          >
+            RETIREMENT
+          </span>
         </div>
         <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
           {tab === "goals"
             ? goals.isLoading
               ? "FETCHING..."
               : `${activeGoals.length} ACTIVE · ${completedGoals.length} COMPLETED`
-            : budgetSummary.isLoading
-            ? "FETCHING..."
-            : bs
-            ? `ON TRACK ${bs.categories_on_track} · WARNING ${bs.categories_warning} · EXCEEDED ${bs.categories_exceeded}`
-            : ""}
+            : tab === "budgets"
+            ? budgetSummary.isLoading
+              ? "FETCHING..."
+              : bs
+              ? `ON TRACK ${bs.categories_on_track} · WARNING ${bs.categories_warning} · EXCEEDED ${bs.categories_exceeded}`
+              : ""
+            : retProjection
+            ? retProjection.on_track
+              ? "▲ ON TRACK"
+              : "▼ BEHIND"
+            : "RETIREMENT PROJECTOR"}
         </span>
       </div>
 
-      {tab === "goals" ? (
+      {tab === "retirement" ? (
+        /* ── RETIREMENT TAB ────────────────────────────────────── */
+        <RetirementTab
+          inputs={retInputs}
+          setInputs={setRetInputs}
+          projection={retProjection}
+          setProjection={setRetProjection}
+          loading={retLoading}
+          setLoading={setRetLoading}
+          error={retError}
+          setError={setRetError}
+          ai={retAI}
+          setAI={setRetAI}
+          aiLoading={retAILoading}
+          setAILoading={setRetAILoading}
+          aiRef={retAIRef}
+          navigate={navigate}
+        />
+      ) : tab === "goals" ? (
         /* ── GOALS TAB ──────────────────────────────────────────── */
         <div style={{ display: "flex" }}>
           <div
@@ -594,6 +665,324 @@ export default function Goals() {
 }
 
 // ── Sub-components ──────────────────────────────────────────────────
+
+function RetirementTab({
+  inputs,
+  setInputs,
+  projection,
+  setProjection,
+  loading,
+  setLoading,
+  error,
+  setError,
+  ai,
+  setAI,
+  aiLoading,
+  setAILoading,
+  aiRef,
+  navigate,
+}: {
+  inputs: { current_age: string; retirement_age: string; current_savings: string; monthly_contribution: string; expected_return: string; monthly_budget: string };
+  setInputs: React.Dispatch<React.SetStateAction<typeof inputs>>;
+  projection: RetirementProjection | null;
+  setProjection: (p: RetirementProjection | null) => void;
+  loading: boolean;
+  setLoading: (b: boolean) => void;
+  error: string;
+  setError: (s: string) => void;
+  ai: string;
+  setAI: (s: string) => void;
+  aiLoading: boolean;
+  setAILoading: (b: boolean) => void;
+  aiRef: React.RefObject<HTMLDivElement>;
+  navigate: (path: string) => void;
+}) {
+  const canCalculate =
+    inputs.current_age && inputs.retirement_age && inputs.current_savings &&
+    inputs.monthly_contribution && inputs.expected_return && inputs.monthly_budget;
+
+  const handleCalculate = async () => {
+    if (!canCalculate) return;
+    setLoading(true);
+    setError("");
+    setAI("");
+    try {
+      const data = {
+        current_age: parseInt(inputs.current_age),
+        retirement_age: parseInt(inputs.retirement_age),
+        current_savings: parseFloat(inputs.current_savings),
+        monthly_contribution: parseFloat(inputs.monthly_contribution),
+        expected_annual_return: parseFloat(inputs.expected_return) / 100,
+        retirement_monthly_expense: parseFloat(inputs.monthly_budget),
+      };
+      const result = await getRetirementProjection(data);
+      setProjection(result);
+
+      // Auto-fetch AI analysis
+      setAILoading(true);
+      try {
+        const aiResult = await getRetirementAIAnalysis({
+          ...data,
+          total_at_retirement: result.total_at_retirement,
+          required_nest_egg: result.required_nest_egg,
+          on_track: result.on_track,
+          shortfall: result.shortfall,
+          current_monthly_contribution_result: result.current_monthly_contribution,
+          needed_monthly_contribution: result.needed_monthly_contribution,
+          contribution_gap: result.contribution_gap,
+        });
+        setAI(aiResult.analysis);
+        setTimeout(() => aiRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+      } catch {
+        setAI("Failed to load AI analysis.");
+      } finally {
+        setAILoading(false);
+      }
+    } catch (e: any) {
+      setError(e.response?.data?.detail || "Failed to calculate projection.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const surplus = projection ? projection.total_at_retirement - projection.required_nest_egg : 0;
+
+  return (
+    <div style={{ padding: "16px" }}>
+      <div style={{ fontSize: "11px", letterSpacing: "0.15em", color: "var(--text-muted)", marginBottom: "16px" }}>
+        RETIREMENT PROJECTOR
+      </div>
+
+      <div style={{ display: "flex", gap: "24px", marginBottom: "24px" }}>
+        {/* Inputs */}
+        <div style={{ width: "240px" }}>
+          <div style={{ fontSize: "11px", letterSpacing: "0.1em", color: "var(--text-muted)", marginBottom: "8px" }}>INPUTS</div>
+          <RetInput label="CURRENT AGE" value={inputs.current_age} onChange={(v) => setInputs({ ...inputs, current_age: v })} />
+          <RetInput label="RETIREMENT AGE" value={inputs.retirement_age} onChange={(v) => setInputs({ ...inputs, retirement_age: v })} />
+          <RetInput label="CURRENT SAVINGS" value={inputs.current_savings} onChange={(v) => setInputs({ ...inputs, current_savings: v })} prefix="$" />
+          <RetInput label="MONTHLY CONTRIBUTION" value={inputs.monthly_contribution} onChange={(v) => setInputs({ ...inputs, monthly_contribution: v })} prefix="$" />
+          <RetInput label="EXPECTED RETURN" value={inputs.expected_return} onChange={(v) => setInputs({ ...inputs, expected_return: v })} suffix="%" />
+          <RetInput label="MONTHLY BUDGET (RETIREMENT)" value={inputs.monthly_budget} onChange={(v) => setInputs({ ...inputs, monthly_budget: v })} prefix="$" />
+
+          <button
+            onClick={handleCalculate}
+            disabled={loading || !canCalculate}
+            style={{
+              ...btnStyle,
+              marginTop: "8px",
+              opacity: canCalculate ? 1 : 0.5,
+            }}
+          >
+            {loading ? "CALCULATING..." : "CALCULATE"}
+          </button>
+          {error && <div style={{ fontSize: "11px", color: "var(--red)", marginTop: "4px" }}>{error}</div>}
+        </div>
+
+        {/* Projection Summary */}
+        {projection && (
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: "11px", letterSpacing: "0.1em", color: "var(--text-muted)", marginBottom: "8px" }}>
+              PROJECTION SUMMARY
+            </div>
+
+            <div style={{ display: "flex", gap: "24px", marginBottom: "16px" }}>
+              <div>
+                <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "2px" }}>
+                  AT RETIREMENT ({inputs.retirement_age})
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <span style={{ fontSize: "28px", color: "var(--text-primary)" }}>
+                    {fmt(projection.total_at_retirement)}
+                  </span>
+                  <span style={{
+                    fontSize: "11px",
+                    letterSpacing: "0.08em",
+                    color: projection.on_track ? "#059669" : "#cc3333",
+                    padding: "2px 6px",
+                    border: `1px solid ${projection.on_track ? "var(--border-active)" : "var(--border-red)"}`,
+                  }}>
+                    {projection.on_track ? "▲ ON TRACK" : "▼ BEHIND"}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "16px" }}>
+              <div>
+                <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "2px" }}>REQUIRED (4% RULE)</div>
+                <div style={{ fontSize: "16px", color: "var(--text-primary)" }}>{fmt(projection.required_nest_egg)}</div>
+              </div>
+              <div>
+                <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "2px" }}>
+                  {surplus >= 0 ? "SURPLUS" : "SHORTFALL"}
+                </div>
+                <div style={{ fontSize: "16px", color: surplus >= 0 ? "#059669" : "#cc3333" }}>
+                  {surplus >= 0 ? "+" : "-"}{fmt(Math.abs(surplus))}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "2px" }}>YEARS TO RETIREMENT</div>
+                <div style={{ fontSize: "16px", color: "var(--text-primary)" }}>{projection.years_to_retirement}</div>
+              </div>
+            </div>
+
+            {projection.contribution_gap > 0 && (
+              <div style={{
+                marginTop: "12px",
+                padding: "6px 10px",
+                border: "1px solid var(--border-red)",
+                fontSize: "12px",
+                color: "#cc3333",
+              }}>
+                Increase monthly contribution by {fmt(projection.contribution_gap)} to get on track
+                <span style={{ color: "var(--text-muted)", marginLeft: "8px" }}>
+                  (need {fmt(projection.needed_monthly_contribution)}/mo, currently {fmt(projection.current_monthly_contribution)}/mo)
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Chart */}
+      {projection && projection.yearly_projection.length > 0 && (
+        <div style={{ marginBottom: "24px" }}>
+          <div style={{ fontSize: "11px", letterSpacing: "0.1em", color: "var(--text-muted)", marginBottom: "8px" }}>
+            PROJECTION CHART
+          </div>
+          <div style={{ border: "1px solid var(--border-default)", padding: "12px 8px 4px" }}>
+            <ResponsiveContainer width="100%" height={260}>
+              <ComposedChart data={projection.yearly_projection}>
+                <XAxis
+                  dataKey="age"
+                  tick={{ fill: "var(--text-muted)", fontSize: 10 }}
+                  tickLine={{ stroke: "var(--border-default)" }}
+                  axisLine={{ stroke: "var(--border-default)" }}
+                />
+                <YAxis
+                  tickFormatter={(v) => `$${(v / 1000000).toFixed(1)}M`}
+                  tick={{ fill: "var(--text-muted)", fontSize: 10 }}
+                  tickLine={{ stroke: "var(--border-default)" }}
+                  axisLine={{ stroke: "var(--border-default)" }}
+                  width={65}
+                />
+                <Tooltip
+                  contentStyle={{
+                    background: "var(--bg-page)",
+                    border: "1px solid var(--border-active)",
+                    fontSize: "11px",
+                    color: "var(--text-primary)",
+                  }}
+                  formatter={(value: number) => [fmt(value), "Balance"]}
+                  labelFormatter={(label) => `Age ${label}`}
+                />
+                <ReferenceLine
+                  y={projection.required_nest_egg}
+                  stroke="#d4a010"
+                  strokeDasharray="6 4"
+                  strokeWidth={1.5}
+                  label={{
+                    value: `Target: ${fmt(projection.required_nest_egg)}`,
+                    position: "right",
+                    fill: "#d4a010",
+                    fontSize: 10,
+                  }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="balance"
+                  stroke="none"
+                  fill="#059669"
+                  fillOpacity={0.08}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="balance"
+                  stroke="#059669"
+                  strokeWidth={2}
+                  dot={false}
+                  activeDot={{ r: 3, stroke: "#059669", fill: "var(--bg-page)" }}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
+
+      {/* AI Analysis */}
+      {(aiLoading || ai) && (
+        <div ref={aiRef} style={{ marginBottom: "16px" }}>
+          <div style={{ fontSize: "11px", letterSpacing: "0.1em", color: "var(--text-muted)", marginBottom: "8px" }}>
+            AI ANALYSIS
+          </div>
+          <div style={{
+            border: "1px solid var(--border-ai)",
+            background: "var(--bg-ai)",
+            padding: "12px 14px",
+            fontSize: "12px",
+            lineHeight: "1.6",
+            color: "var(--text-primary)",
+          }}>
+            {aiLoading ? (
+              <span style={{ color: "var(--text-muted)", letterSpacing: "0.1em", fontSize: "11px" }}>
+                ADVISOR ANALYZING...
+              </span>
+            ) : (
+              ai
+            )}
+          </div>
+          {ai && !aiLoading && (
+            <button
+              onClick={() => navigate("/advisor")}
+              style={{
+                ...btnStyle,
+                width: "auto",
+                padding: "4px 12px",
+                marginTop: "8px",
+                color: "var(--amber)",
+                border: "1px solid var(--border-ai)",
+              }}
+            >
+              → ASK FOLLOW-UP IN ADVISOR
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RetInput({
+  label,
+  value,
+  onChange,
+  prefix,
+  suffix,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  prefix?: string;
+  suffix?: string;
+}) {
+  return (
+    <div style={{ marginBottom: "6px" }}>
+      <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "2px", letterSpacing: "0.05em" }}>
+        {label}
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+        {prefix && <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>{prefix}</span>}
+        <input
+          type="number"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          style={{ ...inputStyle, marginBottom: 0, flex: 1 }}
+        />
+        {suffix && <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>{suffix}</span>}
+      </div>
+    </div>
+  );
+}
 
 function BudgetRow({
   budget,

@@ -527,3 +527,55 @@ export const searchSymbols = (q: string) =>
 
 export const getAIStockAnalysis = (symbol: string) =>
   api.post<AIStockAnalysis>("/markets/ai-analysis", { symbol }).then((r) => r.data);
+
+// Retirement Projector
+export interface RetirementProjectionRequest {
+  current_age: number;
+  retirement_age: number;
+  current_savings: number;
+  monthly_contribution: number;
+  expected_annual_return: number;
+  retirement_monthly_expense: number;
+}
+
+export interface RetirementProjectionPoint {
+  age: number;
+  year: number;
+  balance: number;
+}
+
+export interface RetirementProjection {
+  total_at_retirement: number;
+  required_nest_egg: number;
+  on_track: boolean;
+  shortfall: number;
+  current_monthly_contribution: number;
+  needed_monthly_contribution: number;
+  contribution_gap: number;
+  years_to_retirement: number;
+  yearly_projection: RetirementProjectionPoint[];
+}
+
+export interface RetirementAIAnalysis {
+  analysis: string;
+  tokens_used: number;
+}
+
+export const getRetirementProjection = (data: RetirementProjectionRequest) =>
+  api.post<RetirementProjection>("/retirement/project", data).then((r) => r.data);
+
+export const getRetirementAIAnalysis = (data: {
+  current_age: number;
+  retirement_age: number;
+  current_savings: number;
+  monthly_contribution: number;
+  expected_annual_return: number;
+  retirement_monthly_expense: number;
+  total_at_retirement: number;
+  required_nest_egg: number;
+  on_track: boolean;
+  shortfall: number;
+  current_monthly_contribution_result: number;
+  needed_monthly_contribution: number;
+  contribution_gap: number;
+}) => api.post<RetirementAIAnalysis>("/retirement/ai-analysis", data).then((r) => r.data);
