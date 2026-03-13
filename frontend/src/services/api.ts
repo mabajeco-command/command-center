@@ -50,6 +50,7 @@ export interface AccountDetail {
   last_updated: string | null;
   notes: string | null;
   interest_rate: number | null;
+  min_payment: number | null;
 }
 
 export interface ManualAccountCreate {
@@ -59,6 +60,7 @@ export interface ManualAccountCreate {
   balance: number;
   institution_name?: string;
   interest_rate?: number;
+  min_payment?: number;
   notes?: string;
 }
 
@@ -67,6 +69,7 @@ export interface ManualAccountUpdate {
   name?: string;
   institution_name?: string;
   interest_rate?: number;
+  min_payment?: number;
   notes?: string;
 }
 
@@ -642,6 +645,71 @@ export interface RetirementAIAnalysis {
 
 export const getRetirementProjection = (data: RetirementProjectionRequest) =>
   api.post<RetirementProjection>("/retirement/project", data).then((r) => r.data);
+
+// Debt Payoff Planner
+export interface DebtItem {
+  account_id: number;
+  name: string;
+  balance: number;
+  interest_rate: number | null;
+  min_payment: number | null;
+  category: string | null;
+}
+
+export interface DebtSummary {
+  debts: DebtItem[];
+  total_debt: number;
+  total_min_payments: number;
+  avg_interest_rate: number;
+}
+
+export interface PayoffDebtDetail {
+  name: string;
+  account_id: number;
+  balance: number;
+  interest_rate: number;
+  min_payment: number;
+  payoff_month: number | null;
+  payoff_date: string | null;
+  total_interest: number;
+}
+
+export interface MonthlyHistoryDebt {
+  name: string;
+  remaining: number;
+}
+
+export interface MonthlyHistoryPoint {
+  month: number;
+  total_remaining: number;
+  debts: MonthlyHistoryDebt[];
+}
+
+export interface PayoffPlan {
+  strategy: string;
+  payoff_months: number;
+  payoff_date: string;
+  total_interest_paid: number;
+  total_paid: number;
+  debts: PayoffDebtDetail[];
+  monthly_history: MonthlyHistoryPoint[];
+}
+
+export interface DebtComparison {
+  avalanche: PayoffPlan;
+  snowball: PayoffPlan;
+  avalanche_saves: number;
+  avalanche_faster_months: number;
+}
+
+export const getDebtSummary = () =>
+  api.get<DebtSummary>("/debt/summary").then((r) => r.data);
+
+export const getPayoffPlan = (extra_monthly: number, strategy: string) =>
+  api.post<PayoffPlan>("/debt/payoff-plan", { extra_monthly, strategy }).then((r) => r.data);
+
+export const getDebtComparison = (extra_monthly: number) =>
+  api.post<DebtComparison>("/debt/compare", { extra_monthly }).then((r) => r.data);
 
 export const getRetirementAIAnalysis = (data: {
   current_age: number;

@@ -20,6 +20,7 @@ class AccountOut(BaseModel):
     last_updated: Optional[datetime] = None
     notes: Optional[str] = None
     interest_rate: Optional[float] = None
+    min_payment: Optional[float] = None
 
     model_config = {"from_attributes": True}
 
@@ -38,6 +39,7 @@ class ManualAccountCreate(BaseModel):
     balance: float
     institution_name: str = "Manual Entry"
     interest_rate: Optional[float] = None
+    min_payment: Optional[float] = None
     notes: Optional[str] = None
 
 
@@ -46,4 +48,5 @@ class ManualAccountUpdate(BaseModel):
     name: Optional[str] = None
     institution_name: Optional[str] = None
     interest_rate: Optional[float] = None
+    min_payment: Optional[float] = None
     notes: Optional[str] = None

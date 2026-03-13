@@ -27,6 +27,7 @@ class Account(Base):
     last_updated: Mapped[Optional[datetime]] = mapped_column()
     notes: Mapped[Optional[str]] = mapped_column(String(500))
     interest_rate: Mapped[Optional[float]] = mapped_column(Numeric(6, 3))
+    min_payment: Mapped[Optional[float]] = mapped_column(Numeric(10, 2))
 
     institution: Mapped[Optional["Institution"]] = relationship(back_populates="accounts")  # noqa: F821
     transactions: Mapped[list["Transaction"]] = relationship(back_populates="account")  # noqa: F821

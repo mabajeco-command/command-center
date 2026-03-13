@@ -78,6 +78,7 @@ def create_manual_account(body: ManualAccountCreate, db: Session = Depends(get_d
         official_name=body.institution_name,
         notes=body.notes,
         interest_rate=body.interest_rate,
+        min_payment=body.min_payment,
         last_updated=now,
         created_at=now,
     )
@@ -112,6 +113,8 @@ def update_manual_account(account_id: int, body: ManualAccountUpdate, db: Sessio
         account.official_name = body.institution_name
     if body.interest_rate is not None:
         account.interest_rate = body.interest_rate
+    if body.min_payment is not None:
+        account.min_payment = body.min_payment
     if body.notes is not None:
         account.notes = body.notes
 

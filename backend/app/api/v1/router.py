@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.v1.accounts import router as accounts_router
 from app.api.v1.ai import router as ai_router
 from app.api.v1.budgets import router as budgets_router
+from app.api.v1.debt import router as debt_router
 from app.api.v1.goals import router as goals_router
 from app.api.v1.networth import router as networth_router
 from app.api.v1.plaid import router as plaid_router
@@ -14,6 +15,7 @@ router = APIRouter()
 router.include_router(accounts_router)
 router.include_router(ai_router)
 router.include_router(budgets_router)
+router.include_router(debt_router)
 router.include_router(plaid_router)
 router.include_router(transactions_router)
 router.include_router(networth_router)
