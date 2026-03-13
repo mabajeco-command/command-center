@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { syncAccounts, deleteAccount } from "../services/api";
-import { useNetworthCurrent } from "../hooks/useNetworth";
+import { useNetworthCurrent, useSchedulerStatus, useSnapshot } from "../hooks/useNetworth";
 import ConnectAccount from "../components/ConnectAccount";
 
 type SettingsTab =
@@ -218,45 +218,7 @@ export default function SettingsPage() {
           </>
         )}
 
-        {activeTab === "sync" && (
-          <>
-            <div
-              style={{
-                background: "#030303",
-                borderBottom: "1px solid #0f1f0f",
-                padding: "5px 12px",
-                fontSize: "9px",
-                letterSpacing: "0.15em",
-                color: "#4a6a4a",
-              }}
-            >
-              SYNC SETTINGS
-            </div>
-            <div style={{ padding: "12px" }}>
-              <ToggleRow label="AUTO-SYNC ON LAUNCH" defaultOn />
-              <ToggleRow label="SYNC TRANSACTIONS DAILY" defaultOn />
-              <ToggleRow label="DAILY NET WORTH SNAPSHOT" defaultOn={false} />
-              <ToggleRow label="SYNC NOTIFICATIONS" defaultOn={false} />
-            </div>
-            <div style={{ padding: "0 12px" }}>
-              <button
-                onClick={() => sync.mutate()}
-                disabled={sync.isPending}
-                style={{
-                  fontSize: "9px",
-                  letterSpacing: "0.1em",
-                  padding: "5px 12px",
-                  color: "#059669",
-                  border: "1px solid #1a3a1a",
-                  background: "transparent",
-                  cursor: "pointer",
-                }}
-              >
-                {sync.isPending ? "SYNCING..." : "▶ SYNC ALL NOW"}
-              </button>
-            </div>
-          </>
-        )}
+        {activeTab === "sync" && <SyncSettingsTab sync={sync} />}
 
         {activeTab === "profile" && (
           <>
@@ -438,6 +400,140 @@ export default function SettingsPage() {
         )}
       </div>
     </div>
+  );
+}
+
+function SyncSettingsTab({ sync }: { sync: ReturnType<typeof useMutation<{ accounts_updated: number; transactions_added: number }>> }) {
+  const schedulerStatus = useSchedulerStatus();
+  const snapshot = useSnapshot();
+  const [snapshotSaved, setSnapshotSaved] = useState(false);
+
+  useEffect(() => {
+    if (snapshotSaved) {
+      const timer = setTimeout(() => setSnapshotSaved(false), 2000);
+      return () => clearTimeout(timer);
+    }
+  }, [snapshotSaved]);
+
+  const formatDate = (iso: string | null) => {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).toUpperCase()
+      + " // "
+      + d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true }).toUpperCase();
+  };
+
+  return (
+    <>
+      <div
+        style={{
+          background: "#030303",
+          borderBottom: "1px solid #0f1f0f",
+          padding: "5px 12px",
+          fontSize: "9px",
+          letterSpacing: "0.15em",
+          color: "#4a6a4a",
+        }}
+      >
+        SYNC SETTINGS
+      </div>
+      <div style={{ padding: "12px" }}>
+        <ToggleRow label="AUTO-SYNC ON LAUNCH" defaultOn />
+        <ToggleRow label="SYNC TRANSACTIONS DAILY" defaultOn />
+        <ToggleRow label="SYNC NOTIFICATIONS" defaultOn={false} />
+      </div>
+
+      {/* Auto Net Worth Snapshot section */}
+      <div
+        style={{
+          margin: "0 12px",
+          padding: "10px",
+          border: "1px solid #0f1f0f",
+          background: "#020802",
+          marginBottom: "12px",
+        }}
+      >
+        <div style={{ fontSize: "10px", color: "#e8f0e8", letterSpacing: "0.08em", marginBottom: "4px" }}>
+          AUTO NET WORTH SNAPSHOT
+        </div>
+        <div style={{ fontSize: "9px", color: "#4a6a4a", marginBottom: "10px" }}>
+          Takes a daily snapshot at midnight to build your history chart.
+        </div>
+
+        {schedulerStatus.data && (
+          <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginBottom: "10px" }}>
+            <div style={{ display: "flex", gap: "8px", fontSize: "9px" }}>
+              <span style={{ color: "#4a6a4a", width: "70px" }}>STATUS</span>
+              <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                <span
+                  style={{
+                    width: "6px",
+                    height: "6px",
+                    background: schedulerStatus.data.enabled ? "#059669" : "#cc3333",
+                    display: "inline-block",
+                  }}
+                />
+                <span style={{ color: schedulerStatus.data.enabled ? "#059669" : "#cc3333", letterSpacing: "0.08em" }}>
+                  {schedulerStatus.data.enabled ? "ACTIVE" : "INACTIVE"}
+                </span>
+              </span>
+            </div>
+            <div style={{ display: "flex", gap: "8px", fontSize: "9px" }}>
+              <span style={{ color: "#4a6a4a", width: "70px" }}>NEXT RUN</span>
+              <span style={{ color: "#e8f0e8" }}>{formatDate(schedulerStatus.data.next_run)}</span>
+            </div>
+            {schedulerStatus.data.last_run && (
+              <div style={{ display: "flex", gap: "8px", fontSize: "9px" }}>
+                <span style={{ color: "#4a6a4a", width: "70px" }}>LAST RUN</span>
+                <span style={{ color: "#e8f0e8" }}>{formatDate(schedulerStatus.data.last_run)}</span>
+              </div>
+            )}
+            <div style={{ display: "flex", gap: "8px", fontSize: "9px" }}>
+              <span style={{ color: "#4a6a4a", width: "70px" }}>SNAPSHOTS</span>
+              <span style={{ color: "#e8f0e8" }}>{schedulerStatus.data.total_snapshots} total</span>
+            </div>
+          </div>
+        )}
+
+        <button
+          onClick={() => {
+            snapshot.mutate(undefined, {
+              onSuccess: () => setSnapshotSaved(true),
+            });
+          }}
+          disabled={snapshot.isPending}
+          style={{
+            fontSize: "9px",
+            letterSpacing: "0.1em",
+            padding: "5px 12px",
+            color: "#059669",
+            border: "1px solid #1a3a1a",
+            background: "transparent",
+            cursor: "pointer",
+          }}
+        >
+          {snapshot.isPending ? "SAVING..." : snapshotSaved ? "SNAPSHOT SAVED \u2713" : "TAKE SNAPSHOT NOW"}
+        </button>
+      </div>
+
+      <div style={{ padding: "0 12px" }}>
+        <button
+          onClick={() => sync.mutate()}
+          disabled={sync.isPending}
+          style={{
+            fontSize: "9px",
+            letterSpacing: "0.1em",
+            padding: "5px 12px",
+            color: "#059669",
+            border: "1px solid #1a3a1a",
+            background: "transparent",
+            cursor: "pointer",
+          }}
+        >
+          {sync.isPending ? "SYNCING..." : "\u25b6 SYNC ALL NOW"}
+        </button>
+      </div>
+    </>
   );
 }
 

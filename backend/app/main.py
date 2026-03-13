@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import router as api_router
 from app.core.init_db import init_db
+from app.core.scheduler import start_scheduler, stop_scheduler
 
 app = FastAPI(title="Mabaje & Co Command API", version="0.1.0")
 
@@ -14,6 +15,12 @@ app = FastAPI(title="Mabaje & Co Command API", version="0.1.0")
 @app.on_event("startup")
 def on_startup():
     init_db()
+    start_scheduler()
+
+
+@app.on_event("shutdown")
+def on_shutdown():
+    stop_scheduler()
 
 app.add_middleware(
     CORSMiddleware,

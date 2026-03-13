@@ -6,6 +6,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.scheduler import last_run, scheduler
+from app.models.net_worth_snapshot import NetWorthSnapshot as NetWorthSnapshotModel
 from app.services.networth_service import (
     calculate_current_networth,
     get_history,
@@ -50,3 +52,19 @@ def networth_history(
 @router.post("/snapshot", response_model=NetWorthSnapshotOut)
 def create_snapshot(db: Session = Depends(get_db)):
     return take_snapshot(db)
+
+
+@router.get("/scheduler-status")
+def scheduler_status(db: Session = Depends(get_db)):
+    from app.core import scheduler as sched_module
+
+    job = scheduler.get_job("daily_snapshot")
+    next_run = job.next_run_time.isoformat() if job and job.next_run_time else None
+    total = db.query(NetWorthSnapshotModel).count()
+
+    return {
+        "enabled": scheduler.running,
+        "next_run": next_run,
+        "last_run": sched_module.last_run.isoformat() if sched_module.last_run else None,
+        "total_snapshots": total,
+    }

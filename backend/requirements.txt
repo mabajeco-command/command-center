@@ -8,3 +8,4 @@ aiofiles
 python-jose
 httpx
 anthropic
+apscheduler==3.10.4

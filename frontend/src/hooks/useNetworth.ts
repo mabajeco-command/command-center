@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { getNetworthCurrent, getNetworthHistory, takeSnapshot } from "../services/api";
+import { getNetworthCurrent, getNetworthHistory, takeSnapshot, getSchedulerStatus } from "../services/api";
 
 export function useNetworthCurrent() {
   return useQuery({
@@ -22,5 +22,12 @@ export function useSnapshot() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["networth"] });
     },
+  });
+}
+
+export function useSchedulerStatus() {
+  return useQuery({
+    queryKey: ["networth", "scheduler-status"],
+    queryFn: getSchedulerStatus,
   });
 }

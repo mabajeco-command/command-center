@@ -130,6 +130,16 @@ export const getNetworthHistory = (period: "7d" | "30d" | "90d" | "1y" | "all") 
 export const takeSnapshot = () =>
   api.post<NetWorthSnapshot>("/networth/snapshot").then((r) => r.data);
 
+export interface SchedulerStatus {
+  enabled: boolean;
+  next_run: string | null;
+  last_run: string | null;
+  total_snapshots: number;
+}
+
+export const getSchedulerStatus = () =>
+  api.get<SchedulerStatus>("/networth/scheduler-status").then((r) => r.data);
+
 // Transactions
 export interface TransactionParams {
   page?: number;
