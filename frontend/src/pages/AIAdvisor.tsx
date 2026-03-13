@@ -1,9 +1,21 @@
 import { useState, useEffect, useRef } from "react";
 import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+} from "recharts";
+import {
   getAIInsights,
   sendAIChat,
   sendInsightChat,
+  analyzeScenario,
   type AIInsight,
+  type ScenarioResponse,
 } from "../services/api";
 
 interface Message {
@@ -30,6 +42,27 @@ const KEY_NUMBER_COLORS: Record<string, { color: string; alpha: string }> = {
 
 const KN_FALLBACK = { color: "var(--text-muted)", alpha: "#4a6a4a33" };
 
+type TabType = "insights" | "scenarios";
+
+const PRESET_SCENARIOS = [
+  { label: "Buy a house", scenario: "What if I buy a $400K house with 20% down?" },
+  { label: "Buy a car", scenario: "What if I buy a $35K car with a 5-year loan?" },
+  { label: "Start a business", scenario: "What if I invest $50K to start a small business?" },
+  { label: "Take a pay cut", scenario: "What if I take a $15K annual pay cut for my dream job?" },
+  { label: "Have a child", scenario: "What if we have a child? (estimate $15K first year, then $12K/year)" },
+  { label: "Pay off all debt", scenario: "What if I aggressively pay off all my debt as fast as possible?" },
+  { label: "Take time off", scenario: "What if I quit my job and take 3 months off?" },
+  { label: "Lump sum invest", scenario: "What if I invest $20K as a lump sum in index funds?" },
+];
+
+const VERDICT_COLORS: Record<string, string> = {
+  GREEN: "#059669",
+  LIGHT_GREEN: "#047857",
+  WARN: "#d4a010",
+  RED: "#cc3333",
+  DARK_RED: "#991b1b",
+};
+
 const SUGGESTED_PROMPTS = [
   "How is my net worth trending?",
   "Where am I overspending?",
@@ -46,10 +79,17 @@ const ts = () =>
   });
 
 export default function AIAdvisor() {
+  const [activeTab, setActiveTab] = useState<TabType>("insights");
   const [selectedInsight, setSelectedInsight] = useState<AIInsight | null>(null);
   const [selectedInsightIdx, setSelectedInsightIdx] = useState<number | null>(null);
   const [insights, setInsights] = useState<AIInsight[]>([]);
   const [insightsLoading, setInsightsLoading] = useState(true);
+
+  // Scenario state
+  const [scenarioInput, setScenarioInput] = useState("");
+  const [scenarioLoading, setScenarioLoading] = useState(false);
+  const [scenarioResult, setScenarioResult] = useState<ScenarioResponse | null>(null);
+  const [scenarioError, setScenarioError] = useState<string | null>(null);
 
   // Separate chat histories
   const [generalMessages, setGeneralMessages] = useState<Message[]>([
@@ -188,6 +228,496 @@ export default function AIAdvisor() {
     } finally {
       setChatLoading(false);
     }
+  };
+
+  // ── Scenario handlers ──────────────────────────────────────────────
+
+  const handleRunScenario = async (text?: string) => {
+    const scenario = text || scenarioInput;
+    if (!scenario.trim() || scenarioLoading) return;
+
+    setScenarioLoading(true);
+    setScenarioError(null);
+    setScenarioResult(null);
+
+    try {
+      const result = await analyzeScenario(scenario);
+      setScenarioResult(result);
+    } catch {
+      setScenarioError("Failed to analyze scenario. Please try again.");
+    } finally {
+      setScenarioLoading(false);
+    }
+  };
+
+  const handleFollowUp = (question: string) => {
+    // Switch to insights tab chat with the question pre-filled
+    setActiveTab("insights");
+    setSelectedInsight(null);
+    setSelectedInsightIdx(null);
+    setInput(question);
+  };
+
+  const buildChartData = () => {
+    if (!scenarioResult) return [];
+    const { impacts } = scenarioResult;
+    const points: { label: string; withScenario: number; baseline: number }[] = [];
+
+    // Get current net worth from immediate impact
+    const immediate = impacts.immediate;
+    const currentNW = immediate?.net_worth_change
+      ? -(immediate.net_worth_change) + (impacts.year_1?.projected_net_worth || 0) - (impacts.year_1?.net_worth_change_from_today || 0)
+      : 0;
+
+    // Try to derive current NW: year_1 projected - year_1 change = current NW
+    const derivedNW = impacts.year_1
+      ? (impacts.year_1.projected_net_worth || 0) - (impacts.year_1.net_worth_change_from_today || 0)
+      : 0;
+
+    points.push({ label: "Now", withScenario: derivedNW + (immediate?.net_worth_change || 0), baseline: derivedNW });
+
+    const horizonMap: Record<string, string> = { year_1: "1 Year", year_5: "5 Years", year_10: "10 Years" };
+    for (const [key, label] of Object.entries(horizonMap)) {
+      const impact = impacts[key];
+      if (impact) {
+        points.push({
+          label,
+          withScenario: impact.projected_net_worth || 0,
+          baseline: (impact.projected_net_worth || 0) - (impact.net_worth_change_from_today || 0) + (derivedNW || 0),
+        });
+      }
+    }
+
+    return points;
+  };
+
+  const fmtDollar = (v: number) => {
+    if (Math.abs(v) >= 1_000_000) return `$${(v / 1_000_000).toFixed(1)}M`;
+    if (Math.abs(v) >= 1_000) return `$${(v / 1_000).toFixed(0)}k`;
+    return `$${v.toFixed(0)}`;
+  };
+
+  const renderScenarios = () => {
+    const chartData = buildChartData();
+    const verdictColor = scenarioResult
+      ? VERDICT_COLORS[scenarioResult.verdict_color] || "var(--text-muted)"
+      : "var(--text-muted)";
+
+    return (
+      <div style={{ flex: 1, overflow: "auto", padding: "20px 24px" }}>
+        {/* Header */}
+        <div style={{ marginBottom: "20px" }}>
+          <div
+            style={{
+              fontSize: "11px",
+              letterSpacing: "0.15em",
+              color: "var(--amber)",
+              marginBottom: "6px",
+            }}
+          >
+            SCENARIO PLANNER
+          </div>
+          <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.5" }}>
+            Describe a financial "what if" and Claude will project the impact on your real numbers.
+          </div>
+        </div>
+
+        {/* Preset scenarios */}
+        <div style={{ marginBottom: "16px" }}>
+          <div
+            style={{
+              fontSize: "11px",
+              letterSpacing: "0.1em",
+              color: "var(--text-muted)",
+              marginBottom: "8px",
+            }}
+          >
+            QUICK SCENARIOS
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+            {PRESET_SCENARIOS.map((p) => (
+              <button
+                key={p.label}
+                onClick={() => {
+                  setScenarioInput(p.scenario);
+                  handleRunScenario(p.scenario);
+                }}
+                disabled={scenarioLoading}
+                style={{
+                  fontSize: "11px",
+                  padding: "5px 10px",
+                  color: scenarioLoading ? "var(--text-disabled)" : "var(--text-primary)",
+                  border: "1px solid var(--border-default)",
+                  background: "var(--bg-card)",
+                  cursor: scenarioLoading ? "not-allowed" : "pointer",
+                  letterSpacing: "0.03em",
+                }}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Custom input */}
+        <div style={{ marginBottom: "20px" }}>
+          <div
+            style={{
+              fontSize: "11px",
+              letterSpacing: "0.1em",
+              color: "var(--text-muted)",
+              marginBottom: "8px",
+            }}
+          >
+            OR DESCRIBE YOUR OWN
+          </div>
+          <div style={{ display: "flex", gap: "8px" }}>
+            <input
+              type="text"
+              value={scenarioInput}
+              onChange={(e) => setScenarioInput(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleRunScenario()}
+              placeholder="What if I buy a $400K house with 20% down?"
+              disabled={scenarioLoading}
+              style={{
+                flex: 1,
+                background: "var(--bg-page)",
+                border: "1px solid var(--border-ai)",
+                color: "var(--text-primary)",
+                fontSize: "12px",
+                padding: "8px 12px",
+                letterSpacing: "0.03em",
+              }}
+            />
+            <button
+              onClick={() => handleRunScenario()}
+              disabled={scenarioLoading || !scenarioInput.trim()}
+              style={{
+                fontSize: "11px",
+                letterSpacing: "0.1em",
+                padding: "8px 16px",
+                color: scenarioLoading ? "var(--amber-disabled)" : "var(--amber)",
+                border: "1px solid var(--border-amber)",
+                background: "var(--bg-amber)",
+                cursor: scenarioLoading || !scenarioInput.trim() ? "not-allowed" : "pointer",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {scenarioLoading ? "ANALYZING..." : "ANALYZE"}
+            </button>
+          </div>
+        </div>
+
+        {/* Loading state */}
+        {scenarioLoading && (
+          <div
+            style={{
+              padding: "40px 20px",
+              textAlign: "center",
+              fontSize: "11px",
+              letterSpacing: "0.1em",
+              color: "var(--amber)",
+            }}
+          >
+            RUNNING SCENARIO ANALYSIS...
+          </div>
+        )}
+
+        {/* Error state */}
+        {scenarioError && (
+          <div
+            style={{
+              padding: "12px 16px",
+              fontSize: "12px",
+              color: "var(--red)",
+              border: "1px solid #cc333344",
+              background: "#cc333311",
+              marginBottom: "16px",
+            }}
+          >
+            {scenarioError}
+          </div>
+        )}
+
+        {/* Results */}
+        {scenarioResult && !scenarioLoading && (
+          <div>
+            {/* Divider */}
+            <div style={{ borderBottom: "1px solid var(--border-default)", marginBottom: "16px" }} />
+
+            {/* Scenario + Verdict header */}
+            <div style={{ marginBottom: "16px" }}>
+              <div
+                style={{
+                  fontSize: "11px",
+                  letterSpacing: "0.1em",
+                  color: "var(--text-muted)",
+                  marginBottom: "4px",
+                }}
+              >
+                SCENARIO
+              </div>
+              <div style={{ fontSize: "14px", color: "var(--text-primary)", marginBottom: "10px" }}>
+                {scenarioResult.scenario}
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                <div
+                  style={{
+                    fontSize: "11px",
+                    letterSpacing: "0.1em",
+                    color: "var(--text-muted)",
+                  }}
+                >
+                  VERDICT
+                </div>
+                <span
+                  style={{
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    padding: "3px 10px",
+                    color: verdictColor,
+                    border: `1px solid ${verdictColor}44`,
+                    background: `${verdictColor}11`,
+                    letterSpacing: "0.08em",
+                  }}
+                >
+                  {scenarioResult.verdict}
+                </span>
+              </div>
+            </div>
+
+            {/* Assumptions */}
+            <div style={{ marginBottom: "20px" }}>
+              <div
+                style={{
+                  fontSize: "11px",
+                  letterSpacing: "0.15em",
+                  color: "var(--text-muted)",
+                  marginBottom: "8px",
+                }}
+              >
+                ASSUMPTIONS
+              </div>
+              {scenarioResult.assumptions.map((a, i) => (
+                <div
+                  key={i}
+                  style={{
+                    fontSize: "12px",
+                    color: "var(--text-primary)",
+                    lineHeight: "1.6",
+                    paddingLeft: "10px",
+                    borderLeft: "2px solid var(--border-default)",
+                    marginBottom: "4px",
+                  }}
+                >
+                  {a}
+                </div>
+              ))}
+            </div>
+
+            {/* Impact Timeline */}
+            <div style={{ marginBottom: "20px" }}>
+              <div
+                style={{
+                  fontSize: "11px",
+                  letterSpacing: "0.15em",
+                  color: "var(--text-muted)",
+                  marginBottom: "8px",
+                }}
+              >
+                IMPACT TIMELINE
+              </div>
+
+              {/* Impact table */}
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "100px repeat(auto-fill, minmax(100px, 1fr))",
+                  gap: "1px",
+                  background: "var(--border-subtle)",
+                  border: "1px solid var(--border-default)",
+                  marginBottom: "16px",
+                }}
+              >
+                {/* Header row */}
+                <div style={{ background: "var(--bg-card)", padding: "6px 8px", fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.05em" }} />
+                {Object.entries(scenarioResult.impacts).map(([key]) => (
+                  <div
+                    key={key}
+                    style={{
+                      background: "var(--bg-card)",
+                      padding: "6px 8px",
+                      fontSize: "11px",
+                      color: "var(--text-muted)",
+                      letterSpacing: "0.05em",
+                      textTransform: "uppercase",
+                    }}
+                  >
+                    {key.replace("_", " ").replace("year ", "")}
+                    {key.startsWith("year") ? "Y" : ""}
+                  </div>
+                ))}
+
+                {/* Net worth change row */}
+                <div style={{ background: "var(--bg-page)", padding: "6px 8px", fontSize: "11px", color: "var(--text-muted)" }}>
+                  NW CHANGE
+                </div>
+                {Object.entries(scenarioResult.impacts).map(([key, impact]) => {
+                  const val = impact.net_worth_change ?? impact.net_worth_change_from_today ?? 0;
+                  return (
+                    <div
+                      key={key}
+                      style={{
+                        background: "var(--bg-page)",
+                        padding: "6px 8px",
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        color: val >= 0 ? "var(--green)" : "var(--red)",
+                      }}
+                    >
+                      {val >= 0 ? "+" : ""}{fmtDollar(val)}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Chart */}
+              {chartData.length > 1 && (
+                <ResponsiveContainer width="100%" height={240}>
+                  <LineChart data={chartData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fill: "var(--text-muted)", fontSize: 11 }}
+                      axisLine={{ stroke: "var(--border-default)" }}
+                    />
+                    <YAxis
+                      tickFormatter={(v: number) => fmtDollar(v)}
+                      tick={{ fill: "var(--text-muted)", fontSize: 11 }}
+                      axisLine={{ stroke: "var(--border-default)" }}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        background: "var(--bg-card)",
+                        border: "1px solid var(--border-default)",
+                        fontSize: "12px",
+                        color: "var(--text-primary)",
+                      }}
+                      formatter={(v: number) => [`$${v.toLocaleString()}`, ""]}
+                    />
+                    <Legend wrapperStyle={{ fontSize: "11px", color: "var(--text-muted)" }} />
+                    <Line
+                      type="monotone"
+                      dataKey="withScenario"
+                      name="With Scenario"
+                      stroke={verdictColor}
+                      strokeWidth={2}
+                      dot={{ fill: verdictColor, r: 4 }}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="baseline"
+                      name="Current Trajectory"
+                      stroke="var(--green)"
+                      strokeWidth={2}
+                      strokeDasharray="6 3"
+                      dot={{ fill: "var(--green)", r: 4 }}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+
+            {/* AI Analysis */}
+            <div style={{ marginBottom: "20px" }}>
+              <div
+                style={{
+                  fontSize: "11px",
+                  letterSpacing: "0.15em",
+                  color: "var(--text-muted)",
+                  marginBottom: "8px",
+                }}
+              >
+                AI ANALYSIS
+              </div>
+              <div
+                style={{
+                  fontSize: "12px",
+                  color: "var(--text-primary)",
+                  lineHeight: "1.7",
+                  padding: "12px 14px",
+                  background: "var(--bg-ai-msg)",
+                  border: "1px solid var(--border-ai)",
+                  borderLeft: "2px solid var(--amber)",
+                }}
+              >
+                {scenarioResult.ai_analysis}
+              </div>
+            </div>
+
+            {/* Key Question */}
+            <div style={{ marginBottom: "20px" }}>
+              <div
+                style={{
+                  fontSize: "11px",
+                  letterSpacing: "0.15em",
+                  color: "var(--amber)",
+                  marginBottom: "8px",
+                }}
+              >
+                KEY QUESTION
+              </div>
+              <div
+                style={{
+                  fontSize: "13px",
+                  color: "var(--text-primary)",
+                  fontWeight: 600,
+                  lineHeight: "1.5",
+                }}
+              >
+                {scenarioResult.key_question}
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div style={{ display: "flex", gap: "8px", marginBottom: "20px" }}>
+              <button
+                onClick={() => handleFollowUp(`Regarding the scenario "${scenarioResult.scenario}": ${scenarioResult.key_question}`)}
+                style={{
+                  fontSize: "11px",
+                  letterSpacing: "0.1em",
+                  padding: "6px 14px",
+                  color: "var(--amber)",
+                  border: "1px solid var(--border-amber)",
+                  background: "var(--bg-amber)",
+                  cursor: "pointer",
+                }}
+              >
+                ASK FOLLOW-UP
+              </button>
+              <button
+                onClick={() => {
+                  setScenarioResult(null);
+                  setScenarioInput("");
+                  setScenarioError(null);
+                }}
+                style={{
+                  fontSize: "11px",
+                  letterSpacing: "0.1em",
+                  padding: "6px 14px",
+                  color: "var(--text-muted)",
+                  border: "1px solid var(--border-default)",
+                  background: "transparent",
+                  cursor: "pointer",
+                }}
+              >
+                NEW SCENARIO
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
   };
 
   // ── Render ──────────────────────────────────────────────────────────
@@ -657,152 +1187,197 @@ export default function AIAdvisor() {
   );
 
   return (
-    <div style={{ display: "flex", height: "calc(100vh - 90px)" }}>
-      {/* Left: Insights panel */}
+    <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 90px)" }}>
+      {/* Tab bar */}
       <div
         style={{
-          width: "240px",
-          borderRight: "1px solid var(--border-default)",
           display: "flex",
-          flexDirection: "column",
+          borderBottom: "1px solid var(--border-default)",
+          background: "var(--bg-card)",
         }}
       >
-        <div
-          style={{
-            background: "var(--bg-ai-head)",
-            borderBottom: "1px solid var(--border-subtle)",
-            padding: "5px 12px",
-            fontSize: "11px",
-            letterSpacing: "0.15em",
-            color: "var(--amber)",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-          }}
-        >
-          <span>
-            {insightsLoading ? "GENERATING INSIGHTS..." : "LIVE INSIGHTS"}
-          </span>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <span style={{ color: "var(--amber-dark)" }}>{insights.length}</span>
-            {!insightsLoading && (
-              <button
-                onClick={loadInsights}
-                style={{
-                  fontSize: "11px",
-                  color: "var(--text-muted)",
-                  background: "transparent",
-                  border: "1px solid var(--border-default)",
-                  padding: "1px 5px",
-                  cursor: "pointer",
-                  letterSpacing: "0.1em",
-                }}
-              >
-                REFRESH
-              </button>
-            )}
-          </div>
-        </div>
+        {(["insights", "scenarios"] as TabType[]).map((tab) => (
+          <button
+            key={tab}
+            onClick={() => setActiveTab(tab)}
+            style={{
+              fontSize: "11px",
+              letterSpacing: "0.15em",
+              padding: "8px 20px",
+              color: activeTab === tab ? "var(--amber)" : "var(--text-muted)",
+              background: "transparent",
+              border: "none",
+              borderBottom: activeTab === tab ? "2px solid var(--amber)" : "2px solid transparent",
+              cursor: "pointer",
+              transition: "all 0.15s",
+            }}
+          >
+            {tab.toUpperCase()}
+          </button>
+        ))}
+      </div>
 
-        <div style={{ flex: 1, overflow: "auto" }}>
-          {insightsLoading ? (
+      {/* Tab content */}
+      {activeTab === "insights" ? (
+        <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
+          {/* Left: Insights panel */}
+          <div
+            style={{
+              width: "240px",
+              borderRight: "1px solid var(--border-default)",
+              display: "flex",
+              flexDirection: "column",
+            }}
+          >
             <div
               style={{
-                padding: "20px 12px",
+                background: "var(--bg-ai-head)",
+                borderBottom: "1px solid var(--border-subtle)",
+                padding: "5px 12px",
                 fontSize: "11px",
-                color: "var(--text-muted)",
-                textAlign: "center",
+                letterSpacing: "0.15em",
+                color: "var(--amber)",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
               }}
             >
-              ANALYZING FINANCIAL DATA...
-            </div>
-          ) : (
-            insights.map((insight, idx) => (
-              <div
-                key={insight.id || idx}
-                onClick={() => handleSelectInsight(insight, idx)}
-                style={{
-                  padding: "8px 12px",
-                  borderBottom: "1px solid var(--border-subtle)",
-                  borderLeft:
-                    selectedInsightIdx === idx
-                      ? "2px solid var(--amber)"
-                      : "2px solid transparent",
-                  background:
-                    selectedInsightIdx === idx ? "var(--bg-ai-selected)" : "transparent",
-                  cursor: "pointer",
-                  transition: "background 0.15s",
-                }}
-                onMouseEnter={(e) => {
-                  if (selectedInsightIdx !== idx) {
-                    e.currentTarget.style.background = "var(--bg-ai-hover)";
-                    e.currentTarget.style.borderLeft = "2px solid #d4a01066";
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (selectedInsightIdx !== idx) {
-                    e.currentTarget.style.background = "transparent";
-                    e.currentTarget.style.borderLeft = "2px solid transparent";
-                  }
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "6px",
-                    marginBottom: "3px",
-                  }}
-                >
-                  <span
+              <span>
+                {insightsLoading ? "GENERATING INSIGHTS..." : "LIVE INSIGHTS"}
+              </span>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <span style={{ color: "var(--amber-dark)" }}>{insights.length}</span>
+                {!insightsLoading && (
+                  <button
+                    onClick={loadInsights}
                     style={{
                       fontSize: "11px",
-                      padding: "1px 4px",
-                      color: (TAG_COLORS[insight.tag] || TAG_FALLBACK).color,
-                      border: `1px solid ${(TAG_COLORS[insight.tag] || TAG_FALLBACK).border}`,
+                      color: "var(--text-muted)",
+                      background: "transparent",
+                      border: "1px solid var(--border-default)",
+                      padding: "1px 5px",
+                      cursor: "pointer",
+                      letterSpacing: "0.1em",
                     }}
                   >
-                    {insight.tag}
-                  </span>
-                  <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-                    {insight.priority}
-                  </span>
-                </div>
+                    REFRESH
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div style={{ flex: 1, overflow: "auto" }}>
+              {insightsLoading ? (
                 <div
                   style={{
-                    fontSize: "12px",
-                    color: "var(--text-primary)",
-                    lineHeight: "1.4",
-                  }}
-                >
-                  {insight.title}
-                </div>
-                <div
-                  style={{
+                    padding: "20px 12px",
                     fontSize: "11px",
                     color: "var(--text-muted)",
-                    marginTop: "2px",
+                    textAlign: "center",
                   }}
                 >
-                  {insight.subtitle}
+                  ANALYZING FINANCIAL DATA...
                 </div>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
+              ) : (
+                insights.map((insight, idx) => (
+                  <div
+                    key={insight.id || idx}
+                    onClick={() => handleSelectInsight(insight, idx)}
+                    style={{
+                      padding: "8px 12px",
+                      borderBottom: "1px solid var(--border-subtle)",
+                      borderLeft:
+                        selectedInsightIdx === idx
+                          ? "2px solid var(--amber)"
+                          : "2px solid transparent",
+                      background:
+                        selectedInsightIdx === idx ? "var(--bg-ai-selected)" : "transparent",
+                      cursor: "pointer",
+                      transition: "background 0.15s",
+                    }}
+                    onMouseEnter={(e) => {
+                      if (selectedInsightIdx !== idx) {
+                        e.currentTarget.style.background = "var(--bg-ai-hover)";
+                        e.currentTarget.style.borderLeft = "2px solid #d4a01066";
+                      }
+                    }}
+                    onMouseLeave={(e) => {
+                      if (selectedInsightIdx !== idx) {
+                        e.currentTarget.style.background = "transparent";
+                        e.currentTarget.style.borderLeft = "2px solid transparent";
+                      }
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        marginBottom: "3px",
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          padding: "1px 4px",
+                          color: (TAG_COLORS[insight.tag] || TAG_FALLBACK).color,
+                          border: `1px solid ${(TAG_COLORS[insight.tag] || TAG_FALLBACK).border}`,
+                        }}
+                      >
+                        {insight.tag}
+                      </span>
+                      <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
+                        {insight.priority}
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        fontSize: "12px",
+                        color: "var(--text-primary)",
+                        lineHeight: "1.4",
+                      }}
+                    >
+                      {insight.title}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: "11px",
+                        color: "var(--text-muted)",
+                        marginTop: "2px",
+                      }}
+                    >
+                      {insight.subtitle}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
 
-      {/* Right: Chat or Insight Detail */}
-      <div
-        style={{
-          flex: 1,
-          display: "flex",
-          flexDirection: "column",
-          background: "var(--bg-ai)",
-        }}
-      >
-        {selectedInsight ? renderInsightDetail() : renderGeneralChat()}
-      </div>
+          {/* Right: Chat or Insight Detail */}
+          <div
+            style={{
+              flex: 1,
+              display: "flex",
+              flexDirection: "column",
+              background: "var(--bg-ai)",
+            }}
+          >
+            {selectedInsight ? renderInsightDetail() : renderGeneralChat()}
+          </div>
+        </div>
+      ) : (
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            flexDirection: "column",
+            background: "var(--bg-ai)",
+          }}
+        >
+          {renderScenarios()}
+        </div>
+      )}
     </div>
   );
 }

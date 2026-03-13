@@ -357,6 +357,110 @@ def chat(message: str, history: list[dict], db: Session) -> tuple[str, int]:
     return text, tokens
 
 
+def scenario_analysis(scenario: str, time_horizons: list[int], db: Session) -> dict:
+    """Analyze a financial scenario using Claude with real financial data."""
+    ctx = build_financial_context(db)
+    base_prompt = _build_system_prompt(ctx)
+
+    schema = json.dumps({
+        "scenario": "short restatement of the scenario",
+        "assumptions": ["assumption 1", "assumption 2", "..."],
+        "impacts": {
+            "immediate": {
+                "net_worth_change": 0,
+                "monthly_cash_flow_change": 0,
+                "description": "..."
+            },
+            "year_1": {
+                "projected_net_worth": 0,
+                "net_worth_change_from_today": 0,
+                "equity_built": 0,
+                "description": "..."
+            },
+            "year_5": {
+                "projected_net_worth": 0,
+                "net_worth_change_from_today": 0,
+                "equity_built": 0,
+                "description": "..."
+            },
+            "year_10": {
+                "projected_net_worth": 0,
+                "net_worth_change_from_today": 0,
+                "equity_built": 0,
+                "description": "..."
+            }
+        },
+        "verdict": "STRONG YES | YES | PROCEED WITH CAUTION | RISKY | NOT RECOMMENDED",
+        "verdict_color": "GREEN | LIGHT_GREEN | WARN | RED | DARK_RED",
+        "ai_analysis": "3-4 sentence analysis using their real numbers",
+        "key_question": "The single most important question they should answer"
+    }, indent=2)
+
+    # Build time horizon keys
+    horizon_keys = []
+    for y in time_horizons:
+        if y == 1:
+            horizon_keys.append("year_1")
+        elif y == 5:
+            horizon_keys.append("year_5")
+        elif y == 10:
+            horizon_keys.append("year_10")
+
+    system = (
+        f"{base_prompt}\n\n"
+        f"## Scenario Analysis Mode\n"
+        f"You are now analyzing a financial 'what if' scenario.\n"
+        f"Use the user's REAL financial data above to make projections.\n"
+        f"Be specific with dollar amounts. Use current market rates for mortgages, interest rates, etc.\n"
+        f"Today's date: {ctx['date']}\n"
+    )
+
+    user_msg = (
+        f'The user wants to analyze this financial scenario: "{scenario}"\n\n'
+        f"Their current financial situation:\n"
+        f"- Net worth: ${ctx['net_worth']:,.2f}\n"
+        f"- Monthly income: ${ctx['income']:,.2f}\n"
+        f"- Monthly expenses: ${ctx['expenses']:,.2f}\n"
+        f"- Monthly cash flow: ${ctx['cash_flow']:+,.2f}\n"
+        f"- Total assets: ${ctx['total_assets']:,.2f}\n"
+        f"- Total liabilities: ${ctx['total_liabilities']:,.2f}\n"
+        f"- Goals: {json.dumps(ctx['goals'])}\n\n"
+        f"Analyze the scenario:\n"
+        f"1. List 4-6 key assumptions you're making\n"
+        f"2. Calculate immediate impact on net worth and cash flow\n"
+        f"3. Project net worth impact at {', '.join(str(y) for y in time_horizons)} years\n"
+        f"4. Give a verdict: STRONG YES / YES / PROCEED WITH CAUTION / RISKY / NOT RECOMMENDED\n"
+        f"5. Set verdict_color: GREEN for STRONG YES, LIGHT_GREEN for YES, WARN for PROCEED WITH CAUTION, RED for RISKY, DARK_RED for NOT RECOMMENDED\n"
+        f"6. Write a 3-4 sentence analysis using their real numbers\n"
+        f"7. End with the single most important question they should answer before deciding\n\n"
+        f"Return ONLY valid JSON matching this exact schema:\n{schema}\n\n"
+        f"The impacts object must include 'immediate' plus these keys: {', '.join(horizon_keys)}.\n"
+        f"Use current market rates. Be specific with dollar amounts."
+    )
+
+    response = client.messages.create(
+        model=MODEL,
+        max_tokens=2048,
+        system=system,
+        messages=[{"role": "user", "content": user_msg}],
+    )
+
+    text = response.content[0].text.strip()
+    # Strip markdown code fences if present
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else text[3:]
+        if text.endswith("```"):
+            text = text[:-3].strip()
+
+    try:
+        result = json.loads(text)
+        result["tokens_used"] = response.usage.output_tokens
+        return result
+    except json.JSONDecodeError:
+        logger.warning("Failed to parse scenario JSON from Claude response")
+        raise ValueError("Failed to parse scenario analysis from AI response")
+
+
 def insight_chat(
     insight_title: str,
     insight_detail: str,

@@ -711,6 +711,30 @@ export const getPayoffPlan = (extra_monthly: number, strategy: string) =>
 export const getDebtComparison = (extra_monthly: number) =>
   api.post<DebtComparison>("/debt/compare", { extra_monthly }).then((r) => r.data);
 
+// Scenario Planner
+export interface ScenarioImpact {
+  net_worth_change?: number;
+  monthly_cash_flow_change?: number;
+  projected_net_worth?: number;
+  net_worth_change_from_today?: number;
+  equity_built?: number;
+  description: string;
+}
+
+export interface ScenarioResponse {
+  scenario: string;
+  assumptions: string[];
+  impacts: Record<string, ScenarioImpact>;
+  verdict: string;
+  verdict_color: string;
+  ai_analysis: string;
+  key_question: string;
+  tokens_used: number;
+}
+
+export const analyzeScenario = (scenario: string, time_horizons: number[] = [1, 5, 10]) =>
+  api.post<ScenarioResponse>("/ai/scenario", { scenario, time_horizons }).then((r) => r.data);
+
 export const getRetirementAIAnalysis = (data: {
   current_age: number;
   retirement_age: number;
