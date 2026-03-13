@@ -66,7 +66,7 @@ function PanelHeader({
         background: "#030303",
         borderBottom: "1px solid #0f1f0f",
         padding: "5px 12px",
-        fontSize: "9px",
+        fontSize: "11px",
         letterSpacing: "0.15em",
         color: "#4a6a4a",
         display: "flex",
@@ -82,7 +82,7 @@ function PanelHeader({
 
 function SectionLoading({ label }: { label: string }) {
   return (
-    <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "10px", textAlign: "center" }}>
+    <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "12px", textAlign: "center" }}>
       FETCHING {label}...
     </div>
   );
@@ -90,7 +90,7 @@ function SectionLoading({ label }: { label: string }) {
 
 function SectionError({ label }: { label: string }) {
   return (
-    <div style={{ padding: "20px 0", color: "#cc3333", fontSize: "10px", textAlign: "center" }}>
+    <div style={{ padding: "20px 0", color: "#cc3333", fontSize: "12px", textAlign: "center" }}>
       ERROR: FAILED TO LOAD {label}
     </div>
   );
@@ -200,12 +200,12 @@ export default function Dashboard() {
                 <LineChart data={chartData}>
                   <XAxis
                     dataKey="date"
-                    tick={{ fill: "#4a6a4a", fontSize: 8 }}
+                    tick={{ fill: "#4a6a4a", fontSize: 10 }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
-                    tick={{ fill: "#4a6a4a", fontSize: 8 }}
+                    tick={{ fill: "#4a6a4a", fontSize: 10 }}
                     axisLine={false}
                     tickLine={false}
                     tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
@@ -270,7 +270,7 @@ export default function Dashboard() {
             ) : transactions.isError ? (
               <SectionError label="TRANSACTIONS" />
             ) : (transactions.data?.items ?? []).length === 0 ? (
-              <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "10px", textAlign: "center" }}>
+              <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "12px", textAlign: "center" }}>
                 NO TRANSACTIONS YET — CONNECT AN ACCOUNT
               </div>
             ) : (
@@ -286,10 +286,10 @@ export default function Dashboard() {
                   }}
                 >
                   <div>
-                    <div style={{ fontSize: "11px", color: "#e8f0e8" }}>
+                    <div style={{ fontSize: "13px", color: "#e8f0e8" }}>
                       {t.merchant_name || t.name}
                     </div>
-                    <div style={{ fontSize: "9px", color: "#4a6a4a" }}>
+                    <div style={{ fontSize: "11px", color: "#4a6a4a" }}>
                       {new Date(t.date).toLocaleDateString("en-US", {
                         month: "short",
                         day: "numeric",
@@ -300,7 +300,7 @@ export default function Dashboard() {
                   </div>
                   <span
                     style={{
-                      fontSize: "11px",
+                      fontSize: "13px",
                       color: t.amount > 0 ? "#cc3333" : "#059669",
                     }}
                   >
@@ -324,7 +324,7 @@ export default function Dashboard() {
             ) : goals.isError ? (
               <SectionError label="GOALS" />
             ) : activeGoals.length === 0 ? (
-              <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "10px", textAlign: "center" }}>
+              <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "12px", textAlign: "center" }}>
                 NO ACTIVE GOALS —{" "}
                 <span
                   onClick={() => navigate("/goals")}
@@ -348,7 +348,7 @@ export default function Dashboard() {
                       style={{
                         display: "flex",
                         justifyContent: "space-between",
-                        fontSize: "10px",
+                        fontSize: "12px",
                         marginBottom: "3px",
                       }}
                     >
@@ -394,7 +394,7 @@ export default function Dashboard() {
             ) : budgetSummary.isError ? (
               <SectionError label="BUDGETS" />
             ) : (budgetSummary.data?.budgets ?? []).length === 0 ? (
-              <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "10px", textAlign: "center" }}>
+              <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "12px", textAlign: "center" }}>
                 NO BUDGETS SET —{" "}
                 <span
                   onClick={() => navigate("/goals")}
@@ -419,7 +419,7 @@ export default function Dashboard() {
                       style={{
                         display: "flex",
                         justifyContent: "space-between",
-                        fontSize: "10px",
+                        fontSize: "12px",
                         marginBottom: "3px",
                       }}
                     >
@@ -428,7 +428,7 @@ export default function Dashboard() {
                         <span style={{ color: "#e8f0e8" }}>
                           {fmt(b.spent_this_month)} / {fmt(b.monthly_limit)}
                         </span>
-                        <span style={{ color: statusColor, fontSize: "9px" }}>{b.status.replace("_", " ")}</span>
+                        <span style={{ color: statusColor, fontSize: "11px" }}>{b.status.replace("_", " ")}</span>
                       </span>
                     </div>
                     <div
@@ -463,7 +463,7 @@ export default function Dashboard() {
                   background: "#030803",
                   borderBottom: "1px solid #080f08",
                   padding: "5px 12px",
-                  fontSize: "9px",
+                  fontSize: "11px",
                   letterSpacing: "0.15em",
                   color: "#d4a010",
                   display: "flex",
@@ -481,7 +481,7 @@ export default function Dashboard() {
                   padding: "6px 12px 8px",
                   borderBottom: "1px solid #080f08",
                   cursor: "pointer",
-                  fontSize: "9px",
+                  fontSize: "11px",
                   color: "#4a6a4a",
                   lineHeight: "1.6",
                 }}
@@ -497,7 +497,7 @@ export default function Dashboard() {
               background: "#030803",
               borderBottom: "1px solid #080f08",
               padding: "5px 12px",
-              fontSize: "9px",
+              fontSize: "11px",
               letterSpacing: "0.15em",
               color: "#d4a010",
               display: "flex",
@@ -537,7 +537,7 @@ export default function Dashboard() {
                 />
               </>
             ) : (
-              <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "10px", textAlign: "center" }}>
+              <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "12px", textAlign: "center" }}>
                 CONNECT AN ACCOUNT TO GET PERSONALIZED INSIGHTS
               </div>
             )}
@@ -551,7 +551,7 @@ export default function Dashboard() {
                 background: "#030803",
                 border: "1px solid #1a1200",
                 color: "#e8f0e8",
-                fontSize: "10px",
+                fontSize: "12px",
                 padding: "6px 8px",
                 letterSpacing: "0.05em",
               }}
@@ -591,7 +591,7 @@ function MetricCell({
     >
       <div
         style={{
-          fontSize: "9px",
+          fontSize: "11px",
           color: "#4a6a4a",
           letterSpacing: "0.12em",
           marginBottom: "4px",
@@ -600,16 +600,16 @@ function MetricCell({
         {label}
       </div>
       {isError ? (
-        <div style={{ fontSize: "10px", color: "#cc3333" }}>ERROR</div>
+        <div style={{ fontSize: "12px", color: "#cc3333" }}>ERROR</div>
       ) : (
-        <div style={{ fontSize: "20px", letterSpacing: "0.02em", color }}>
+        <div style={{ fontSize: "22px", letterSpacing: "0.02em", color }}>
           {value}
         </div>
       )}
       {!isError && change !== undefined && change !== null && (
         <div
           style={{
-            fontSize: "10px",
+            fontSize: "12px",
             color: change >= 0 ? "#047857" : "#991b1b",
             marginTop: "2px",
           }}
@@ -618,7 +618,7 @@ function MetricCell({
         </div>
       )}
       {!isError && change === null && changeLabel && (
-        <div style={{ fontSize: "10px", color: "#4a6a4a", marginTop: "2px" }}>
+        <div style={{ fontSize: "12px", color: "#4a6a4a", marginTop: "2px" }}>
           — {changeLabel}
         </div>
       )}
@@ -645,7 +645,7 @@ function AccountRow({
         style={{
           display: "flex",
           justifyContent: "space-between",
-          fontSize: "10px",
+          fontSize: "12px",
           marginBottom: "2px",
         }}
       >
@@ -687,7 +687,7 @@ function InsightRow({
       style={{
         padding: "7px 0",
         borderBottom: "1px solid #080f08",
-        fontSize: "10px",
+        fontSize: "12px",
         color: "#e8f0e8",
         lineHeight: "1.5",
       }}

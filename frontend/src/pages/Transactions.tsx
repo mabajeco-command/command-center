@@ -93,9 +93,7 @@ export default function Transactions() {
       ? items.filter((t) => t.amount <= 0)
       : items;
 
-  const activeCategories = Array.from(
-    new Set(items.map((t) => t.category?.toUpperCase()).filter(Boolean) as string[])
-  ).sort((a, b) => ALL_CATEGORIES.indexOf(a as any) - ALL_CATEGORIES.indexOf(b as any));
+  const activeCategories = [...ALL_CATEGORIES];
 
   const selected = filteredItems.find((t) => t.id === selectedId);
 
