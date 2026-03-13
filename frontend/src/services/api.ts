@@ -572,10 +572,16 @@ export interface StockDetail {
   profile: CompanyProfile;
 }
 
-export interface SymbolSearchResult {
+export interface SymbolLookupResult {
   symbol: string;
-  description: string;
-  type: string;
+  name: string;
+  price: number;
+  change: number;
+  change_pct: number;
+  high: number;
+  low: number;
+  industry?: string;
+  exchange?: string;
 }
 
 export interface AIStockAnalysis {
@@ -604,8 +610,8 @@ export const removeFromWatchlist = (symbol: string) =>
 export const getStockDetail = (symbol: string) =>
   api.get<StockDetail>(`/markets/quote/${symbol}`).then((r) => r.data);
 
-export const searchSymbols = (q: string) =>
-  api.get<{ results: SymbolSearchResult[] }>("/markets/search", { params: { q } }).then((r) => r.data);
+export const lookupSymbol = (symbol: string) =>
+  api.get<SymbolLookupResult>(`/markets/lookup/${symbol}`).then((r) => r.data);
 
 export const getAIStockAnalysis = (symbol: string) =>
   api.post<AIStockAnalysis>("/markets/ai-analysis", { symbol }).then((r) => r.data);

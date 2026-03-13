@@ -17,7 +17,6 @@ from app.services.finnhub_service import (
     get_market_news,
     get_quote,
     get_quotes_batch,
-    search_symbol,
 )
 
 logger = logging.getLogger(__name__)
@@ -153,12 +152,26 @@ def stock_detail(symbol: str):
     }
 
 
-@router.get("/search")
-def symbol_search(q: str):
-    """Proxy to Finnhub symbol search."""
+@router.get("/lookup/{symbol}")
+def symbol_lookup(symbol: str):
+    """Direct quote + profile lookup for a ticker (free-tier friendly)."""
     _check_finnhub()
-    results = search_symbol(q)
-    return {"results": results}
+    symbol = symbol.upper().strip()
+    q = get_quote(symbol)
+    if q["price"] == 0 and q["change"] == 0:
+        raise HTTPException(status_code=404, detail=f"No data found for {symbol}")
+    profile = get_company_profile(symbol)
+    return {
+        "symbol": symbol,
+        "name": profile.get("name") or symbol,
+        "price": q["price"],
+        "change": q["change"],
+        "change_pct": q["change_pct"],
+        "high": q["high"],
+        "low": q["low"],
+        "industry": profile.get("industry"),
+        "exchange": profile.get("exchange"),
+    }
 
 
 @router.post("/ai-analysis")

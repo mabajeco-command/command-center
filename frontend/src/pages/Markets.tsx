@@ -16,12 +16,13 @@ import {
   useStockDetail,
   useAddToWatchlist,
   useRemoveFromWatchlist,
-  useSymbolSearch,
+  useSymbolLookup,
   useAIStockAnalysis,
 } from "../hooks/useMarkets";
 import type {
   WatchlistItemData,
   AIStockAnalysis,
+  SymbolLookupResult,
 } from "../services/api";
 
 /* ── helpers ─────────────────────────────────────────────────── */
@@ -175,25 +176,35 @@ function SearchModal({
   onClose: () => void;
   onAdd: (symbol: string) => void;
 }) {
-  const [query, setQuery] = useState("");
-  const [debouncedQ, setDebouncedQ] = useState("");
+  const [ticker, setTicker] = useState("");
+  const [result, setResult] = useState<SymbolLookupResult | null>(null);
+  const [error, setError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const lookupMut = useSymbolLookup();
 
   useEffect(() => {
     if (open) {
-      setQuery("");
-      setDebouncedQ("");
+      setTicker("");
+      setResult(null);
+      setError("");
       setTimeout(() => inputRef.current?.focus(), 100);
     }
   }, [open]);
 
-  useEffect(() => {
-    const t = setTimeout(() => setDebouncedQ(query), 300);
-    return () => clearTimeout(t);
-  }, [query]);
+  const handleSearch = () => {
+    const sym = ticker.trim().toUpperCase();
+    if (!sym) return;
+    setError("");
+    setResult(null);
+    lookupMut.mutate(sym, {
+      onSuccess: (data) => setResult(data),
+      onError: () => setError(`No data found for "${sym}". Check the ticker and try again.`),
+    });
+  };
 
-  const { data } = useSymbolSearch(debouncedQ);
-  const results = data?.results || [];
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") handleSearch();
+  };
 
   if (!open) return null;
 
@@ -216,64 +227,122 @@ function SearchModal({
           border: "1px solid #0f1f0f",
           padding: "24px",
           width: "480px",
-          maxHeight: "500px",
         }}
         onClick={(e) => e.stopPropagation()}
       >
         <div style={{ fontSize: "11px", letterSpacing: "0.1em", color: "var(--text-muted)", marginBottom: "12px" }}>
           ADD TO WATCHLIST
         </div>
-        <input
-          ref={inputRef}
-          value={query}
-          onChange={(e) => setQuery(e.target.value.replace(/[$]/g, ""))}
-          placeholder="Search ticker or company name..."
-          style={{
-            width: "100%",
-            background: "#050505",
-            border: "1px solid #1a2a1a",
-            color: "var(--text-primary)",
-            padding: "8px 12px",
-            fontSize: "13px",
-            fontFamily: "inherit",
-            outline: "none",
-            boxSizing: "border-box",
-          }}
-        />
-        {results.length > 0 && (
-          <div style={{ marginTop: "12px" }}>
-            <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em", marginBottom: "8px" }}>
-              RESULTS
-            </div>
-            {results.map((r) => (
-              <div
-                key={r.symbol}
-                onClick={() => {
-                  onAdd(r.symbol);
-                  onClose();
-                }}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  padding: "8px 8px",
-                  cursor: "pointer",
-                  borderBottom: "1px solid #0a1a0a",
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = "#0f0f0f")}
-                onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-              >
-                <span>
-                  <span style={{ color: "var(--green)", fontSize: "12px", fontWeight: 600, marginRight: "12px" }}>
-                    {r.symbol}
-                  </span>
-                  <span style={{ color: "var(--text-muted)", fontSize: "11px" }}>{r.description}</span>
-                </span>
-                <span style={{ color: "#2a3a2a", fontSize: "10px" }}>{r.type}</span>
-              </div>
-            ))}
+
+        {/* Ticker input + search button */}
+        <div style={{ display: "flex", gap: "8px" }}>
+          <input
+            ref={inputRef}
+            value={ticker}
+            onChange={(e) => setTicker(e.target.value.replace(/[^a-zA-Z.]/g, "").toUpperCase())}
+            onKeyDown={handleKeyDown}
+            placeholder="Enter ticker symbol (e.g. AAPL)"
+            style={{
+              flex: 1,
+              background: "#050505",
+              border: "1px solid #1a2a1a",
+              color: "var(--text-primary)",
+              padding: "8px 12px",
+              fontSize: "13px",
+              fontFamily: "monospace",
+              outline: "none",
+              letterSpacing: "0.08em",
+              boxSizing: "border-box",
+            }}
+          />
+          <button
+            onClick={handleSearch}
+            disabled={lookupMut.isPending || !ticker.trim()}
+            style={{
+              background: "transparent",
+              border: "1px solid var(--green)",
+              color: "var(--green)",
+              padding: "8px 16px",
+              fontSize: "11px",
+              letterSpacing: "0.1em",
+              cursor: lookupMut.isPending || !ticker.trim() ? "not-allowed" : "pointer",
+              opacity: lookupMut.isPending || !ticker.trim() ? 0.5 : 1,
+              whiteSpace: "nowrap",
+            }}
+          >
+            {lookupMut.isPending ? "..." : "SEARCH"}
+          </button>
+        </div>
+
+        {/* Error message */}
+        {error && (
+          <div style={{ marginTop: "12px", fontSize: "11px", color: "var(--red)", padding: "8px", background: "#1a0a0a", border: "1px solid #cc333322" }}>
+            {error}
           </div>
         )}
+
+        {/* Result card */}
+        {result && (
+          <div style={{ marginTop: "16px", border: "1px solid #1a2a1a", padding: "16px", background: "#050808" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "12px" }}>
+              <div>
+                <span style={{ fontSize: "16px", color: "var(--green)", fontWeight: 700, letterSpacing: "0.05em" }}>
+                  {result.symbol}
+                </span>
+                <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px" }}>
+                  {result.name}
+                  {result.exchange && <span style={{ marginLeft: "8px", color: "#2a3a2a" }}>{result.exchange}</span>}
+                </div>
+              </div>
+              <div style={{ textAlign: "right" }}>
+                <div style={{ fontSize: "18px", color: "var(--text-primary)", fontFamily: "monospace", fontWeight: 600 }}>
+                  {fmt(result.price)}
+                </div>
+                <div style={{ fontSize: "12px", color: pctColor(result.change_pct), fontFamily: "monospace" }}>
+                  {pctArrow(result.change_pct)} {result.change >= 0 ? "+" : ""}{fmt(result.change).replace("$", "$")}
+                  {" "}({result.change_pct >= 0 ? "+" : ""}{result.change_pct?.toFixed(2)}%)
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", gap: "16px", marginBottom: "12px" }}>
+              <div>
+                <span style={{ fontSize: "9px", color: "var(--text-muted)", letterSpacing: "0.1em" }}>HIGH</span>
+                <div style={{ fontSize: "11px", color: "var(--text-primary)", fontFamily: "monospace" }}>{fmt(result.high)}</div>
+              </div>
+              <div>
+                <span style={{ fontSize: "9px", color: "var(--text-muted)", letterSpacing: "0.1em" }}>LOW</span>
+                <div style={{ fontSize: "11px", color: "var(--text-primary)", fontFamily: "monospace" }}>{fmt(result.low)}</div>
+              </div>
+              {result.industry && (
+                <div>
+                  <span style={{ fontSize: "9px", color: "var(--text-muted)", letterSpacing: "0.1em" }}>INDUSTRY</span>
+                  <div style={{ fontSize: "11px", color: "var(--text-primary)" }}>{result.industry}</div>
+                </div>
+              )}
+            </div>
+
+            <button
+              onClick={() => {
+                onAdd(result.symbol);
+                onClose();
+              }}
+              style={{
+                width: "100%",
+                background: "transparent",
+                border: "1px solid var(--green)",
+                color: "var(--green)",
+                padding: "8px",
+                fontSize: "11px",
+                letterSpacing: "0.1em",
+                cursor: "pointer",
+              }}
+            >
+              ADD {result.symbol} TO WATCHLIST
+            </button>
+          </div>
+        )}
+
         <div style={{ marginTop: "16px", textAlign: "right" }}>
           <button
             onClick={onClose}

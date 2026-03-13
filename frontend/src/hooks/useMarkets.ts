@@ -6,7 +6,7 @@ import {
   getStockDetail,
   addToWatchlist,
   removeFromWatchlist,
-  searchSymbols,
+  lookupSymbol,
   getAIStockAnalysis,
 } from "../services/api";
 
@@ -62,12 +62,9 @@ export function useRemoveFromWatchlist() {
   });
 }
 
-export function useSymbolSearch(query: string) {
-  return useQuery({
-    queryKey: ["symbol-search", query],
-    queryFn: () => searchSymbols(query),
-    enabled: query.length >= 1,
-    staleTime: 60 * 1000,
+export function useSymbolLookup() {
+  return useMutation({
+    mutationFn: lookupSymbol,
   });
 }
 
