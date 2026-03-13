@@ -119,6 +119,35 @@ export interface Goal {
   updated_at: string;
 }
 
+export interface BudgetItem {
+  id: number;
+  category: string;
+  monthly_limit: number;
+  is_active: boolean;
+  spent_this_month: number;
+  remaining: number;
+  percent_used: number;
+  status: "ON_TRACK" | "WARNING" | "EXCEEDED";
+  transaction_count: number;
+  days_remaining_in_month: number;
+  projected_spending: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BudgetSummary {
+  month: string;
+  total_budgeted: number;
+  total_spent: number;
+  total_remaining: number;
+  categories_on_track: number;
+  categories_warning: number;
+  categories_exceeded: number;
+  unbudgeted_spending: number;
+  unbudgeted_categories: { category: string; spent: number }[];
+  budgets: BudgetItem[];
+}
+
 // ── API Functions ──────────────────────────────────────────────────
 
 // Net Worth
@@ -230,3 +259,19 @@ export const getAIInsights = () =>
 
 export const sendAIChat = (message: string, history: { role: string; content: string }[]) =>
   api.post<AIChatResponse>("/ai/chat", { message, history }).then((r) => r.data);
+
+// Budgets
+export const getBudgets = () =>
+  api.get<BudgetItem[]>("/budgets").then((r) => r.data);
+
+export const getBudgetSummary = () =>
+  api.get<BudgetSummary>("/budgets/summary").then((r) => r.data);
+
+export const createBudget = (data: { category: string; monthly_limit: number }) =>
+  api.post<BudgetItem>("/budgets", data).then((r) => r.data);
+
+export const updateBudget = (id: number, data: { monthly_limit?: number; is_active?: boolean }) =>
+  api.patch<BudgetItem>(`/budgets/${id}`, data).then((r) => r.data);
+
+export const deleteBudget = (id: number) =>
+  api.delete(`/budgets/${id}`);

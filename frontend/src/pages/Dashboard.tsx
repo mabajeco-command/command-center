@@ -8,6 +8,7 @@ import {
 import { useNetworthCurrent, useNetworthHistory } from "../hooks/useNetworth";
 import { useTransactions, useTransactionSummary } from "../hooks/useTransactions";
 import { useGoals } from "../hooks/useGoals";
+import { useBudgetSummary } from "../hooks/useBudgets";
 import ConnectAccount from "../components/ConnectAccount";
 import { useNavigate } from "react-router-dom";
 
@@ -97,6 +98,7 @@ export default function Dashboard() {
   const transactions = useTransactions({ limit: 8 });
   const cashFlow = useTransactionSummary(start_date, end_date);
   const goals = useGoals();
+  const budgetSummary = useBudgetSummary();
 
   const nw = networth.data;
   const cf = cashFlow.data;
@@ -357,6 +359,80 @@ export default function Dashboard() {
                           height: "100%",
                           width: `${pct}%`,
                           background: color,
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Budgets section */}
+          <PanelHeader
+            title={`BUDGETS — ${budgetSummary.data?.month?.toUpperCase() || "THIS MONTH"}`}
+            right={
+              budgetSummary.data
+                ? `ON TRACK ${budgetSummary.data.categories_on_track}  WARNING ${budgetSummary.data.categories_warning}  EXCEEDED ${budgetSummary.data.categories_exceeded}`
+                : ""
+            }
+            rightColor="#4a6a4a"
+          />
+          <div style={{ padding: "4px 12px" }}>
+            {budgetSummary.isLoading ? (
+              <SectionLoading label="BUDGETS" />
+            ) : budgetSummary.isError ? (
+              <SectionError label="BUDGETS" />
+            ) : (budgetSummary.data?.budgets ?? []).length === 0 ? (
+              <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "10px", textAlign: "center" }}>
+                NO BUDGETS SET —{" "}
+                <span
+                  onClick={() => navigate("/goals")}
+                  style={{ color: "#059669", cursor: "pointer" }}
+                >
+                  ADD ONE IN GOALS
+                </span>
+              </div>
+            ) : (
+              (budgetSummary.data?.budgets ?? []).map((b) => {
+                const pct = Math.min(b.percent_used, 100);
+                const barColor =
+                  b.status === "EXCEEDED"
+                    ? "#cc3333"
+                    : b.status === "WARNING"
+                    ? "#d4a010"
+                    : "#059669";
+                const statusColor = barColor;
+                return (
+                  <div key={b.id} style={{ marginBottom: "8px" }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        fontSize: "10px",
+                        marginBottom: "3px",
+                      }}
+                    >
+                      <span style={{ color: "#4a6a4a" }}>{b.category}</span>
+                      <span style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                        <span style={{ color: "#e8f0e8" }}>
+                          {fmt(b.spent_this_month)} / {fmt(b.monthly_limit)}
+                        </span>
+                        <span style={{ color: statusColor, fontSize: "9px" }}>{b.status.replace("_", " ")}</span>
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        height: "5px",
+                        background: "#080f08",
+                        border: "1px solid #0f1f0f",
+                      }}
+                    >
+                      <div
+                        style={{
+                          height: "100%",
+                          width: `${pct}%`,
+                          background: barColor,
                         }}
                       />
                     </div>

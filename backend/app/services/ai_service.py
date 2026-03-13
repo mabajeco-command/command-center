@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models.account import Account
+from app.models.budget import Budget
 from app.models.goal import Goal
 from app.models.transaction import Transaction
 from app.services.networth_service import calculate_current_networth, ASSET_TYPES, LIABILITY_TYPES
@@ -107,6 +108,38 @@ def build_financial_context(db: Session) -> dict:
     # Liabilities
     liabilities = [a for a in accounts_list if a["type"] in LIABILITY_TYPES]
 
+    # Budgets
+    import calendar
+    active_budgets = db.query(Budget).filter(Budget.is_active == True).all()  # noqa: E712
+    today = _dt.date.today()
+    days_in_month = calendar.monthrange(today.year, today.month)[1]
+    days_elapsed = today.day if today.day > 0 else 1
+
+    budgets_list = []
+    for b in active_budgets:
+        cat_spent = 0.0
+        for c in categories_list:
+            if c["category"] == b.category:
+                cat_spent = c["amount"]
+                break
+        limit = float(b.monthly_limit)
+        daily_rate = cat_spent / days_elapsed
+        projected = round(daily_rate * days_in_month, 2)
+        if cat_spent > limit:
+            status = "EXCEEDED"
+        elif limit > 0 and (cat_spent / limit > 0.75 or projected > limit):
+            status = "WARNING"
+        else:
+            status = "ON_TRACK"
+        budgets_list.append({
+            "category": b.category,
+            "limit": limit,
+            "spent": cat_spent,
+            "remaining": round(limit - cat_spent, 2),
+            "status": status,
+            "projected": projected,
+        })
+
     return {
         "net_worth": nw["net_worth"],
         "net_worth_change": round(nw_change, 2),
@@ -121,6 +154,7 @@ def build_financial_context(db: Session) -> dict:
         "categories": categories_list,
         "goals": goals_list,
         "liabilities": liabilities,
+        "budgets": budgets_list,
         "date": _dt.date.today().isoformat(),
     }
 
@@ -146,6 +180,11 @@ def _build_system_prompt(ctx: dict) -> str:
         f"- {l['name']} ({l['type']}): ${abs(l['balance']):,.2f}"
         for l in ctx["liabilities"]
     ) or "No liabilities."
+
+    budgets_str = "\n".join(
+        f"- {b['category']}: ${b['spent']:,.2f} / ${b['limit']:,.2f} ({b['status']}) — projected ${b['projected']:,.2f}/mo, remaining ${b['remaining']:,.2f}"
+        for b in ctx.get("budgets", [])
+    ) or "No budgets set."
 
     return f"""You are a personal financial advisor for the Mabaje family's private finance dashboard.
 You have access to their complete financial picture. Be direct, specific, and actionable.
@@ -174,12 +213,17 @@ Use their actual numbers. Never give generic advice.
 ### Liabilities
 {liabilities_str}
 
+### Monthly Budgets
+{budgets_str}
+
 ## Instructions
 - Answer questions using only their actual data above
 - Be specific with dollar amounts and percentages
 - Keep responses concise — 2-4 sentences unless they ask for detail
 - For insights: identify the single most important action they should take
 - Tone: direct, professional, like a trusted CFO
+- Flag EXCEEDED budgets as ALERT insights and WARNING budgets as WARN insights
+- Praise ON_TRACK budgets when cash flow is tight
 - Never say "I don't have access to" — you have everything above"""
 
 
