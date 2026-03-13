@@ -7,7 +7,7 @@ import {
 } from "recharts";
 import { useState } from "react";
 import { useNetworthCurrent, useNetworthHistory, useWealthScore } from "../hooks/useNetworth";
-import { useTransactions, useTransactionSummary, useRecurringSummary } from "../hooks/useTransactions";
+import { useTransactions, useTransactionSummary, useRecurringSummary, useUpcomingPayments } from "../hooks/useTransactions";
 import { useGoals } from "../hooks/useGoals";
 import { useBudgetSummary } from "../hooks/useBudgets";
 import ConnectAccount from "../components/ConnectAccount";
@@ -110,6 +110,7 @@ export default function Dashboard() {
   const goals = useGoals();
   const budgetSummary = useBudgetSummary();
   const recurringSummary = useRecurringSummary();
+  const upcomingPayments = useUpcomingPayments();
   const wealthScore = useWealthScore();
   const [scoreExpanded, setScoreExpanded] = useState(false);
 
@@ -575,6 +576,65 @@ export default function Dashboard() {
               </div>
             </>
           )}
+
+          {/* Upcoming this week widget */}
+          {hasAccounts && (() => {
+            const thisWeek = (upcomingPayments.data?.upcoming ?? []).filter((u) => u.days_until <= 7);
+            if (thisWeek.length === 0) return null;
+            return (
+              <>
+                <div
+                  onClick={() => navigate("/calendar")}
+                  style={{
+                    background: "var(--bg-ai-head)",
+                    borderBottom: "1px solid var(--border-subtle)",
+                    padding: "5px 12px",
+                    fontSize: "11px",
+                    letterSpacing: "0.15em",
+                    color: "var(--amber)",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    cursor: "pointer",
+                  }}
+                >
+                  <span>UPCOMING THIS WEEK</span>
+                  <span style={{ color: "var(--amber-dark)" }}>{thisWeek.length} ITEMS</span>
+                </div>
+                <div
+                  onClick={() => navigate("/calendar")}
+                  style={{
+                    padding: "4px 12px 6px",
+                    borderBottom: "1px solid var(--border-subtle)",
+                    cursor: "pointer",
+                  }}
+                >
+                  {thisWeek.map((u, i) => {
+                    const d = new Date(u.expected_date + "T00:00:00");
+                    const label = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+                    return (
+                      <div
+                        key={`${u.name}-${i}`}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          padding: "3px 0",
+                          fontSize: "11px",
+                          borderBottom: i < thisWeek.length - 1 ? "1px solid var(--border-subtle)" : "none",
+                        }}
+                      >
+                        <span style={{ color: "var(--text-muted)" }}>
+                          {label}  {u.name}
+                        </span>
+                        <span style={{ color: u.is_income ? "#059669" : "#cc3333" }}>
+                          {u.is_income ? "+" : ""}{fmtDecimal(Math.abs(u.amount))}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            );
+          })()}
 
           <div
             style={{

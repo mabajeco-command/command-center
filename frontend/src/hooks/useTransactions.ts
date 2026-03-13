@@ -7,6 +7,7 @@ import {
   getRecurringSummary,
   getCalendar,
   getCalendarMonth,
+  getUpcomingPayments,
   type TransactionParams,
 } from "../services/api";
 
@@ -51,6 +52,13 @@ export function useCalendarMonth(year: number, month: number) {
     queryKey: ["calendar-month", year, month],
     queryFn: () => getCalendarMonth(year, month),
     enabled: !!year && !!month,
+  });
+}
+
+export function useUpcomingPayments() {
+  return useQuery({
+    queryKey: ["upcoming-payments"],
+    queryFn: () => getUpcomingPayments(),
   });
 }
 

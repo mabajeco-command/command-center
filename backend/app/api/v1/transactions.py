@@ -8,6 +8,7 @@ from sqlalchemy import case, extract, func, or_
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.models.account import Account
 from app.models.transaction import Transaction
 from app.schemas.transaction import (
     TransactionOut,
@@ -19,6 +20,8 @@ from app.services.categorization_service import categorize_transaction
 from app.services.recurring_service import detect_recurring, build_recurring_summary
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
+
+DANGER_THRESHOLD = 1000.00
 
 
 @router.get("", response_model=TransactionPage)
@@ -104,6 +107,100 @@ def transaction_summary(
         net=income_abs - spending,
         transaction_count=count,
     )
+
+
+@router.get("/upcoming")
+def get_upcoming(db: Session = Depends(get_db)):
+    """Return upcoming payments for the next 30 days with cash flow projection."""
+    recurring = detect_recurring(db)
+    today = _dt.date.today()
+    horizon = today + _dt.timedelta(days=30)
+
+    # Build list of upcoming payments within 30 days
+    upcoming = []
+    for r in recurring:
+        next_date = _dt.date.fromisoformat(r["next_expected"])
+        # Generate occurrences within the 30-day window
+        freq_days = {"WEEKLY": 7, "BIWEEKLY": 14, "MONTHLY": 30, "ANNUAL": 365}
+        gap = freq_days.get(r["frequency"], 30)
+        check_date = next_date
+        # If next_expected is in the past, advance it
+        while check_date < today:
+            check_date += _dt.timedelta(days=gap)
+        while check_date <= horizon:
+            acct = db.get(Account, r["account_id"])
+            acct_name = acct.name if acct else "Unknown"
+            amount = -r["avg_amount"] if not r["is_income"] else r["avg_amount"]
+            upcoming.append({
+                "name": r["name"],
+                "expected_date": check_date.isoformat(),
+                "days_until": (check_date - today).days,
+                "amount": round(amount, 2),
+                "category": r["category"],
+                "frequency": r["frequency"],
+                "confidence": r["confidence"],
+                "account_id": r["account_id"],
+                "account_name": acct_name,
+                "is_income": r["is_income"],
+            })
+            check_date += _dt.timedelta(days=gap)
+
+    upcoming.sort(key=lambda x: x["expected_date"])
+
+    # Cash flow projection: start with sum of all depository account balances
+    asset_types = {"checking", "savings", "depository", "other"}
+    accounts = db.query(Account).all()
+    starting_balance = sum(
+        float(a.current_balance or 0)
+        for a in accounts
+        if (a.type or "").lower() in asset_types
+    )
+
+    # Group upcoming by date
+    by_date: dict[str, list] = {}
+    for u in upcoming:
+        by_date.setdefault(u["expected_date"], []).append(u)
+
+    cash_flow = []
+    running = round(starting_balance, 2)
+    # Add today entry
+    cash_flow.append({
+        "date": today.isoformat(),
+        "balance_start": running,
+        "payments_due": [],
+        "balance_end": running,
+    })
+
+    lowest_balance = running
+    lowest_date = today.isoformat()
+
+    for date_str in sorted(by_date.keys()):
+        payments = by_date[date_str]
+        balance_start = running
+        for p in payments:
+            running = round(running + p["amount"], 2)
+        cash_flow.append({
+            "date": date_str,
+            "balance_start": round(balance_start, 2),
+            "payments_due": [{"name": p["name"], "amount": p["amount"]} for p in payments],
+            "balance_end": running,
+        })
+        if running < lowest_balance:
+            lowest_balance = running
+            lowest_date = date_str
+
+    total_due = round(sum(u["amount"] for u in upcoming if not u["is_income"]), 2)
+
+    return {
+        "upcoming": upcoming,
+        "cash_flow_projection": cash_flow,
+        "total_due_next_30_days": total_due,
+        "lowest_projected_balance": round(lowest_balance, 2),
+        "lowest_balance_date": lowest_date,
+        "danger_threshold": DANGER_THRESHOLD,
+        "danger_detected": lowest_balance < DANGER_THRESHOLD,
+        "starting_balance": round(starting_balance, 2),
+    }
 
 
 @router.get("/recurring")

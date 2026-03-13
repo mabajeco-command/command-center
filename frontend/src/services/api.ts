@@ -351,6 +351,41 @@ export const getRecurringTransactions = () =>
 export const getRecurringSummary = () =>
   api.get<RecurringSummaryResponse>("/transactions/recurring/summary").then((r) => r.data);
 
+// Upcoming Payments
+export interface UpcomingPayment {
+  name: string;
+  expected_date: string;
+  days_until: number;
+  amount: number;
+  category: string;
+  frequency: string;
+  confidence: string;
+  account_id: number;
+  account_name: string;
+  is_income: boolean;
+}
+
+export interface CashFlowDay {
+  date: string;
+  balance_start: number;
+  payments_due: { name: string; amount: number }[];
+  balance_end: number;
+}
+
+export interface UpcomingResponse {
+  upcoming: UpcomingPayment[];
+  cash_flow_projection: CashFlowDay[];
+  total_due_next_30_days: number;
+  lowest_projected_balance: number;
+  lowest_balance_date: string;
+  danger_threshold: number;
+  danger_detected: boolean;
+  starting_balance: number;
+}
+
+export const getUpcomingPayments = () =>
+  api.get<UpcomingResponse>("/transactions/upcoming").then((r) => r.data);
+
 // Accounts
 export const getAccounts = () =>
   api.get<AccountDetail[]>("/accounts").then((r) => r.data);

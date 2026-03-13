@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useCalendar, useCalendarMonth } from "../hooks/useTransactions";
-import type { CalendarMonth } from "../services/api";
+import { useCalendar, useCalendarMonth, useUpcomingPayments } from "../hooks/useTransactions";
+import type { CalendarMonth, UpcomingPayment } from "../services/api";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -23,7 +23,245 @@ const MONTH_NAMES = [
   "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
 ];
 
+type Tab = "monthly" | "upcoming";
+
 export default function Calendar() {
+  const [tab, setTab] = useState<Tab>("monthly");
+
+  return (
+    <div>
+      {/* Tab header */}
+      <div
+        style={{
+          background: "var(--bg-panel)",
+          borderBottom: "1px solid var(--border-default)",
+          padding: "0 16px",
+          display: "flex",
+          gap: "0",
+        }}
+      >
+        {(["monthly", "upcoming"] as Tab[]).map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            style={{
+              background: "transparent",
+              border: "none",
+              borderBottom: tab === t ? "2px solid var(--green)" : "2px solid transparent",
+              color: tab === t ? "var(--text-primary)" : "var(--text-muted)",
+              fontSize: "12px",
+              letterSpacing: "0.12em",
+              padding: "10px 16px",
+              cursor: "pointer",
+            }}
+          >
+            {t === "monthly" ? "MONTHLY P&L" : "UPCOMING PAYMENTS"}
+          </button>
+        ))}
+      </div>
+
+      {tab === "monthly" ? <MonthlyPL /> : <UpcomingPaymentsTab />}
+    </div>
+  );
+}
+
+// ── UPCOMING PAYMENTS TAB ─────────────────────────────────────────
+
+function formatDateLabel(dateStr: string, daysUntil: number): string {
+  if (daysUntil === 0) return "TODAY";
+  if (daysUntil === 1) return "TOMORROW";
+  const d = new Date(dateStr + "T00:00:00");
+  const month = d.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
+  const day = d.getDate();
+  if (daysUntil <= 7) return `${month} ${day} (IN ${daysUntil} DAYS)`;
+  return `${month} ${day}`;
+}
+
+function balanceColor(balance: number): string {
+  if (balance >= 2000) return "var(--green)";
+  if (balance >= 1000) return "var(--amber)";
+  return "var(--red)";
+}
+
+function UpcomingPaymentsTab() {
+  const upcoming = useUpcomingPayments();
+
+  if (upcoming.isLoading) {
+    return (
+      <div style={{ padding: "60px 0", textAlign: "center", color: "var(--text-muted)", fontSize: "11px" }}>
+        LOADING UPCOMING PAYMENTS...
+      </div>
+    );
+  }
+
+  if (upcoming.isError) {
+    return (
+      <div style={{ padding: "60px 0", textAlign: "center", color: "var(--red)", fontSize: "11px" }}>
+        ERROR LOADING UPCOMING PAYMENTS
+      </div>
+    );
+  }
+
+  const data = upcoming.data;
+  if (!data || data.upcoming.length === 0) {
+    return (
+      <div style={{ padding: "60px 0", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
+        NO RECURRING TRANSACTIONS DETECTED — CONNECT ACCOUNTS AND ALLOW 90 DAYS OF HISTORY
+      </div>
+    );
+  }
+
+  const totalExpenses = data.upcoming
+    .filter((u) => !u.is_income)
+    .reduce((s, u) => s + u.amount, 0);
+  const totalIncome = data.upcoming
+    .filter((u) => u.is_income)
+    .reduce((s, u) => s + u.amount, 0);
+
+  // Build running balance for each row
+  let runningBalance = data.starting_balance;
+  const rows = data.upcoming.map((u) => {
+    runningBalance = Math.round((runningBalance + u.amount) * 100) / 100;
+    return { ...u, projected_balance: runningBalance };
+  });
+
+  return (
+    <div>
+      {/* Summary header */}
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          padding: "10px 16px",
+          borderBottom: "1px solid var(--border-default)",
+        }}
+      >
+        <div style={{ fontSize: "12px", letterSpacing: "0.12em", color: "var(--text-muted)" }}>
+          UPCOMING PAYMENTS — NEXT 30 DAYS
+        </div>
+        <div style={{ fontSize: "14px", color: "var(--red)" }}>
+          TOTAL DUE: {fmtDecimal(totalExpenses)}
+        </div>
+      </div>
+
+      {/* Danger warning banner */}
+      {data.danger_detected && (
+        <div
+          style={{
+            padding: "8px 16px",
+            background: "rgba(204, 51, 51, 0.1)",
+            borderBottom: "1px solid var(--red)",
+            fontSize: "12px",
+            color: "var(--red)",
+            letterSpacing: "0.08em",
+          }}
+        >
+          CASH FLOW WARNING: Balance drops to {fmt(data.lowest_projected_balance)} on{" "}
+          {new Date(data.lowest_balance_date + "T00:00:00").toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+          })}
+        </div>
+      )}
+
+      {/* TODAY divider */}
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          padding: "8px 16px",
+          background: "var(--bg-ai)",
+          borderBottom: "2px solid var(--amber)",
+        }}
+      >
+        <span style={{ fontSize: "12px", letterSpacing: "0.12em", color: "var(--amber)" }}>
+          TODAY
+        </span>
+        <span style={{ fontSize: "12px", color: balanceColor(data.starting_balance) }}>
+          BAL: {fmt(data.starting_balance)}
+        </span>
+      </div>
+
+      {/* Payment rows */}
+      <div>
+        {rows.map((u, i) => (
+          <div
+            key={`${u.name}-${u.expected_date}-${i}`}
+            style={{
+              display: "grid",
+              gridTemplateColumns: "90px 1fr 130px 110px 120px",
+              alignItems: "center",
+              padding: "8px 16px",
+              borderBottom: "1px solid var(--border-subtle)",
+              background: i % 2 === 0 ? "transparent" : "var(--bg-ai)",
+            }}
+          >
+            {/* Date */}
+            <div style={{ fontSize: "12px", color: "var(--text-muted)", letterSpacing: "0.05em" }}>
+              {formatDateLabel(u.expected_date, u.days_until)}
+            </div>
+
+            {/* Name */}
+            <div style={{ fontSize: "13px", color: "var(--text-primary)" }}>
+              {u.name}
+            </div>
+
+            {/* Category */}
+            <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.05em" }}>
+              {u.category}
+            </div>
+
+            {/* Amount */}
+            <div
+              style={{
+                fontSize: "13px",
+                color: u.is_income ? "#059669" : "#cc3333",
+                textAlign: "right",
+              }}
+            >
+              {u.is_income ? "+" : ""}{fmtDecimal(Math.abs(u.amount))}
+            </div>
+
+            {/* Running balance */}
+            <div
+              style={{
+                fontSize: "12px",
+                color: balanceColor(u.projected_balance),
+                textAlign: "right",
+              }}
+            >
+              BAL: {fmt(u.projected_balance)}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Summary footer */}
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          padding: "10px 16px",
+          borderTop: "2px solid var(--border-default)",
+          background: "var(--bg-panel)",
+        }}
+      >
+        <div style={{ fontSize: "12px", color: "var(--red)", letterSpacing: "0.08em" }}>
+          TOTAL DUE  {fmtDecimal(totalExpenses)}
+        </div>
+        <div style={{ fontSize: "12px", color: "var(--green)", letterSpacing: "0.08em" }}>
+          TOTAL EXPECTED IN  {fmtDecimal(totalIncome)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── MONTHLY P&L TAB ───────────────────────────────────────────────
+
+function MonthlyPL() {
   const calendar = useCalendar();
   const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
   const [expandedMonth, setExpandedMonth] = useState<{ year: number; month: number } | null>(null);
@@ -32,7 +270,6 @@ export default function Calendar() {
   const years = [...new Set(months.map((m) => m.year))].sort((a, b) => b - a);
   const yearMonths = months.filter((m) => m.year === selectedYear);
 
-  // Summary row for selected year
   const yearIncome = yearMonths.reduce((s, m) => s + m.total_income, 0);
   const yearSpending = yearMonths.reduce((s, m) => s + m.total_spending, 0);
   const yearNet = yearIncome - yearSpending;
@@ -176,7 +413,6 @@ function MonthCard({
   onToggle: () => void;
 }) {
   const netColor = m.net > 0 ? "var(--green)" : m.net < 0 ? "var(--red)" : "var(--amber)";
-  const borderColor = m.net > 0 ? "var(--green-deep)" : m.net < 0 ? "var(--cat-fees-border)" : "var(--amber-deep)";
 
   return (
     <div
@@ -346,7 +582,7 @@ function MonthDetail({ year, month }: { year: number; month: number }) {
           {d.top_expenses.length === 0 ? (
             <div style={{ fontSize: "12px", color: "var(--text-muted)", padding: "10px 0" }}>NONE</div>
           ) : (
-            d.top_expenses.map((t, i) => (
+            d.top_expenses.map((t) => (
               <div
                 key={t.id}
                 style={{
