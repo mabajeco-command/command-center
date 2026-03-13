@@ -1,0 +1,264 @@
+import datetime as _dt
+import json
+import logging
+
+import anthropic
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from app.core.config import settings
+from app.models.account import Account
+from app.models.goal import Goal
+from app.models.transaction import Transaction
+from app.services.networth_service import calculate_current_networth, ASSET_TYPES, LIABILITY_TYPES
+
+logger = logging.getLogger(__name__)
+
+client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
+
+MODEL = "claude-sonnet-4-6"
+
+
+def build_financial_context(db: Session) -> dict:
+    """Pull all financial data needed for the AI prompt."""
+
+    # Net worth
+    nw = calculate_current_networth(db)
+
+    # 30-day net worth change
+    thirty_days_ago = _dt.date.today() - _dt.timedelta(days=30)
+    from app.models.net_worth_snapshot import NetWorthSnapshot
+
+    old_snapshot = (
+        db.query(NetWorthSnapshot)
+        .filter(NetWorthSnapshot.date <= thirty_days_ago)
+        .order_by(NetWorthSnapshot.date.desc())
+        .first()
+    )
+    nw_change = 0.0
+    nw_change_pct = 0.0
+    if old_snapshot and old_snapshot.net_worth:
+        nw_change = nw["net_worth"] - float(old_snapshot.net_worth)
+        if float(old_snapshot.net_worth) != 0:
+            nw_change_pct = (nw_change / float(old_snapshot.net_worth)) * 100
+
+    # Accounts
+    accounts = db.query(Account).all()
+    accounts_list = []
+    for a in accounts:
+        accounts_list.append({
+            "name": a.name,
+            "type": a.type,
+            "balance": float(a.current_balance or 0),
+        })
+
+    # Transaction summary for last 30 days
+    start = _dt.date.today() - _dt.timedelta(days=30)
+    end = _dt.date.today()
+
+    txn_query = db.query(Transaction).filter(
+        Transaction.date >= start,
+        Transaction.date <= end,
+        Transaction.pending == False,  # noqa: E712
+    )
+
+    total_spending = float(
+        txn_query.filter(Transaction.amount > 0)
+        .with_entities(func.coalesce(func.sum(Transaction.amount), 0))
+        .scalar()
+    )
+    total_income = abs(float(
+        txn_query.filter(Transaction.amount < 0)
+        .with_entities(func.coalesce(func.sum(Transaction.amount), 0))
+        .scalar()
+    ))
+
+    # Top spending categories
+    categories = (
+        txn_query.filter(Transaction.amount > 0, Transaction.category.isnot(None))
+        .with_entities(Transaction.category, func.sum(Transaction.amount))
+        .group_by(Transaction.category)
+        .order_by(func.sum(Transaction.amount).desc())
+        .limit(8)
+        .all()
+    )
+    categories_list = [
+        {"category": cat, "amount": round(float(amt), 2)}
+        for cat, amt in categories
+    ]
+
+    # Goals
+    goals = db.query(Goal).all()
+    goals_list = []
+    for g in goals:
+        progress = 0
+        if g.target_amount and g.target_amount > 0:
+            progress = round((float(g.current_amount or 0) / float(g.target_amount)) * 100, 1)
+        goals_list.append({
+            "name": g.name,
+            "type": g.goal_type,
+            "target": float(g.target_amount or 0),
+            "current": float(g.current_amount or 0),
+            "progress_pct": progress,
+            "status": g.status,
+            "target_date": str(g.target_date) if g.target_date else None,
+        })
+
+    # Liabilities
+    liabilities = [a for a in accounts_list if a["type"] in LIABILITY_TYPES]
+
+    return {
+        "net_worth": nw["net_worth"],
+        "net_worth_change": round(nw_change, 2),
+        "net_worth_change_pct": round(nw_change_pct, 1),
+        "total_assets": nw["total_assets"],
+        "total_liabilities": nw["total_liabilities"],
+        "accounts": accounts_list,
+        "income": round(total_income, 2),
+        "expenses": round(total_spending, 2),
+        "cash_flow": round(total_income - total_spending, 2),
+        "month": _dt.date.today().strftime("%B %Y"),
+        "categories": categories_list,
+        "goals": goals_list,
+        "liabilities": liabilities,
+        "date": _dt.date.today().isoformat(),
+    }
+
+
+def _build_system_prompt(ctx: dict) -> str:
+    accounts_str = "\n".join(
+        f"- {a['name']} ({a['type']}): ${a['balance']:,.2f}"
+        for a in ctx["accounts"]
+    ) or "No accounts connected yet."
+
+    categories_str = "\n".join(
+        f"- {c['category']}: ${c['amount']:,.2f}"
+        for c in ctx["categories"]
+    ) or "No spending data available."
+
+    goals_str = "\n".join(
+        f"- {g['name']} ({g['type']}, {g['status']}): ${g['current']:,.0f} / ${g['target']:,.0f} ({g['progress_pct']}%)"
+        + (f" — target date: {g['target_date']}" if g["target_date"] else "")
+        for g in ctx["goals"]
+    ) or "No goals set."
+
+    liabilities_str = "\n".join(
+        f"- {l['name']} ({l['type']}): ${abs(l['balance']):,.2f}"
+        for l in ctx["liabilities"]
+    ) or "No liabilities."
+
+    return f"""You are a personal financial advisor for the Mabaje family's private finance dashboard.
+You have access to their complete financial picture. Be direct, specific, and actionable.
+Use their actual numbers. Never give generic advice.
+
+## Their Financial Data as of {ctx['date']}
+
+### Net Worth
+- Current: ${ctx['net_worth']:,.2f}
+- 30D Change: ${ctx['net_worth_change']:+,.2f} ({ctx['net_worth_change_pct']:+.1f}%)
+
+### Accounts
+{accounts_str}
+
+### This Month: {ctx['month']}
+- Income: ${ctx['income']:,.2f}
+- Expenses: ${ctx['expenses']:,.2f}
+- Net Cash Flow: ${ctx['cash_flow']:+,.2f}
+
+### Top Spending Categories
+{categories_str}
+
+### Goals
+{goals_str}
+
+### Liabilities
+{liabilities_str}
+
+## Instructions
+- Answer questions using only their actual data above
+- Be specific with dollar amounts and percentages
+- Keep responses concise — 2-4 sentences unless they ask for detail
+- For insights: identify the single most important action they should take
+- Tone: direct, professional, like a trusted CFO
+- Never say "I don't have access to" — you have everything above"""
+
+
+def generate_insights(db: Session) -> list[dict]:
+    """Call Claude to generate 6 financial insights from live data."""
+    ctx = build_financial_context(db)
+
+    if not ctx["accounts"]:
+        return [
+            {
+                "tag": "INFO",
+                "priority": "HIGH",
+                "title": "No accounts connected",
+                "subtitle": "Connect your bank accounts via Plaid to get personalized insights.",
+            }
+        ]
+
+    system = _build_system_prompt(ctx)
+
+    response = client.messages.create(
+        model=MODEL,
+        max_tokens=2048,
+        system=system,
+        messages=[
+            {
+                "role": "user",
+                "content": (
+                    "Generate exactly 6 financial insights based on my current data. "
+                    "Return ONLY valid JSON — no markdown, no code fences, no extra text. "
+                    "Use this exact format:\n"
+                    '[{"tag":"ALERT|WARN|GOOD|INFO","priority":"HIGH|MEDIUM|LOW",'
+                    '"title":"short title","subtitle":"one-line detail with numbers"}]'
+                ),
+            }
+        ],
+    )
+
+    text = response.content[0].text.strip()
+    # Strip markdown code fences if present
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else text[3:]
+        if text.endswith("```"):
+            text = text[:-3].strip()
+
+    try:
+        insights = json.loads(text)
+        if isinstance(insights, list):
+            return insights[:6]
+    except json.JSONDecodeError:
+        logger.warning("Failed to parse insights JSON from Claude response")
+
+    return [
+        {
+            "tag": "INFO",
+            "priority": "MEDIUM",
+            "title": "Insights temporarily unavailable",
+            "subtitle": "Please try refreshing in a moment.",
+        }
+    ]
+
+
+def chat(message: str, history: list[dict], db: Session) -> tuple[str, int]:
+    """Send a chat message to Claude with full financial context. Returns (response_text, tokens_used)."""
+    ctx = build_financial_context(db)
+    system = _build_system_prompt(ctx)
+
+    messages = []
+    for msg in history:
+        messages.append({"role": msg["role"], "content": msg["content"]})
+    messages.append({"role": "user", "content": message})
+
+    response = client.messages.create(
+        model=MODEL,
+        max_tokens=1024,
+        system=system,
+        messages=messages,
+    )
+
+    text = response.content[0].text
+    tokens = response.usage.output_tokens
+
+    return text, tokens

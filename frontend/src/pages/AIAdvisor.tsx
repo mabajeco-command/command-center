@@ -1,12 +1,5 @@
-import { useState } from "react";
-
-interface Insight {
-  id: number;
-  tag: "ALERT" | "WARN" | "GOOD" | "INFO";
-  priority: "HIGH" | "MEDIUM" | "LOW";
-  title: string;
-  detail: string;
-}
+import { useState, useEffect, useRef } from "react";
+import { getAIInsights, sendAIChat, type AIInsight } from "../services/api";
 
 interface Message {
   id: number;
@@ -22,54 +15,106 @@ const TAG_COLORS: Record<string, string> = {
   INFO: "#3d7ab8",
 };
 
-const MOCK_INSIGHTS: Insight[] = [
-  { id: 1, tag: "ALERT", priority: "HIGH", title: "Credit utilization approaching 30%", detail: "Card ending 4521 · $2,847 of $10,000 limit" },
-  { id: 2, tag: "WARN", priority: "HIGH", title: "Subscription spending up 23% MoM", detail: "3 new recurring charges detected this period" },
-  { id: 3, tag: "GOOD", priority: "MEDIUM", title: "Emergency fund on track for Q3 target", detail: "Currently at 67% · $6,700 of $10,000" },
-  { id: 4, tag: "INFO", priority: "MEDIUM", title: "Consider high-yield savings migration", detail: "Current APY 0.5% vs available 4.5%" },
-  { id: 5, tag: "GOOD", priority: "LOW", title: "Net worth grew 3.2% this month", detail: "Strongest growth in savings category" },
-  { id: 6, tag: "WARN", priority: "MEDIUM", title: "Grocery spending above monthly average", detail: "$847 vs $620 average · 37% over" },
+const SUGGESTED_PROMPTS = [
+  "How is my net worth trending?",
+  "Where am I overspending?",
+  "Am I on track for my goals?",
+  "What should I pay off first?",
+  "How much can I save this month?",
 ];
 
-const SUGGESTED_PROMPTS = [
-  "How can I reduce monthly expenses?",
-  "What's my savings rate?",
-  "Analyze my spending patterns",
-  "When will I reach my goal?",
-];
+const ts = () =>
+  new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
 
 export default function AIAdvisor() {
   const [selectedInsight, setSelectedInsight] = useState<number | null>(null);
+  const [insights, setInsights] = useState<AIInsight[]>([]);
+  const [insightsLoading, setInsightsLoading] = useState(true);
   const [messages, setMessages] = useState<Message[]>([
     {
       id: 1,
       role: "ai",
       text: "Welcome to the AI Advisor. I have access to your live financial data including accounts, transactions, goals, and net worth history. Ask me anything about your finances.",
-      timestamp: new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }),
+      timestamp: ts(),
     },
   ]);
   const [input, setInput] = useState("");
+  const [chatLoading, setChatLoading] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const nextId = useRef(2);
 
-  const handleSend = (text?: string) => {
+  // Auto-scroll to bottom on new messages
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  // Load insights on mount
+  useEffect(() => {
+    loadInsights();
+  }, []);
+
+  const loadInsights = async () => {
+    setInsightsLoading(true);
+    try {
+      const data = await getAIInsights();
+      setInsights(data.insights);
+    } catch {
+      setInsights([
+        {
+          tag: "INFO",
+          priority: "HIGH",
+          title: "Could not load insights",
+          subtitle: "Check that the backend is running and API key is configured.",
+        },
+      ]);
+    } finally {
+      setInsightsLoading(false);
+    }
+  };
+
+  const handleSend = async (text?: string) => {
     const msg = text || input;
-    if (!msg.trim()) return;
+    if (!msg.trim() || chatLoading) return;
 
     const userMsg: Message = {
-      id: messages.length + 1,
+      id: nextId.current++,
       role: "user",
       text: msg,
-      timestamp: new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }),
+      timestamp: ts(),
     };
 
-    const aiMsg: Message = {
-      id: messages.length + 2,
-      role: "ai",
-      text: "Analysis in progress. This feature will connect to Claude's API to provide real-time financial insights based on your linked account data, transaction history, and goal progress.",
-      timestamp: new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }),
-    };
-
-    setMessages([...messages, userMsg, aiMsg]);
+    setMessages((prev) => [...prev, userMsg]);
     setInput("");
+    setChatLoading(true);
+
+    // Build history from existing messages (excluding welcome message)
+    const history = messages
+      .filter((m) => m.id > 1)
+      .map((m) => ({
+        role: m.role === "ai" ? "assistant" : "user",
+        content: m.text,
+      }));
+
+    try {
+      const data = await sendAIChat(msg, history);
+      const aiMsg: Message = {
+        id: nextId.current++,
+        role: "ai",
+        text: data.response,
+        timestamp: ts(),
+      };
+      setMessages((prev) => [...prev, aiMsg]);
+    } catch {
+      const errMsg: Message = {
+        id: nextId.current++,
+        role: "ai",
+        text: "Sorry, I was unable to process that request. Please try again.",
+        timestamp: ts(),
+      };
+      setMessages((prev) => [...prev, errMsg]);
+    } finally {
+      setChatLoading(false);
+    }
   };
 
   return (
@@ -93,52 +138,77 @@ export default function AIAdvisor() {
             color: "#d4a010",
             display: "flex",
             justifyContent: "space-between",
+            alignItems: "center",
           }}
         >
-          <span>LIVE INSIGHTS</span>
-          <span style={{ color: "#7a6020" }}>{MOCK_INSIGHTS.length}</span>
+          <span>{insightsLoading ? "GENERATING INSIGHTS..." : "LIVE INSIGHTS"}</span>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <span style={{ color: "#7a6020" }}>{insights.length}</span>
+            {!insightsLoading && (
+              <button
+                onClick={loadInsights}
+                style={{
+                  fontSize: "9px",
+                  color: "#4a6a4a",
+                  background: "transparent",
+                  border: "1px solid #0f1f0f",
+                  padding: "1px 5px",
+                  cursor: "pointer",
+                  letterSpacing: "0.1em",
+                }}
+              >
+                REFRESH
+              </button>
+            )}
+          </div>
         </div>
 
         <div style={{ flex: 1, overflow: "auto" }}>
-          {MOCK_INSIGHTS.map((insight) => (
-            <div
-              key={insight.id}
-              onClick={() => setSelectedInsight(insight.id)}
-              style={{
-                padding: "8px 12px",
-                borderBottom: "1px solid #080f08",
-                borderLeft:
-                  selectedInsight === insight.id
-                    ? "2px solid #d4a010"
-                    : "2px solid transparent",
-                background:
-                  selectedInsight === insight.id ? "#050500" : "transparent",
-                cursor: "pointer",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "3px" }}>
-                <span
-                  style={{
-                    fontSize: "9px",
-                    padding: "1px 4px",
-                    color: TAG_COLORS[insight.tag],
-                    border: `1px solid ${TAG_COLORS[insight.tag]}33`,
-                  }}
-                >
-                  {insight.tag}
-                </span>
-                <span style={{ fontSize: "8px", color: "#4a6a4a" }}>
-                  {insight.priority}
-                </span>
-              </div>
-              <div style={{ fontSize: "10px", color: "#e8f0e8", lineHeight: "1.4" }}>
-                {insight.title}
-              </div>
-              <div style={{ fontSize: "9px", color: "#4a6a4a", marginTop: "2px" }}>
-                {insight.detail}
-              </div>
+          {insightsLoading ? (
+            <div style={{ padding: "20px 12px", fontSize: "9px", color: "#4a6a4a", textAlign: "center" }}>
+              ANALYZING FINANCIAL DATA...
             </div>
-          ))}
+          ) : (
+            insights.map((insight, idx) => (
+              <div
+                key={idx}
+                onClick={() => setSelectedInsight(idx)}
+                style={{
+                  padding: "8px 12px",
+                  borderBottom: "1px solid #080f08",
+                  borderLeft:
+                    selectedInsight === idx
+                      ? "2px solid #d4a010"
+                      : "2px solid transparent",
+                  background:
+                    selectedInsight === idx ? "#050500" : "transparent",
+                  cursor: "pointer",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "3px" }}>
+                  <span
+                    style={{
+                      fontSize: "9px",
+                      padding: "1px 4px",
+                      color: TAG_COLORS[insight.tag] || "#4a6a4a",
+                      border: `1px solid ${(TAG_COLORS[insight.tag] || "#4a6a4a")}33`,
+                    }}
+                  >
+                    {insight.tag}
+                  </span>
+                  <span style={{ fontSize: "8px", color: "#4a6a4a" }}>
+                    {insight.priority}
+                  </span>
+                </div>
+                <div style={{ fontSize: "10px", color: "#e8f0e8", lineHeight: "1.4" }}>
+                  {insight.title}
+                </div>
+                <div style={{ fontSize: "9px", color: "#4a6a4a", marginTop: "2px" }}>
+                  {insight.subtitle}
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
 
@@ -198,12 +268,47 @@ export default function AIAdvisor() {
                   fontSize: "10px",
                   color: "#e8f0e8",
                   lineHeight: "1.5",
+                  whiteSpace: "pre-wrap",
                 }}
               >
                 {msg.text}
               </div>
             </div>
           ))}
+          {chatLoading && (
+            <div
+              style={{
+                marginBottom: "10px",
+                maxWidth: "80%",
+              }}
+            >
+              <div
+                style={{
+                  fontSize: "8px",
+                  color: "#7a6020",
+                  marginBottom: "3px",
+                  letterSpacing: "0.1em",
+                }}
+              >
+                AI ADVISOR · {ts()}
+              </div>
+              <div
+                style={{
+                  background: "#030300",
+                  border: "1px solid #1a1200",
+                  borderLeft: "2px solid #d4a010",
+                  padding: "8px 10px",
+                  fontSize: "10px",
+                  color: "#d4a010",
+                  lineHeight: "1.5",
+                  letterSpacing: "0.05em",
+                }}
+              >
+                ADVISOR THINKING...
+              </div>
+            </div>
+          )}
+          <div ref={messagesEndRef} />
         </div>
 
         {/* Suggested prompts */}
@@ -219,13 +324,14 @@ export default function AIAdvisor() {
             <button
               key={prompt}
               onClick={() => handleSend(prompt)}
+              disabled={chatLoading}
               style={{
                 fontSize: "9px",
                 padding: "3px 8px",
-                color: "#4a6a4a",
+                color: chatLoading ? "#2a3a2a" : "#4a6a4a",
                 border: "1px solid #0f1f0f",
                 background: "transparent",
-                cursor: "pointer",
+                cursor: chatLoading ? "not-allowed" : "pointer",
               }}
             >
               {prompt}
@@ -248,6 +354,7 @@ export default function AIAdvisor() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleSend()}
+            disabled={chatLoading}
             style={{
               flex: 1,
               background: "#000000",
@@ -260,17 +367,18 @@ export default function AIAdvisor() {
           />
           <button
             onClick={() => handleSend()}
+            disabled={chatLoading}
             style={{
               fontSize: "9px",
               letterSpacing: "0.1em",
               padding: "6px 14px",
-              color: "#d4a010",
+              color: chatLoading ? "#4a3a00" : "#d4a010",
               border: "1px solid #2a2000",
               background: "#0a0800",
-              cursor: "pointer",
+              cursor: chatLoading ? "not-allowed" : "pointer",
             }}
           >
-            SEND
+            {chatLoading ? "SENDING..." : "SEND"}
           </button>
         </div>
       </div>

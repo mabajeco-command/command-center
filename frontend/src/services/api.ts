@@ -192,3 +192,27 @@ export const exchangeToken = (public_token: string, institution_id: string) =>
 
 export const syncAccounts = () =>
   api.post<{ accounts_updated: number; transactions_added: number }>("/plaid/sync").then((r) => r.data);
+
+// AI Advisor
+export interface AIInsight {
+  tag: "ALERT" | "WARN" | "GOOD" | "INFO";
+  priority: "HIGH" | "MEDIUM" | "LOW";
+  title: string;
+  subtitle: string;
+}
+
+export interface AIInsightsResponse {
+  insights: AIInsight[];
+  generated_at: string;
+}
+
+export interface AIChatResponse {
+  response: string;
+  tokens_used: number;
+}
+
+export const getAIInsights = () =>
+  api.post<AIInsightsResponse>("/ai/insights").then((r) => r.data);
+
+export const sendAIChat = (message: string, history: { role: string; content: string }[]) =>
+  api.post<AIChatResponse>("/ai/chat", { message, history }).then((r) => r.data);
