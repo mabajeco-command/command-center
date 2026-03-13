@@ -1,6 +1,9 @@
 import { useMemo } from "react";
+import { useTheme } from "../context/ThemeContext";
 
 export default function BrandBar() {
+  const { theme, toggle } = useTheme();
+
   const dateStr = useMemo(() => {
     const now = new Date();
     return now
@@ -17,8 +20,8 @@ export default function BrandBar() {
   return (
     <div
       style={{
-        background: "#050505",
-        borderBottom: "1px solid #1a2a1a",
+        background: "var(--bg-brand)",
+        borderBottom: "1px solid var(--border-brand)",
         padding: "16px 16px 14px",
         display: "flex",
         justifyContent: "space-between",
@@ -26,10 +29,26 @@ export default function BrandBar() {
         position: "relative",
       }}
     >
-      {/* Left: Date */}
-      <span style={{ color: "#4a6a4a", fontSize: "12px", letterSpacing: "0.1em" }}>
-        {dateStr}
-      </span>
+      {/* Left: Date + Theme Toggle */}
+      <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+        <span style={{ color: "var(--text-muted)", fontSize: "12px", letterSpacing: "0.1em" }}>
+          {dateStr}
+        </span>
+        <button
+          onClick={toggle}
+          style={{
+            fontSize: "9px",
+            color: "var(--text-muted)",
+            background: "transparent",
+            border: "none",
+            cursor: "pointer",
+            letterSpacing: "0.08em",
+            padding: 0,
+          }}
+        >
+          {"◑ "}{theme === "dark" ? "DARK" : "LIGHT"}
+        </button>
+      </div>
 
       {/* Center: Title */}
       <div
@@ -40,14 +59,14 @@ export default function BrandBar() {
           textAlign: "center",
         }}
       >
-        <div style={{ fontSize: "14px", letterSpacing: "0.2em", color: "#e8f0e8" }}>
-          MABAJE <span style={{ color: "#059669" }}>&</span> CO // COMMAND
+        <div style={{ fontSize: "14px", letterSpacing: "0.2em", color: "var(--text-primary)" }}>
+          MABAJE <span style={{ color: "var(--green)" }}>&</span> CO // COMMAND
         </div>
         <div
           style={{
             fontSize: "11px",
             letterSpacing: "0.3em",
-            color: "#4a6a4a",
+            color: "var(--text-muted)",
             marginTop: "2px",
           }}
         >
@@ -56,8 +75,8 @@ export default function BrandBar() {
       </div>
 
       {/* Right: Plaid Status */}
-      <span style={{ fontSize: "12px", color: "#4a6a4a", letterSpacing: "0.1em" }}>
-        PLAID <span style={{ color: "#059669" }}>● CONNECTED</span>
+      <span style={{ fontSize: "12px", color: "var(--text-muted)", letterSpacing: "0.1em" }}>
+        PLAID <span style={{ color: "var(--green)" }}>● CONNECTED</span>
       </span>
     </div>
   );

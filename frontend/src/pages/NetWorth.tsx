@@ -64,11 +64,11 @@ export default function NetWorth() {
   if (networth.isSuccess && !hasAccounts) {
     return (
       <div style={{ padding: "60px 16px", textAlign: "center" }}>
-        <div style={{ border: "1px solid #1a3a1a", padding: "40px 20px", maxWidth: "400px", margin: "0 auto" }}>
-          <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "#e8f0e8", marginBottom: "8px" }}>
+        <div style={{ border: "1px solid var(--border-active)", padding: "40px 20px", maxWidth: "400px", margin: "0 auto" }}>
+          <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "var(--text-primary)", marginBottom: "8px" }}>
             NO ACCOUNTS LINKED
           </div>
-          <div style={{ fontSize: "12px", color: "#4a6a4a", marginBottom: "16px" }}>
+          <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "16px" }}>
             Connect a bank account in Settings to start tracking your finances.
           </div>
           <button
@@ -77,8 +77,8 @@ export default function NetWorth() {
               fontSize: "11px",
               letterSpacing: "0.1em",
               padding: "6px 16px",
-              color: "#059669",
-              border: "1px solid #1a3a1a",
+              color: "var(--green)",
+              border: "1px solid var(--border-active)",
               background: "transparent",
               cursor: "pointer",
             }}
@@ -98,26 +98,26 @@ export default function NetWorth() {
         <div
           style={{
             padding: "16px 16px 12px",
-            borderBottom: "1px solid #0f1f0f",
+            borderBottom: "1px solid var(--border-default)",
           }}
         >
-          <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.12em", marginBottom: "4px" }}>
+          <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.12em", marginBottom: "4px" }}>
             NET WORTH
           </div>
           {networth.isLoading ? (
-            <div style={{ fontSize: "20px", color: "#4a6a4a" }}>FETCHING DATA...</div>
+            <div style={{ fontSize: "20px", color: "var(--text-muted)" }}>FETCHING DATA...</div>
           ) : networth.isError ? (
-            <div style={{ fontSize: "20px", color: "#cc3333" }}>ERROR: FAILED TO LOAD</div>
+            <div style={{ fontSize: "20px", color: "var(--red)" }}>ERROR: FAILED TO LOAD</div>
           ) : (
             <>
-              <div style={{ fontSize: "36px", color: "#059669", marginBottom: "4px" }}>
+              <div style={{ fontSize: "36px", color: "var(--green)", marginBottom: "4px" }}>
                 {nw ? fmt(nw.net_worth) : "—"}
               </div>
               {change !== null && (
                 <div
                   style={{
                     fontSize: "12px",
-                    color: change >= 0 ? "#047857" : "#991b1b",
+                    color: change >= 0 ? "var(--green-dark)" : "var(--red-dark)",
                   }}
                 >
                   {change >= 0 ? "▲" : "▼"} {fmt(Math.abs(change))}
@@ -138,9 +138,9 @@ export default function NetWorth() {
                   fontSize: "11px",
                   letterSpacing: "0.08em",
                   padding: "3px 10px",
-                  color: period === p ? "#e8f0e8" : "#4a6a4a",
-                  background: period === p ? "#050f05" : "transparent",
-                  border: period === p ? "1px solid #1a3a1a" : "1px solid transparent",
+                  color: period === p ? "var(--text-primary)" : "var(--text-muted)",
+                  background: period === p ? "var(--bg-active)" : "transparent",
+                  border: period === p ? "1px solid var(--border-active)" : "1px solid transparent",
                   cursor: "pointer",
                 }}
               >
@@ -153,11 +153,11 @@ export default function NetWorth() {
         {/* Chart */}
         <div style={{ padding: "8px 0" }}>
           {history.isLoading ? (
-            <div style={{ height: "280px", display: "flex", alignItems: "center", justifyContent: "center", color: "#4a6a4a", fontSize: "12px" }}>
+            <div style={{ height: "280px", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)", fontSize: "12px" }}>
               FETCHING CHART DATA...
             </div>
           ) : history.isError ? (
-            <div style={{ height: "280px", display: "flex", alignItems: "center", justifyContent: "center", color: "#cc3333", fontSize: "12px" }}>
+            <div style={{ height: "280px", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--red)", fontSize: "12px" }}>
               ERROR: FAILED TO LOAD CHART DATA
             </div>
           ) : chartData.length > 0 ? (
@@ -165,19 +165,19 @@ export default function NetWorth() {
               <AreaChart data={chartData}>
                 <defs>
                   <linearGradient id="nwFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#059669" stopOpacity={0.05} />
-                    <stop offset="100%" stopColor="#059669" stopOpacity={0} />
+                    <stop offset="0%" stopColor="var(--green)" stopOpacity={0.05} />
+                    <stop offset="100%" stopColor="var(--green)" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid stroke="#080f08" strokeDasharray="4 4" />
+                <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="4 4" />
                 <XAxis
                   dataKey="date"
-                  tick={{ fill: "#4a6a4a", fontSize: 11 }}
+                  tick={{ fill: "var(--text-muted)", fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <YAxis
-                  tick={{ fill: "#4a6a4a", fontSize: 11 }}
+                  tick={{ fill: "var(--text-muted)", fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
                   tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
@@ -186,11 +186,11 @@ export default function NetWorth() {
                 <Area
                   type="monotone"
                   dataKey="value"
-                  stroke="#059669"
+                  stroke="var(--green)"
                   strokeWidth={1.5}
                   fill="url(#nwFill)"
                   dot={false}
-                  activeDot={{ r: 2.5, fill: "#059669" }}
+                  activeDot={{ r: 2.5, fill: "var(--green)" }}
                 />
               </AreaChart>
             </ResponsiveContainer>
@@ -201,7 +201,7 @@ export default function NetWorth() {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                color: "#4a6a4a",
+                color: "var(--text-muted)",
                 fontSize: "12px",
               }}
             >
@@ -213,26 +213,26 @@ export default function NetWorth() {
         {/* Breakdown */}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr" }}>
           {/* Assets */}
-          <div style={{ borderRight: "1px solid #0f1f0f" }}>
+          <div style={{ borderRight: "1px solid var(--border-default)" }}>
             <div
               style={{
-                background: "#030303",
-                borderBottom: "1px solid #0f1f0f",
-                borderTop: "1px solid #0f1f0f",
+                background: "var(--bg-panel)",
+                borderBottom: "1px solid var(--border-default)",
+                borderTop: "1px solid var(--border-default)",
                 padding: "5px 12px",
                 fontSize: "11px",
                 letterSpacing: "0.15em",
-                color: "#4a6a4a",
+                color: "var(--text-muted)",
                 display: "flex",
                 justifyContent: "space-between",
               }}
             >
               <span>ASSETS</span>
-              <span style={{ color: "#059669" }}>{nw ? fmt(nw.total_assets) : "—"}</span>
+              <span style={{ color: "var(--green)" }}>{nw ? fmt(nw.total_assets) : "—"}</span>
             </div>
             <div style={{ padding: "4px 12px" }}>
               {networth.isLoading ? (
-                <div style={{ padding: "12px 0", color: "#4a6a4a", fontSize: "12px", textAlign: "center" }}>
+                <div style={{ padding: "12px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
                   FETCHING...
                 </div>
               ) : (
@@ -248,15 +248,15 @@ export default function NetWorth() {
                           marginBottom: "2px",
                         }}
                       >
-                        <span style={{ color: "#4a6a4a" }}>{a.name}</span>
-                        <span style={{ color: "#e8f0e8" }}>{fmt(a.balance)}</span>
+                        <span style={{ color: "var(--text-muted)" }}>{a.name}</span>
+                        <span style={{ color: "var(--text-primary)" }}>{fmt(a.balance)}</span>
                       </div>
-                      <div style={{ height: "5px", background: "#080f08", border: "1px solid #0f1f0f" }}>
+                      <div style={{ height: "5px", background: "var(--bar-track)", border: "1px solid var(--border-default)" }}>
                         <div
                           style={{
                             height: "100%",
                             width: `${pct}%`,
-                            background: a.type === "investment" ? "#d4a010" : "#059669",
+                            background: a.type === "investment" ? "var(--amber)" : "var(--green)",
                           }}
                         />
                       </div>
@@ -271,27 +271,27 @@ export default function NetWorth() {
           <div>
             <div
               style={{
-                background: "#030303",
-                borderBottom: "1px solid #0f1f0f",
-                borderTop: "1px solid #0f1f0f",
+                background: "var(--bg-panel)",
+                borderBottom: "1px solid var(--border-default)",
+                borderTop: "1px solid var(--border-default)",
                 padding: "5px 12px",
                 fontSize: "11px",
                 letterSpacing: "0.15em",
-                color: "#4a6a4a",
+                color: "var(--text-muted)",
                 display: "flex",
                 justifyContent: "space-between",
               }}
             >
               <span>LIABILITIES</span>
-              <span style={{ color: "#cc3333" }}>{nw ? fmt(nw.total_liabilities) : "—"}</span>
+              <span style={{ color: "var(--red)" }}>{nw ? fmt(nw.total_liabilities) : "—"}</span>
             </div>
             <div style={{ padding: "4px 12px" }}>
               {networth.isLoading ? (
-                <div style={{ padding: "12px 0", color: "#4a6a4a", fontSize: "12px", textAlign: "center" }}>
+                <div style={{ padding: "12px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
                   FETCHING...
                 </div>
               ) : (nw?.breakdown.liabilities ?? []).length === 0 ? (
-                <div style={{ padding: "12px 0", color: "#4a6a4a", fontSize: "12px", textAlign: "center" }}>
+                <div style={{ padding: "12px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
                   NO LIABILITIES
                 </div>
               ) : (
@@ -310,11 +310,11 @@ export default function NetWorth() {
                           marginBottom: "2px",
                         }}
                       >
-                        <span style={{ color: "#4a6a4a" }}>{l.name}</span>
-                        <span style={{ color: "#cc3333" }}>{fmt(Math.abs(l.balance))}</span>
+                        <span style={{ color: "var(--text-muted)" }}>{l.name}</span>
+                        <span style={{ color: "var(--red)" }}>{fmt(Math.abs(l.balance))}</span>
                       </div>
-                      <div style={{ height: "5px", background: "#080f08", border: "1px solid #0f1f0f" }}>
-                        <div style={{ height: "100%", width: `${pct}%`, background: "#cc3333" }} />
+                      <div style={{ height: "5px", background: "var(--bar-track)", border: "1px solid var(--border-default)" }}>
+                        <div style={{ height: "100%", width: `${pct}%`, background: "var(--red)" }} />
                       </div>
                     </div>
                   );
@@ -326,15 +326,15 @@ export default function NetWorth() {
       </div>
 
       {/* Right side panel */}
-      <div style={{ width: "200px", borderLeft: "1px solid #0f1f0f" }}>
+      <div style={{ width: "200px", borderLeft: "1px solid var(--border-default)" }}>
         <div
           style={{
-            background: "#030303",
-            borderBottom: "1px solid #0f1f0f",
+            background: "var(--bg-panel)",
+            borderBottom: "1px solid var(--border-default)",
             padding: "5px 12px",
             fontSize: "11px",
             letterSpacing: "0.15em",
-            color: "#4a6a4a",
+            color: "var(--text-muted)",
           }}
         >
           MILESTONES
@@ -346,24 +346,24 @@ export default function NetWorth() {
 
         <div
           style={{
-            background: "#030303",
-            borderBottom: "1px solid #0f1f0f",
-            borderTop: "1px solid #0f1f0f",
+            background: "var(--bg-panel)",
+            borderBottom: "1px solid var(--border-default)",
+            borderTop: "1px solid var(--border-default)",
             padding: "5px 12px",
             fontSize: "11px",
             letterSpacing: "0.15em",
-            color: "#4a6a4a",
+            color: "var(--text-muted)",
           }}
         >
           SNAPSHOTS
         </div>
         <div style={{ padding: "4px 12px" }}>
           {history.isLoading ? (
-            <div style={{ padding: "8px 0", color: "#4a6a4a", fontSize: "11px", textAlign: "center" }}>
+            <div style={{ padding: "8px 0", color: "var(--text-muted)", fontSize: "11px", textAlign: "center" }}>
               FETCHING...
             </div>
           ) : (history.data ?? []).length === 0 ? (
-            <div style={{ padding: "8px 0", color: "#4a6a4a", fontSize: "11px", textAlign: "center" }}>
+            <div style={{ padding: "8px 0", color: "var(--text-muted)", fontSize: "11px", textAlign: "center" }}>
               NO SNAPSHOTS YET
             </div>
           ) : (
@@ -375,13 +375,13 @@ export default function NetWorth() {
                   justifyContent: "space-between",
                   fontSize: "11px",
                   padding: "3px 0",
-                  borderBottom: "1px solid #080f08",
+                  borderBottom: "1px solid var(--border-subtle)",
                 }}
               >
-                <span style={{ color: "#4a6a4a" }}>
+                <span style={{ color: "var(--text-muted)" }}>
                   {new Date(s.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
                 </span>
-                <span style={{ color: "#e8f0e8" }}>{fmt(s.net_worth)}</span>
+                <span style={{ color: "var(--text-primary)" }}>{fmt(s.net_worth)}</span>
               </div>
             ))
           )}
@@ -396,8 +396,8 @@ export default function NetWorth() {
               fontSize: "11px",
               letterSpacing: "0.1em",
               padding: "5px 0",
-              color: "#059669",
-              border: "1px solid #1a3a1a",
+              color: "var(--green)",
+              border: "1px solid var(--border-active)",
               background: "transparent",
               cursor: "pointer",
             }}
@@ -405,12 +405,12 @@ export default function NetWorth() {
             {snapshot.isPending ? "TAKING..." : "▶ TAKE SNAPSHOT NOW"}
           </button>
           {snapshotMsg && (
-            <div style={{ fontSize: "11px", color: "#059669", textAlign: "center", marginTop: "4px" }}>
+            <div style={{ fontSize: "11px", color: "var(--green)", textAlign: "center", marginTop: "4px" }}>
               {snapshotMsg}
             </div>
           )}
           {snapshot.isError && (
-            <div style={{ fontSize: "11px", color: "#cc3333", textAlign: "center", marginTop: "4px" }}>
+            <div style={{ fontSize: "11px", color: "var(--red)", textAlign: "center", marginTop: "4px" }}>
               ERROR: FAILED TO TAKE SNAPSHOT
             </div>
           )}
@@ -439,11 +439,11 @@ function MilestoneRow({
           marginBottom: "3px",
         }}
       >
-        <span style={{ color: "#4a6a4a" }}>{label}</span>
-        <span style={{ color: "#e8f0e8" }}>{value}</span>
+        <span style={{ color: "var(--text-muted)" }}>{label}</span>
+        <span style={{ color: "var(--text-primary)" }}>{value}</span>
       </div>
-      <div style={{ height: "5px", background: "#080f08", border: "1px solid #0f1f0f" }}>
-        <div style={{ height: "100%", width: `${progress}%`, background: "#059669" }} />
+      <div style={{ height: "5px", background: "var(--bar-track)", border: "1px solid var(--border-default)" }}>
+        <div style={{ height: "100%", width: `${progress}%`, background: "var(--green)" }} />
       </div>
     </div>
   );

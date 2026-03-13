@@ -7,15 +7,15 @@ interface ConnectAccountProps {
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  "INITIALIZING PLAID LINK...": "#4a6a4a",
-  "EXCHANGING TOKEN...": "#4a6a4a",
-  "SYNCING ACCOUNTS...": "#d4a010",
-  "CONNECTED": "#059669",
+  "INITIALIZING PLAID LINK...": "var(--text-muted)",
+  "EXCHANGING TOKEN...": "var(--text-muted)",
+  "SYNCING ACCOUNTS...": "var(--amber)",
+  "CONNECTED": "var(--green)",
 };
 
 function StatusLine({ status }: { status: PlaidStatus }) {
   if (!status) return null;
-  const color = STATUS_COLORS[status] || "#4a6a4a";
+  const color = STATUS_COLORS[status] || "var(--text-muted)";
   return (
     <div style={{ fontSize: "11px", color, letterSpacing: "0.08em", marginTop: "6px" }}>
       {status === "CONNECTED" ? "●" : "◌"} {status}
@@ -39,7 +39,7 @@ export default function ConnectAccount({
       <div style={{ textAlign: "center", padding: "40px 16px" }}>
         <div
           style={{
-            border: "1px solid #1a3a1a",
+            border: "1px solid var(--border-active)",
             padding: "40px 20px",
             maxWidth: "420px",
             margin: "0 auto",
@@ -48,7 +48,7 @@ export default function ConnectAccount({
           <div
             style={{
               fontSize: "12px",
-              color: "#e8f0e8",
+              color: "var(--text-primary)",
               letterSpacing: "0.15em",
               marginBottom: "8px",
             }}
@@ -58,7 +58,7 @@ export default function ConnectAccount({
           <div
             style={{
               fontSize: "12px",
-              color: "#4a6a4a",
+              color: "var(--text-muted)",
               marginBottom: "16px",
               maxWidth: "300px",
               margin: "0 auto 16px",
@@ -73,8 +73,8 @@ export default function ConnectAccount({
               fontSize: "11px",
               letterSpacing: "0.1em",
               padding: "6px 16px",
-              color: "#059669",
-              border: "1px solid #1a3a1a",
+              color: "var(--green)",
+              border: "1px solid var(--border-active)",
               background: "transparent",
               cursor: loading ? "default" : "pointer",
             }}
@@ -85,7 +85,7 @@ export default function ConnectAccount({
           <div
             style={{
               fontSize: "11px",
-              color: "#4a6a4a",
+              color: "var(--text-muted)",
               marginTop: "12px",
               letterSpacing: "0.05em",
             }}
@@ -107,8 +107,8 @@ export default function ConnectAccount({
           fontSize: "11px",
           letterSpacing: "0.1em",
           padding: "4px 12px",
-          color: "#059669",
-          border: "1px solid #1a3a1a",
+          color: "var(--green)",
+          border: "1px solid var(--border-active)",
           background: "transparent",
           cursor: loading ? "default" : "pointer",
         }}
@@ -145,16 +145,16 @@ function Toast({
         gap: "8px",
         padding: "6px 12px",
         fontSize: "12px",
-        color: isError ? "#cc3333" : "#059669",
-        background: "#030303",
-        border: `1px solid ${isError ? "#3a1a1a" : "#1a3a1a"}`,
+        color: isError ? "var(--red)" : "var(--green)",
+        background: "var(--bg-surface)",
+        border: `1px solid ${isError ? "var(--border-red)" : "var(--border-active)"}`,
       }}
     >
       <span>{error || success}</span>
       <button
         onClick={onDismiss}
         style={{
-          color: "#4a6a4a",
+          color: "var(--text-muted)",
           background: "transparent",
           border: "none",
           cursor: "pointer",

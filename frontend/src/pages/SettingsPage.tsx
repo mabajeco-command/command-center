@@ -56,7 +56,7 @@ export default function SettingsPage() {
       <div
         style={{
           width: "180px",
-          borderRight: "1px solid #0f1f0f",
+          borderRight: "1px solid var(--border-default)",
           minHeight: "calc(100vh - 90px)",
         }}
       >
@@ -71,16 +71,16 @@ export default function SettingsPage() {
               cursor: "pointer",
               color:
                 item.danger
-                  ? "#cc3333"
+                  ? "var(--red)"
                   : activeTab === item.id
-                  ? "#e8f0e8"
-                  : "#4a6a4a",
+                  ? "var(--text-primary)"
+                  : "var(--text-muted)",
               borderLeft:
                 activeTab === item.id
-                  ? `2px solid ${item.danger ? "#cc3333" : "#059669"}`
+                  ? `2px solid ${item.danger ? "var(--red)" : "var(--green)"}`
                   : "2px solid transparent",
-              background: activeTab === item.id ? "#050f05" : "transparent",
-              borderBottom: "1px solid #080f08",
+              background: activeTab === item.id ? "var(--bg-active)" : "transparent",
+              borderBottom: "1px solid var(--border-subtle)",
             }}
           >
             {item.label}
@@ -94,12 +94,12 @@ export default function SettingsPage() {
           <>
             <div
               style={{
-                background: "#030303",
-                borderBottom: "1px solid #0f1f0f",
+                background: "var(--bg-panel)",
+                borderBottom: "1px solid var(--border-default)",
                 padding: "5px 12px",
                 fontSize: "11px",
                 letterSpacing: "0.15em",
-                color: "#4a6a4a",
+                color: "var(--text-muted)",
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
@@ -115,7 +115,7 @@ export default function SettingsPage() {
                   key={account.account_id}
                   style={{
                     padding: "8px 12px",
-                    borderBottom: "1px solid #080f08",
+                    borderBottom: "1px solid var(--border-subtle)",
                   }}
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -124,26 +124,26 @@ export default function SettingsPage() {
                         style={{
                           width: "6px",
                           height: "6px",
-                          background: isManual ? "#d4a010" : sync.isPending ? "#d4a010" : "#059669",
+                          background: isManual ? "var(--amber)" : sync.isPending ? "var(--amber)" : "var(--green)",
                           display: "inline-block",
                         }}
                       />
                       <div>
                         <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                          <span style={{ fontSize: "11px", color: "#e8f0e8" }}>{account.name}</span>
+                          <span style={{ fontSize: "11px", color: "var(--text-primary)" }}>{account.name}</span>
                           <span
                             style={{
                               fontSize: "12px",
                               letterSpacing: "0.1em",
                               padding: "1px 4px",
-                              color: isManual ? "#d4a010" : "#059669",
-                              border: `1px solid ${isManual ? "#2a2000" : "#1a3a1a"}`,
+                              color: isManual ? "var(--amber)" : "var(--green)",
+                              border: `1px solid ${isManual ? "var(--border-amber)" : "var(--border-active)"}`,
                             }}
                           >
                             {isManual ? "MANUAL" : "PLAID"}
                           </span>
                         </div>
-                        <div style={{ fontSize: "11px", color: "#4a6a4a", marginTop: "2px" }}>
+                        <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px" }}>
                           {account.type.toUpperCase()} · {account.kind.toUpperCase()}
                         </div>
                       </div>
@@ -162,8 +162,8 @@ export default function SettingsPage() {
                           style={{
                             fontSize: "11px",
                             padding: "3px 8px",
-                            color: "#d4a010",
-                            border: "1px solid #2a2000",
+                            color: "var(--amber)",
+                            border: "1px solid var(--border-amber)",
                             background: "transparent",
                             cursor: "pointer",
                             letterSpacing: "0.08em",
@@ -178,8 +178,8 @@ export default function SettingsPage() {
                           style={{
                             fontSize: "11px",
                             padding: "3px 8px",
-                            color: "#4a6a4a",
-                            border: "1px solid #1a3a1a",
+                            color: "var(--text-muted)",
+                            border: "1px solid var(--border-active)",
                             background: "transparent",
                             cursor: "pointer",
                             letterSpacing: "0.08em",
@@ -193,8 +193,8 @@ export default function SettingsPage() {
                         style={{
                           fontSize: "11px",
                           padding: "3px 8px",
-                          color: "#cc3333",
-                          border: "1px solid #3a1a1a",
+                          color: "var(--red)",
+                          border: "1px solid var(--border-red)",
                           background: "transparent",
                           cursor: "pointer",
                           letterSpacing: "0.08em",
@@ -209,23 +209,23 @@ export default function SettingsPage() {
                       style={{
                         marginTop: "6px",
                         padding: "6px 8px",
-                        border: "1px solid #3a1a1a",
-                        background: "#0a0505",
+                        border: "1px solid var(--border-red)",
+                        background: "var(--bg-danger)",
                         display: "flex",
                         alignItems: "center",
                         gap: "8px",
                         fontSize: "11px",
                       }}
                     >
-                      <span style={{ color: "#cc3333" }}>CONFIRM {isManual ? "DELETE" : "UNLINK"}?</span>
+                      <span style={{ color: "var(--red)" }}>CONFIRM {isManual ? "DELETE" : "UNLINK"}?</span>
                       <button
                         onClick={() => unlink.mutate(account.account_id)}
                         disabled={unlink.isPending}
                         style={{
                           fontSize: "11px",
                           padding: "2px 8px",
-                          color: "#cc3333",
-                          border: "1px solid #3a1a1a",
+                          color: "var(--red)",
+                          border: "1px solid var(--border-red)",
                           background: "transparent",
                           cursor: "pointer",
                         }}
@@ -237,8 +237,8 @@ export default function SettingsPage() {
                         style={{
                           fontSize: "11px",
                           padding: "2px 8px",
-                          color: "#4a6a4a",
-                          border: "1px solid #0f1f0f",
+                          color: "var(--text-muted)",
+                          border: "1px solid var(--border-default)",
                           background: "transparent",
                           cursor: "pointer",
                         }}
@@ -251,7 +251,7 @@ export default function SettingsPage() {
               );
             })}
             {allAccounts.length === 0 && (
-              <div style={{ padding: "40px 12px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
+              <div style={{ padding: "40px 12px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
                 NO ACCOUNTS CONNECTED
               </div>
             )}
@@ -264,12 +264,12 @@ export default function SettingsPage() {
           <>
             <div
               style={{
-                background: "#030303",
-                borderBottom: "1px solid #0f1f0f",
+                background: "var(--bg-panel)",
+                borderBottom: "1px solid var(--border-default)",
                 padding: "5px 12px",
                 fontSize: "11px",
                 letterSpacing: "0.15em",
-                color: "#4a6a4a",
+                color: "var(--text-muted)",
               }}
             >
               PROFILE
@@ -286,12 +286,12 @@ export default function SettingsPage() {
           <>
             <div
               style={{
-                background: "#030303",
-                borderBottom: "1px solid #0f1f0f",
+                background: "var(--bg-panel)",
+                borderBottom: "1px solid var(--border-default)",
                 padding: "5px 12px",
                 fontSize: "11px",
                 letterSpacing: "0.15em",
-                color: "#4a6a4a",
+                color: "var(--text-muted)",
               }}
             >
               AI ADVISOR SETTINGS
@@ -309,12 +309,12 @@ export default function SettingsPage() {
           <>
             <div
               style={{
-                background: "#030303",
-                borderBottom: "1px solid #0f1f0f",
+                background: "var(--bg-panel)",
+                borderBottom: "1px solid var(--border-default)",
                 padding: "5px 12px",
                 fontSize: "11px",
                 letterSpacing: "0.15em",
-                color: "#4a6a4a",
+                color: "var(--text-muted)",
               }}
             >
               NOTIFICATIONS
@@ -332,18 +332,18 @@ export default function SettingsPage() {
           <>
             <div
               style={{
-                background: "#030303",
-                borderBottom: "1px solid #0f1f0f",
+                background: "var(--bg-panel)",
+                borderBottom: "1px solid var(--border-default)",
                 padding: "5px 12px",
                 fontSize: "11px",
                 letterSpacing: "0.15em",
-                color: "#4a6a4a",
+                color: "var(--text-muted)",
               }}
             >
               EXPORT DATA
             </div>
             <div style={{ padding: "12px" }}>
-              <div style={{ fontSize: "12px", color: "#4a6a4a", marginBottom: "12px" }}>
+              <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "12px" }}>
                 EXPORT YOUR FINANCIAL DATA IN CSV FORMAT
               </div>
               <div style={{ display: "flex", gap: "8px" }}>
@@ -351,8 +351,8 @@ export default function SettingsPage() {
                   style={{
                     fontSize: "11px",
                     padding: "5px 12px",
-                    color: "#059669",
-                    border: "1px solid #1a3a1a",
+                    color: "var(--green)",
+                    border: "1px solid var(--border-active)",
                     background: "transparent",
                     cursor: "pointer",
                     letterSpacing: "0.08em",
@@ -364,8 +364,8 @@ export default function SettingsPage() {
                   style={{
                     fontSize: "11px",
                     padding: "5px 12px",
-                    color: "#059669",
-                    border: "1px solid #1a3a1a",
+                    color: "var(--green)",
+                    border: "1px solid var(--border-active)",
                     background: "transparent",
                     cursor: "pointer",
                     letterSpacing: "0.08em",
@@ -382,30 +382,30 @@ export default function SettingsPage() {
           <>
             <div
               style={{
-                background: "#030303",
-                borderBottom: "1px solid #0f1f0f",
+                background: "var(--bg-panel)",
+                borderBottom: "1px solid var(--border-default)",
                 padding: "5px 12px",
                 fontSize: "11px",
                 letterSpacing: "0.15em",
-                color: "#cc3333",
+                color: "var(--red)",
               }}
             >
               DANGER ZONE
             </div>
             <div style={{ padding: "12px" }}>
               <div style={{ marginBottom: "16px" }}>
-                <div style={{ fontSize: "12px", color: "#cc3333", marginBottom: "4px" }}>
+                <div style={{ fontSize: "12px", color: "var(--red)", marginBottom: "4px" }}>
                   DISCONNECT ALL ACCOUNTS
                 </div>
-                <div style={{ fontSize: "11px", color: "#4a6a4a", marginBottom: "6px" }}>
+                <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "6px" }}>
                   This will remove all linked bank accounts and their data.
                 </div>
                 <button
                   style={{
                     fontSize: "11px",
                     padding: "5px 12px",
-                    color: "#cc3333",
-                    border: "1px solid #3a1a1a",
+                    color: "var(--red)",
+                    border: "1px solid var(--border-red)",
                     background: "transparent",
                     cursor: "pointer",
                     letterSpacing: "0.08em",
@@ -415,18 +415,18 @@ export default function SettingsPage() {
                 </button>
               </div>
               <div>
-                <div style={{ fontSize: "12px", color: "#cc3333", marginBottom: "4px" }}>
+                <div style={{ fontSize: "12px", color: "var(--red)", marginBottom: "4px" }}>
                   RESET DATABASE
                 </div>
-                <div style={{ fontSize: "11px", color: "#4a6a4a", marginBottom: "6px" }}>
+                <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "6px" }}>
                   Permanently delete all data including accounts, transactions, goals, and snapshots.
                 </div>
                 <button
                   style={{
                     fontSize: "11px",
                     padding: "5px 12px",
-                    color: "#cc3333",
-                    border: "1px solid #3a1a1a",
+                    color: "var(--red)",
+                    border: "1px solid var(--border-red)",
                     background: "transparent",
                     cursor: "pointer",
                     letterSpacing: "0.08em",
@@ -476,12 +476,12 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
     <>
       <div
         style={{
-          background: "#030303",
-          borderBottom: "1px solid #0f1f0f",
+          background: "var(--bg-panel)",
+          borderBottom: "1px solid var(--border-default)",
           padding: "5px 12px",
           fontSize: "11px",
           letterSpacing: "0.15em",
-          color: "#4a6a4a",
+          color: "var(--text-muted)",
         }}
       >
         SYNC SETTINGS
@@ -497,49 +497,49 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
         style={{
           margin: "0 12px",
           padding: "10px",
-          border: "1px solid #0f1f0f",
-          background: "#020802",
+          border: "1px solid var(--border-default)",
+          background: "var(--bg-plaid-badge)",
           marginBottom: "12px",
         }}
       >
-        <div style={{ fontSize: "12px", color: "#e8f0e8", letterSpacing: "0.08em", marginBottom: "4px" }}>
+        <div style={{ fontSize: "12px", color: "var(--text-primary)", letterSpacing: "0.08em", marginBottom: "4px" }}>
           AUTO NET WORTH SNAPSHOT
         </div>
-        <div style={{ fontSize: "11px", color: "#4a6a4a", marginBottom: "10px" }}>
+        <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "10px" }}>
           Takes a daily snapshot at midnight to build your history chart.
         </div>
 
         {schedulerStatus.data && (
           <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginBottom: "10px" }}>
             <div style={{ display: "flex", gap: "8px", fontSize: "11px" }}>
-              <span style={{ color: "#4a6a4a", width: "70px" }}>STATUS</span>
+              <span style={{ color: "var(--text-muted)", width: "70px" }}>STATUS</span>
               <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
                 <span
                   style={{
                     width: "6px",
                     height: "6px",
-                    background: schedulerStatus.data.enabled ? "#059669" : "#cc3333",
+                    background: schedulerStatus.data.enabled ? "var(--green)" : "var(--red)",
                     display: "inline-block",
                   }}
                 />
-                <span style={{ color: schedulerStatus.data.enabled ? "#059669" : "#cc3333", letterSpacing: "0.08em" }}>
+                <span style={{ color: schedulerStatus.data.enabled ? "var(--green)" : "var(--red)", letterSpacing: "0.08em" }}>
                   {schedulerStatus.data.enabled ? "ACTIVE" : "INACTIVE"}
                 </span>
               </span>
             </div>
             <div style={{ display: "flex", gap: "8px", fontSize: "11px" }}>
-              <span style={{ color: "#4a6a4a", width: "70px" }}>NEXT RUN</span>
-              <span style={{ color: "#e8f0e8" }}>{formatDate(schedulerStatus.data.next_run)}</span>
+              <span style={{ color: "var(--text-muted)", width: "70px" }}>NEXT RUN</span>
+              <span style={{ color: "var(--text-primary)" }}>{formatDate(schedulerStatus.data.next_run)}</span>
             </div>
             {schedulerStatus.data.last_run && (
               <div style={{ display: "flex", gap: "8px", fontSize: "11px" }}>
-                <span style={{ color: "#4a6a4a", width: "70px" }}>LAST RUN</span>
-                <span style={{ color: "#e8f0e8" }}>{formatDate(schedulerStatus.data.last_run)}</span>
+                <span style={{ color: "var(--text-muted)", width: "70px" }}>LAST RUN</span>
+                <span style={{ color: "var(--text-primary)" }}>{formatDate(schedulerStatus.data.last_run)}</span>
               </div>
             )}
             <div style={{ display: "flex", gap: "8px", fontSize: "11px" }}>
-              <span style={{ color: "#4a6a4a", width: "70px" }}>SNAPSHOTS</span>
-              <span style={{ color: "#e8f0e8" }}>{schedulerStatus.data.total_snapshots} total</span>
+              <span style={{ color: "var(--text-muted)", width: "70px" }}>SNAPSHOTS</span>
+              <span style={{ color: "var(--text-primary)" }}>{schedulerStatus.data.total_snapshots} total</span>
             </div>
           </div>
         )}
@@ -555,8 +555,8 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
             fontSize: "11px",
             letterSpacing: "0.1em",
             padding: "5px 12px",
-            color: "#059669",
-            border: "1px solid #1a3a1a",
+            color: "var(--green)",
+            border: "1px solid var(--border-active)",
             background: "transparent",
             cursor: "pointer",
           }}
@@ -573,8 +573,8 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
             fontSize: "11px",
             letterSpacing: "0.1em",
             padding: "5px 12px",
-            color: "#059669",
-            border: "1px solid #1a3a1a",
+            color: "var(--green)",
+            border: "1px solid var(--border-active)",
             background: "transparent",
             cursor: "pointer",
           }}
@@ -591,8 +591,8 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
             fontSize: "11px",
             letterSpacing: "0.1em",
             padding: "5px 12px",
-            color: "#d4a010",
-            border: "1px solid #2a2000",
+            color: "var(--amber)",
+            border: "1px solid var(--border-amber)",
             background: "transparent",
             cursor: "pointer",
           }}
@@ -600,7 +600,7 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
           {recategorize.isPending ? "RECATEGORIZING..." : "\u21ba RECATEGORIZE ALL TRANSACTIONS"}
         </button>
         {recatResult && (
-          <span style={{ fontSize: "11px", color: "#059669", letterSpacing: "0.08em" }}>
+          <span style={{ fontSize: "11px", color: "var(--green)", letterSpacing: "0.08em" }}>
             UPDATED {recatResult.updated} OF {recatResult.total} TRANSACTIONS
           </span>
         )}
@@ -618,10 +618,10 @@ function ToggleRow({ label, defaultOn }: { label: string; defaultOn: boolean }) 
         justifyContent: "space-between",
         alignItems: "center",
         padding: "6px 0",
-        borderBottom: "1px solid #080f08",
+        borderBottom: "1px solid var(--border-subtle)",
       }}
     >
-      <span style={{ fontSize: "12px", color: "#e8f0e8", letterSpacing: "0.05em" }}>
+      <span style={{ fontSize: "12px", color: "var(--text-primary)", letterSpacing: "0.05em" }}>
         {label}
       </span>
       <div
@@ -629,7 +629,7 @@ function ToggleRow({ label, defaultOn }: { label: string; defaultOn: boolean }) 
         style={{
           width: "32px",
           height: "16px",
-          background: on ? "#059669" : "#1a3a1a",
+          background: on ? "var(--green)" : "var(--border-active)",
           cursor: "pointer",
           position: "relative",
           display: "flex",
@@ -640,7 +640,7 @@ function ToggleRow({ label, defaultOn }: { label: string; defaultOn: boolean }) 
           style={{
             width: "12px",
             height: "12px",
-            background: "#ffffff",
+            background: "var(--text-white)",
             position: "absolute",
             left: on ? "18px" : "2px",
             transition: "left 0.15s",
@@ -655,7 +655,7 @@ function InputRow({ label, defaultValue }: { label: string; defaultValue: string
   const [value, setValue] = useState(defaultValue);
   return (
     <div style={{ marginBottom: "8px" }}>
-      <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "3px" }}>
+      <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "3px" }}>
         {label}
       </div>
       <input
@@ -664,9 +664,9 @@ function InputRow({ label, defaultValue }: { label: string; defaultValue: string
         onChange={(e) => setValue(e.target.value)}
         style={{
           width: "250px",
-          background: "#000000",
-          border: "1px solid #0f1f0f",
-          color: "#e8f0e8",
+          background: "var(--bg-page)",
+          border: "1px solid var(--border-default)",
+          color: "var(--text-primary)",
           fontSize: "12px",
           padding: "4px 6px",
         }}

@@ -63,26 +63,26 @@ function PanelHeader({
   return (
     <div
       style={{
-        background: "#030303",
-        borderBottom: "1px solid #0f1f0f",
+        background: "var(--bg-panel)",
+        borderBottom: "1px solid var(--border-default)",
         padding: "5px 12px",
         fontSize: "11px",
         letterSpacing: "0.15em",
-        color: "#4a6a4a",
+        color: "var(--text-muted)",
         display: "flex",
         justifyContent: "space-between",
         alignItems: "center",
       }}
     >
       <span>{title}</span>
-      {right && <span style={{ color: rightColor || "#059669" }}>{right}</span>}
+      {right && <span style={{ color: rightColor || "var(--green)" }}>{right}</span>}
     </div>
   );
 }
 
 function SectionLoading({ label }: { label: string }) {
   return (
-    <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "12px", textAlign: "center" }}>
+    <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
       FETCHING {label}...
     </div>
   );
@@ -90,7 +90,7 @@ function SectionLoading({ label }: { label: string }) {
 
 function SectionError({ label }: { label: string }) {
   return (
-    <div style={{ padding: "20px 0", color: "#cc3333", fontSize: "12px", textAlign: "center" }}>
+    <div style={{ padding: "20px 0", color: "var(--red)", fontSize: "12px", textAlign: "center" }}>
       ERROR: FAILED TO LOAD {label}
     </div>
   );
@@ -145,7 +145,7 @@ export default function Dashboard() {
         style={{
           display: "grid",
           gridTemplateColumns: "1fr 1fr 1fr 1fr",
-          borderBottom: "1px solid #0f1f0f",
+          borderBottom: "1px solid var(--border-default)",
         }}
       >
         <MetricCell
@@ -153,19 +153,19 @@ export default function Dashboard() {
           value={networth.isLoading ? "..." : nw ? fmt(nw.net_worth) : "—"}
           change={networthChange}
           changeLabel="30D"
-          color="#059669"
+          color="var(--green)"
           isError={networth.isError}
         />
         <MetricCell
           label="TOTAL ASSETS"
           value={networth.isLoading ? "..." : nw ? fmt(nw.total_assets) : "—"}
-          color="#d4a010"
+          color="var(--amber)"
           isError={networth.isError}
         />
         <MetricCell
           label="LIABILITIES"
           value={networth.isLoading ? "..." : nw ? fmt(nw.total_liabilities) : "—"}
-          color="#cc3333"
+          color="var(--red)"
           isError={networth.isError}
         />
         <MetricCell
@@ -173,7 +173,7 @@ export default function Dashboard() {
           value={cashFlow.isLoading ? "..." : cf ? fmt(cf.total_income - cf.total_spending) : "—"}
           change={cf ? cf.total_income - cf.total_spending : null}
           changeLabel="MTD"
-          color="#059669"
+          color="var(--green)"
           noBorder
           isError={cashFlow.isError}
         />
@@ -188,7 +188,7 @@ export default function Dashboard() {
         }}
       >
         {/* Col 1: Chart + Accounts */}
-        <div style={{ borderRight: "1px solid #0f1f0f" }}>
+        <div style={{ borderRight: "1px solid var(--border-default)" }}>
           <PanelHeader title="NET WORTH // 30D TREND" right={nw ? fmt(nw.net_worth) : ""} />
           <div style={{ padding: "8px 0" }}>
             {history.isLoading ? (
@@ -200,12 +200,12 @@ export default function Dashboard() {
                 <LineChart data={chartData}>
                   <XAxis
                     dataKey="date"
-                    tick={{ fill: "#4a6a4a", fontSize: 12 }}
+                    tick={{ fill: "var(--text-muted)", fontSize: 12 }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
-                    tick={{ fill: "#4a6a4a", fontSize: 12 }}
+                    tick={{ fill: "var(--text-muted)", fontSize: 12 }}
                     axisLine={false}
                     tickLine={false}
                     tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
@@ -214,10 +214,10 @@ export default function Dashboard() {
                   <Line
                     type="monotone"
                     dataKey="value"
-                    stroke="#059669"
+                    stroke="var(--green)"
                     strokeWidth={1.5}
                     dot={false}
-                    activeDot={{ r: 2.5, fill: "#059669" }}
+                    activeDot={{ r: 2.5, fill: "var(--green)" }}
                   />
                 </LineChart>
               </ResponsiveContainer>
@@ -228,7 +228,7 @@ export default function Dashboard() {
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  color: "#4a6a4a",
+                  color: "var(--text-muted)",
                   fontSize: "12px",
                 }}
               >
@@ -259,7 +259,7 @@ export default function Dashboard() {
         </div>
 
         {/* Col 2: Transactions + Goals */}
-        <div style={{ borderRight: "1px solid #0f1f0f" }}>
+        <div style={{ borderRight: "1px solid var(--border-default)" }}>
           <PanelHeader
             title="RECENT TRANSACTIONS"
             right={transactions.data ? `${transactions.data.total} TOTAL` : ""}
@@ -270,7 +270,7 @@ export default function Dashboard() {
             ) : transactions.isError ? (
               <SectionError label="TRANSACTIONS" />
             ) : (transactions.data?.items ?? []).length === 0 ? (
-              <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "12px", textAlign: "center" }}>
+              <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
                 NO TRANSACTIONS YET — CONNECT AN ACCOUNT
               </div>
             ) : (
@@ -278,7 +278,7 @@ export default function Dashboard() {
                 <div
                   key={t.id}
                   style={{
-                    borderBottom: "1px solid #080f08",
+                    borderBottom: "1px solid var(--border-subtle)",
                     padding: "6px 0",
                     display: "flex",
                     justifyContent: "space-between",
@@ -286,10 +286,10 @@ export default function Dashboard() {
                   }}
                 >
                   <div>
-                    <div style={{ fontSize: "13px", color: "#e8f0e8" }}>
+                    <div style={{ fontSize: "13px", color: "var(--text-primary)" }}>
                       {t.merchant_name || t.name}
                     </div>
-                    <div style={{ fontSize: "11px", color: "#4a6a4a" }}>
+                    <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
                       {new Date(t.date).toLocaleDateString("en-US", {
                         month: "short",
                         day: "numeric",
@@ -301,7 +301,7 @@ export default function Dashboard() {
                   <span
                     style={{
                       fontSize: "13px",
-                      color: t.amount > 0 ? "#cc3333" : "#059669",
+                      color: t.amount > 0 ? "var(--red)" : "var(--green)",
                     }}
                   >
                     {t.amount > 0 ? "-" : "+"}
@@ -316,7 +316,7 @@ export default function Dashboard() {
           <PanelHeader
             title="GOALS"
             right={`${activeGoals.length} ACTIVE`}
-            rightColor="#d4a010"
+            rightColor="var(--amber)"
           />
           <div style={{ padding: "4px 12px" }}>
             {goals.isLoading ? (
@@ -324,11 +324,11 @@ export default function Dashboard() {
             ) : goals.isError ? (
               <SectionError label="GOALS" />
             ) : activeGoals.length === 0 ? (
-              <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "12px", textAlign: "center" }}>
+              <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
                 NO ACTIVE GOALS —{" "}
                 <span
                   onClick={() => navigate("/goals")}
-                  style={{ color: "#059669", cursor: "pointer" }}
+                  style={{ color: "var(--green)", cursor: "pointer" }}
                 >
                   ADD ONE IN GOALS
                 </span>
@@ -338,10 +338,10 @@ export default function Dashboard() {
                 const pct = Math.min(g.progress_pct, 100);
                 const color =
                   g.goal_type === "debt_payoff"
-                    ? "#cc3333"
+                    ? "var(--red)"
                     : g.goal_type === "investment"
-                    ? "#d4a010"
-                    : "#059669";
+                    ? "var(--amber)"
+                    : "var(--green)";
                 return (
                   <div key={g.id} style={{ marginBottom: "8px" }}>
                     <div
@@ -352,16 +352,16 @@ export default function Dashboard() {
                         marginBottom: "3px",
                       }}
                     >
-                      <span style={{ color: "#4a6a4a" }}>{g.name}</span>
-                      <span style={{ color: "#e8f0e8" }}>
+                      <span style={{ color: "var(--text-muted)" }}>{g.name}</span>
+                      <span style={{ color: "var(--text-primary)" }}>
                         {fmt(g.current_amount)} / {fmt(g.target_amount)}
                       </span>
                     </div>
                     <div
                       style={{
                         height: "5px",
-                        background: "#080f08",
-                        border: "1px solid #0f1f0f",
+                        background: "var(--bar-track)",
+                        border: "1px solid var(--border-default)",
                       }}
                     >
                       <div
@@ -386,7 +386,7 @@ export default function Dashboard() {
                 ? `ON TRACK ${budgetSummary.data.categories_on_track}  WARNING ${budgetSummary.data.categories_warning}  EXCEEDED ${budgetSummary.data.categories_exceeded}`
                 : ""
             }
-            rightColor="#4a6a4a"
+            rightColor="var(--text-muted)"
           />
           <div style={{ padding: "4px 12px" }}>
             {budgetSummary.isLoading ? (
@@ -394,11 +394,11 @@ export default function Dashboard() {
             ) : budgetSummary.isError ? (
               <SectionError label="BUDGETS" />
             ) : (budgetSummary.data?.budgets ?? []).length === 0 ? (
-              <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "12px", textAlign: "center" }}>
+              <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
                 NO BUDGETS SET —{" "}
                 <span
                   onClick={() => navigate("/goals")}
-                  style={{ color: "#059669", cursor: "pointer" }}
+                  style={{ color: "var(--green)", cursor: "pointer" }}
                 >
                   ADD ONE IN GOALS
                 </span>
@@ -408,10 +408,10 @@ export default function Dashboard() {
                 const pct = Math.min(b.percent_used, 100);
                 const barColor =
                   b.status === "EXCEEDED"
-                    ? "#cc3333"
+                    ? "var(--red)"
                     : b.status === "WARNING"
-                    ? "#d4a010"
-                    : "#059669";
+                    ? "var(--amber)"
+                    : "var(--green)";
                 const statusColor = barColor;
                 return (
                   <div key={b.id} style={{ marginBottom: "8px" }}>
@@ -423,9 +423,9 @@ export default function Dashboard() {
                         marginBottom: "3px",
                       }}
                     >
-                      <span style={{ color: "#4a6a4a" }}>{b.category}</span>
+                      <span style={{ color: "var(--text-muted)" }}>{b.category}</span>
                       <span style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                        <span style={{ color: "#e8f0e8" }}>
+                        <span style={{ color: "var(--text-primary)" }}>
                           {fmt(b.spent_this_month)} / {fmt(b.monthly_limit)}
                         </span>
                         <span style={{ color: statusColor, fontSize: "11px" }}>{b.status.replace("_", " ")}</span>
@@ -434,8 +434,8 @@ export default function Dashboard() {
                     <div
                       style={{
                         height: "5px",
-                        background: "#080f08",
-                        border: "1px solid #0f1f0f",
+                        background: "var(--bar-track)",
+                        border: "1px solid var(--border-default)",
                       }}
                     >
                       <div
@@ -454,24 +454,24 @@ export default function Dashboard() {
         </div>
 
         {/* Col 3: AI Advisor */}
-        <div style={{ background: "#020502" }}>
+        <div style={{ background: "var(--bg-ai)" }}>
           {/* Recurring widget */}
           {hasAccounts && recurringSummary.data && (recurringSummary.data.subscription_count + recurringSummary.data.bill_count) > 0 && (
             <>
               <div
                 style={{
-                  background: "#030803",
-                  borderBottom: "1px solid #080f08",
+                  background: "var(--bg-ai-head)",
+                  borderBottom: "1px solid var(--border-subtle)",
                   padding: "5px 12px",
                   fontSize: "11px",
                   letterSpacing: "0.15em",
-                  color: "#d4a010",
+                  color: "var(--amber)",
                   display: "flex",
                   justifyContent: "space-between",
                 }}
               >
                 <span>RECURRING</span>
-                <span style={{ color: "#7a6020" }}>
+                <span style={{ color: "var(--amber-dark)" }}>
                   {recurringSummary.data.subscription_count + recurringSummary.data.bill_count} items · {fmtCompact(recurringSummary.data.total_monthly_recurring_expenses)}/mo
                 </span>
               </div>
@@ -479,10 +479,10 @@ export default function Dashboard() {
                 onClick={() => navigate("/transactions")}
                 style={{
                   padding: "6px 12px 8px",
-                  borderBottom: "1px solid #080f08",
+                  borderBottom: "1px solid var(--border-subtle)",
                   cursor: "pointer",
                   fontSize: "11px",
-                  color: "#4a6a4a",
+                  color: "var(--text-muted)",
                   lineHeight: "1.6",
                 }}
               >
@@ -494,63 +494,63 @@ export default function Dashboard() {
 
           <div
             style={{
-              background: "#030803",
-              borderBottom: "1px solid #080f08",
+              background: "var(--bg-ai-head)",
+              borderBottom: "1px solid var(--border-subtle)",
               padding: "5px 12px",
               fontSize: "11px",
               letterSpacing: "0.15em",
-              color: "#d4a010",
+              color: "var(--amber)",
               display: "flex",
               justifyContent: "space-between",
             }}
           >
             <span>AI ADVISOR // INSIGHTS</span>
-            <span style={{ color: "#7a6020" }}>{hasAccounts ? "3 NEW" : "—"}</span>
+            <span style={{ color: "var(--amber-dark)" }}>{hasAccounts ? "3 NEW" : "—"}</span>
           </div>
           <div style={{ padding: "0 12px" }}>
             {hasAccounts ? (
               <>
                 <InsightRow
                   tag="[!]"
-                  tagColor="#d4a010"
+                  tagColor="var(--amber)"
                   text="Monthly spending up 12% vs prior period. Subscription costs driving increase."
                 />
                 <InsightRow
                   tag="[+]"
-                  tagColor="#059669"
+                  tagColor="var(--green)"
                   text="Emergency fund on track — projected to hit target by Q3."
                 />
                 <InsightRow
                   tag="[?]"
-                  tagColor="#3d7ab8"
+                  tagColor="var(--blue)"
                   text="Consider consolidating checking accounts to reduce fee exposure."
                 />
                 <InsightRow
                   tag="[↑]"
-                  tagColor="#059669"
+                  tagColor="var(--green)"
                   text="Net worth grew 3.2% this month. Strongest growth in savings category."
                 />
                 <InsightRow
                   tag="[!]"
-                  tagColor="#d4a010"
+                  tagColor="var(--amber)"
                   text="Credit card balance approaching 30% utilization threshold."
                 />
               </>
             ) : (
-              <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "12px", textAlign: "center" }}>
+              <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
                 CONNECT AN ACCOUNT TO GET PERSONALIZED INSIGHTS
               </div>
             )}
           </div>
-          <div style={{ padding: "8px 12px", borderTop: "1px solid #080f08" }}>
+          <div style={{ padding: "8px 12px", borderTop: "1px solid var(--border-subtle)" }}>
             <input
               type="text"
               placeholder="ASK ADVISOR..."
               style={{
                 width: "100%",
-                background: "#030803",
-                border: "1px solid #1a1200",
-                color: "#e8f0e8",
+                background: "var(--bg-ai-head)",
+                border: "1px solid var(--border-ai)",
+                color: "var(--text-primary)",
                 fontSize: "12px",
                 padding: "6px 8px",
                 letterSpacing: "0.05em",
@@ -585,14 +585,14 @@ function MetricCell({
   return (
     <div
       style={{
-        borderRight: noBorder ? "none" : "1px solid #0f1f0f",
+        borderRight: noBorder ? "none" : "1px solid var(--border-default)",
         padding: "10px 14px",
       }}
     >
       <div
         style={{
           fontSize: "11px",
-          color: "#4a6a4a",
+          color: "var(--text-muted)",
           letterSpacing: "0.12em",
           marginBottom: "4px",
         }}
@@ -600,7 +600,7 @@ function MetricCell({
         {label}
       </div>
       {isError ? (
-        <div style={{ fontSize: "12px", color: "#cc3333" }}>ERROR</div>
+        <div style={{ fontSize: "12px", color: "var(--red)" }}>ERROR</div>
       ) : (
         <div style={{ fontSize: "22px", letterSpacing: "0.02em", color }}>
           {value}
@@ -610,7 +610,7 @@ function MetricCell({
         <div
           style={{
             fontSize: "12px",
-            color: change >= 0 ? "#047857" : "#991b1b",
+            color: change >= 0 ? "var(--green-dark)" : "var(--red-dark)",
             marginTop: "2px",
           }}
         >
@@ -618,7 +618,7 @@ function MetricCell({
         </div>
       )}
       {!isError && change === null && changeLabel && (
-        <div style={{ fontSize: "12px", color: "#4a6a4a", marginTop: "2px" }}>
+        <div style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "2px" }}>
           — {changeLabel}
         </div>
       )}
@@ -638,7 +638,7 @@ function AccountRow({
   total: number;
 }) {
   const pct = total > 0 ? Math.min((Math.abs(balance) / total) * 100, 100) : 0;
-  const color = type === "asset" ? "#059669" : "#cc3333";
+  const color = type === "asset" ? "var(--green)" : "var(--red)";
   return (
     <div style={{ marginBottom: "6px" }}>
       <div
@@ -649,16 +649,16 @@ function AccountRow({
           marginBottom: "2px",
         }}
       >
-        <span style={{ color: "#4a6a4a" }}>{name}</span>
-        <span style={{ color: type === "asset" ? "#e8f0e8" : "#cc3333" }}>
+        <span style={{ color: "var(--text-muted)" }}>{name}</span>
+        <span style={{ color: type === "asset" ? "var(--text-primary)" : "var(--red)" }}>
           {fmt(Math.abs(balance))}
         </span>
       </div>
       <div
         style={{
           height: "5px",
-          background: "#080f08",
-          border: "1px solid #0f1f0f",
+          background: "var(--bar-track)",
+          border: "1px solid var(--border-default)",
         }}
       >
         <div
@@ -686,9 +686,9 @@ function InsightRow({
     <div
       style={{
         padding: "7px 0",
-        borderBottom: "1px solid #080f08",
+        borderBottom: "1px solid var(--border-subtle)",
         fontSize: "12px",
-        color: "#e8f0e8",
+        color: "var(--text-primary)",
         lineHeight: "1.5",
       }}
     >

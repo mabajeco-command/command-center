@@ -20,10 +20,10 @@ const CATEGORIES = [
 ];
 
 const TYPE_COLORS: Record<string, { text: string; border: string; fill: string }> = {
-  savings: { text: "#059669", border: "#1a3a1a", fill: "#059669" },
-  debt_payoff: { text: "#cc3333", border: "#3a1a1a", fill: "#cc3333" },
-  investment: { text: "#d4a010", border: "#2a2000", fill: "#d4a010" },
-  emergency_fund: { text: "#059669", border: "#1a3a1a", fill: "#059669" },
+  savings: { text: "var(--green)", border: "var(--border-active)", fill: "var(--green)" },
+  debt_payoff: { text: "var(--red)", border: "var(--border-red)", fill: "var(--red)" },
+  investment: { text: "var(--amber)", border: "var(--border-amber)", fill: "var(--amber)" },
+  emergency_fund: { text: "var(--green)", border: "var(--border-active)", fill: "var(--green)" },
 };
 
 const TYPE_LABELS: Record<string, string> = {
@@ -34,17 +34,17 @@ const TYPE_LABELS: Record<string, string> = {
 };
 
 function getStatusLabel(goal: Goal): { label: string; color: string } {
-  if (goal.status === "completed") return { label: "COMPLETED", color: "#059669" };
-  if (goal.status === "paused") return { label: "PAUSED", color: "#4a6a4a" };
-  if (goal.progress_pct >= 75) return { label: "ON TRACK", color: "#059669" };
-  if (goal.progress_pct >= 40) return { label: "BEHIND", color: "#d4a010" };
-  return { label: "AT RISK", color: "#cc3333" };
+  if (goal.status === "completed") return { label: "COMPLETED", color: "var(--green)" };
+  if (goal.status === "paused") return { label: "PAUSED", color: "var(--text-muted)" };
+  if (goal.progress_pct >= 75) return { label: "ON TRACK", color: "var(--green)" };
+  if (goal.progress_pct >= 40) return { label: "BEHIND", color: "var(--amber)" };
+  return { label: "AT RISK", color: "var(--red)" };
 }
 
 const STATUS_COLOR: Record<string, string> = {
-  ON_TRACK: "#059669",
-  WARNING: "#d4a010",
-  EXCEEDED: "#cc3333",
+  ON_TRACK: "var(--green)",
+  WARNING: "var(--amber)",
+  EXCEEDED: "var(--red)",
 };
 
 export default function Goals() {
@@ -83,11 +83,11 @@ export default function Goals() {
   if (networth.isSuccess && !hasAccounts) {
     return (
       <div style={{ padding: "60px 16px", textAlign: "center" }}>
-        <div style={{ border: "1px solid #1a3a1a", padding: "40px 20px", maxWidth: "400px", margin: "0 auto" }}>
-          <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "#e8f0e8", marginBottom: "8px" }}>
+        <div style={{ border: "1px solid var(--border-active)", padding: "40px 20px", maxWidth: "400px", margin: "0 auto" }}>
+          <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "var(--text-primary)", marginBottom: "8px" }}>
             NO ACCOUNTS LINKED
           </div>
-          <div style={{ fontSize: "12px", color: "#4a6a4a", marginBottom: "16px" }}>
+          <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "16px" }}>
             Connect a bank account in Settings to start tracking your finances.
           </div>
           <button
@@ -96,8 +96,8 @@ export default function Goals() {
               fontSize: "11px",
               letterSpacing: "0.1em",
               padding: "6px 16px",
-              color: "#059669",
-              border: "1px solid #1a3a1a",
+              color: "var(--green)",
+              border: "1px solid var(--border-active)",
               background: "transparent",
               cursor: "pointer",
             }}
@@ -121,7 +121,7 @@ export default function Goals() {
       <div
         style={{
           padding: "8px 16px",
-          borderBottom: "1px solid #0f1f0f",
+          borderBottom: "1px solid var(--border-default)",
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
@@ -133,30 +133,30 @@ export default function Goals() {
             style={{
               fontSize: "12px",
               letterSpacing: "0.15em",
-              color: tab === "goals" ? "#e8f0e8" : "#4a6a4a",
+              color: tab === "goals" ? "var(--text-primary)" : "var(--text-muted)",
               cursor: "pointer",
-              borderBottom: tab === "goals" ? "2px solid #059669" : "2px solid transparent",
+              borderBottom: tab === "goals" ? "2px solid var(--green)" : "2px solid transparent",
               paddingBottom: "2px",
             }}
           >
             GOALS
           </span>
-          <span style={{ color: "#0f1f0f", fontSize: "12px" }}>|</span>
+          <span style={{ color: "var(--border-default)", fontSize: "12px" }}>|</span>
           <span
             onClick={() => setTab("budgets")}
             style={{
               fontSize: "12px",
               letterSpacing: "0.15em",
-              color: tab === "budgets" ? "#e8f0e8" : "#4a6a4a",
+              color: tab === "budgets" ? "var(--text-primary)" : "var(--text-muted)",
               cursor: "pointer",
-              borderBottom: tab === "budgets" ? "2px solid #059669" : "2px solid transparent",
+              borderBottom: tab === "budgets" ? "2px solid var(--green)" : "2px solid transparent",
               paddingBottom: "2px",
             }}
           >
             BUDGETS
           </span>
         </div>
-        <span style={{ fontSize: "11px", color: "#4a6a4a" }}>
+        <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
           {tab === "goals"
             ? goals.isLoading
               ? "FETCHING..."
@@ -181,13 +181,13 @@ export default function Goals() {
             }}
           >
             {goals.isLoading && (
-              <div style={{ gridColumn: "1 / -1", padding: "60px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
+              <div style={{ gridColumn: "1 / -1", padding: "60px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
                 FETCHING GOALS...
               </div>
             )}
 
             {goals.isError && (
-              <div style={{ gridColumn: "1 / -1", padding: "60px 16px", textAlign: "center", color: "#cc3333", fontSize: "12px" }}>
+              <div style={{ gridColumn: "1 / -1", padding: "60px 16px", textAlign: "center", color: "var(--red)", fontSize: "12px" }}>
                 ERROR: FAILED TO LOAD GOALS
               </div>
             )}
@@ -203,8 +203,8 @@ export default function Goals() {
                   key={g.id}
                   style={{
                     padding: "12px 14px",
-                    borderRight: "1px solid #0f1f0f",
-                    borderBottom: "1px solid #0f1f0f",
+                    borderRight: "1px solid var(--border-default)",
+                    borderBottom: "1px solid var(--border-default)",
                     position: "relative",
                   }}
                 >
@@ -217,9 +217,9 @@ export default function Goals() {
                         top: "8px",
                         right: "10px",
                         fontSize: "11px",
-                        color: "#cc3333",
+                        color: "var(--red)",
                         background: "transparent",
-                        border: "1px solid #3a1a1a",
+                        border: "1px solid var(--border-red)",
                         padding: "1px 6px",
                         cursor: "pointer",
                         letterSpacing: "0.05em",
@@ -246,7 +246,7 @@ export default function Goals() {
                         letterSpacing: "0.05em",
                       }}
                     >
-                      <span style={{ color: "#cc3333" }}>CONFIRM DELETE?</span>
+                      <span style={{ color: "var(--red)" }}>CONFIRM DELETE?</span>
                       <button
                         onClick={() => {
                           deleteGoalMut.mutate(g.id, {
@@ -255,9 +255,9 @@ export default function Goals() {
                         }}
                         style={{
                           fontSize: "11px",
-                          color: "#cc3333",
+                          color: "var(--red)",
                           background: "transparent",
-                          border: "1px solid #3a1a1a",
+                          border: "1px solid var(--border-red)",
                           padding: "1px 6px",
                           cursor: "pointer",
                         }}
@@ -268,9 +268,9 @@ export default function Goals() {
                         onClick={() => setConfirmDeleteId(null)}
                         style={{
                           fontSize: "11px",
-                          color: "#4a6a4a",
+                          color: "var(--text-muted)",
                           background: "transparent",
-                          border: "1px solid #0f1f0f",
+                          border: "1px solid var(--border-default)",
                           padding: "1px 6px",
                           cursor: "pointer",
                         }}
@@ -296,17 +296,17 @@ export default function Goals() {
                       {status.label}
                     </span>
                   </div>
-                  <div style={{ fontSize: "13px", color: "#e8f0e8", marginBottom: "8px" }}>{g.name}</div>
+                  <div style={{ fontSize: "13px", color: "var(--text-primary)", marginBottom: "8px" }}>{g.name}</div>
                   <div style={{ display: "flex", alignItems: "baseline", gap: "8px", marginBottom: "6px" }}>
                     <span style={{ fontSize: "28px", color: typeStyle.text }}>{pct.toFixed(0)}%</span>
-                    <span style={{ fontSize: "12px", color: "#4a6a4a" }}>
+                    <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
                       {fmt(g.current_amount)} / {fmt(g.target_amount)}
                     </span>
                   </div>
-                  <div style={{ height: "5px", background: "#080f08", border: "1px solid #0f1f0f", marginBottom: "8px" }}>
+                  <div style={{ height: "5px", background: "var(--bar-track)", border: "1px solid var(--border-default)", marginBottom: "8px" }}>
                     <div style={{ height: "100%", width: `${pct}%`, background: typeStyle.fill }} />
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "#4a6a4a" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "var(--text-muted)" }}>
                     <span>REMAINING: {fmt(Math.max(remaining, 0))}</span>
                     {g.target_date && (
                       <span>
@@ -320,52 +320,52 @@ export default function Goals() {
             })}
 
             {!goals.isLoading && !goals.isError && activeGoals.length === 0 && (
-              <div style={{ gridColumn: "1 / -1", padding: "60px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
+              <div style={{ gridColumn: "1 / -1", padding: "60px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
                 NO ACTIVE GOALS — CREATE ONE TO START TRACKING
               </div>
             )}
           </div>
 
           {/* Right summary panel */}
-          <div style={{ width: "210px", borderLeft: "1px solid #0f1f0f" }}>
+          <div style={{ width: "210px", borderLeft: "1px solid var(--border-default)" }}>
             <div
               style={{
-                background: "#030303",
-                borderBottom: "1px solid #0f1f0f",
+                background: "var(--bg-panel)",
+                borderBottom: "1px solid var(--border-default)",
                 padding: "5px 12px",
                 fontSize: "11px",
                 letterSpacing: "0.15em",
-                color: "#4a6a4a",
+                color: "var(--text-muted)",
               }}
             >
               SUMMARY
             </div>
             <div style={{ padding: "8px 12px" }}>
-              <SummaryRow label="ACTIVE" value={String(activeGoals.length)} color="#e8f0e8" />
-              <SummaryRow label="ON TRACK" value={String(onTrackCount)} color="#059669" />
-              <SummaryRow label="BEHIND" value={String(behindCount)} color="#d4a010" />
-              <SummaryRow label="COMPLETED" value={String(completedGoals.length)} color="#059669" />
+              <SummaryRow label="ACTIVE" value={String(activeGoals.length)} color="var(--text-primary)" />
+              <SummaryRow label="ON TRACK" value={String(onTrackCount)} color="var(--green)" />
+              <SummaryRow label="BEHIND" value={String(behindCount)} color="var(--amber)" />
+              <SummaryRow label="COMPLETED" value={String(completedGoals.length)} color="var(--green)" />
             </div>
 
             <div style={{ padding: "4px 12px 8px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", marginBottom: "3px" }}>
-                <span style={{ color: "#4a6a4a" }}>OVERALL</span>
-                <span style={{ color: "#e8f0e8" }}>{combinedProgress.toFixed(0)}%</span>
+                <span style={{ color: "var(--text-muted)" }}>OVERALL</span>
+                <span style={{ color: "var(--text-primary)" }}>{combinedProgress.toFixed(0)}%</span>
               </div>
-              <div style={{ height: "5px", background: "#080f08", border: "1px solid #0f1f0f" }}>
-                <div style={{ height: "100%", width: `${combinedProgress}%`, background: "#059669" }} />
+              <div style={{ height: "5px", background: "var(--bar-track)", border: "1px solid var(--border-default)" }}>
+                <div style={{ height: "100%", width: `${combinedProgress}%`, background: "var(--green)" }} />
               </div>
             </div>
 
             <div
               style={{
-                background: "#030303",
-                borderBottom: "1px solid #0f1f0f",
-                borderTop: "1px solid #0f1f0f",
+                background: "var(--bg-panel)",
+                borderBottom: "1px solid var(--border-default)",
+                borderTop: "1px solid var(--border-default)",
                 padding: "5px 12px",
                 fontSize: "11px",
                 letterSpacing: "0.15em",
-                color: "#4a6a4a",
+                color: "var(--text-muted)",
               }}
             >
               ADD GOAL
@@ -422,7 +422,7 @@ export default function Goals() {
                 {createGoal.isPending ? "CREATING..." : "+ CREATE GOAL"}
               </button>
               {createGoal.isError && (
-                <div style={{ fontSize: "11px", color: "#cc3333", marginTop: "4px" }}>
+                <div style={{ fontSize: "11px", color: "var(--red)", marginTop: "4px" }}>
                   ERROR: FAILED TO CREATE GOAL
                 </div>
               )}
@@ -436,13 +436,13 @@ export default function Goals() {
           <div
             style={{
               padding: "8px 16px",
-              borderBottom: "1px solid #0f1f0f",
+              borderBottom: "1px solid var(--border-default)",
               display: "flex",
               alignItems: "center",
               gap: "8px",
             }}
           >
-            <span style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.1em" }}>CATEGORY</span>
+            <span style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em" }}>CATEGORY</span>
             <select
               value={newBudget.category}
               onChange={(e) => setNewBudget({ ...newBudget, category: e.target.value })}
@@ -452,7 +452,7 @@ export default function Goals() {
                 <option key={c} value={c}>{c}</option>
               ))}
             </select>
-            <span style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.1em" }}>LIMIT</span>
+            <span style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em" }}>LIMIT</span>
             <input
               type="number"
               placeholder="$0"
@@ -478,22 +478,22 @@ export default function Goals() {
               {createBudgetMut.isPending ? "ADDING..." : "+ ADD"}
             </button>
             {createBudgetMut.isError && (
-              <span style={{ fontSize: "11px", color: "#cc3333" }}>ERROR</span>
+              <span style={{ fontSize: "11px", color: "var(--red)" }}>ERROR</span>
             )}
           </div>
 
           {/* Budget header row */}
           <div
             style={{
-              background: "#030303",
+              background: "var(--bg-panel)",
               padding: "5px 16px",
-              borderBottom: "1px solid #0f1f0f",
+              borderBottom: "1px solid var(--border-default)",
               display: "grid",
               gridTemplateColumns: "140px 100px 100px 100px 90px 1fr 40px",
               gap: "8px",
               fontSize: "11px",
               letterSpacing: "0.1em",
-              color: "#4a6a4a",
+              color: "var(--text-muted)",
             }}
           >
             <span>CATEGORY</span>
@@ -507,15 +507,15 @@ export default function Goals() {
 
           {/* Budget rows */}
           {budgetSummary.isLoading ? (
-            <div style={{ padding: "40px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
+            <div style={{ padding: "40px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
               FETCHING BUDGETS...
             </div>
           ) : budgetSummary.isError ? (
-            <div style={{ padding: "40px 16px", textAlign: "center", color: "#cc3333", fontSize: "12px" }}>
+            <div style={{ padding: "40px 16px", textAlign: "center", color: "var(--red)", fontSize: "12px" }}>
               ERROR: FAILED TO LOAD BUDGETS
             </div>
           ) : budgetsList.length === 0 ? (
-            <div style={{ padding: "40px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
+            <div style={{ padding: "40px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
               NO BUDGETS SET — ADD ONE TO START TRACKING SPENDING LIMITS
             </div>
           ) : (
@@ -550,13 +550,13 @@ export default function Goals() {
             <div
               style={{
                 padding: "8px 16px",
-                borderTop: "1px solid #0f1f0f",
+                borderTop: "1px solid var(--border-default)",
                 fontSize: "12px",
-                color: "#4a6a4a",
+                color: "var(--text-muted)",
               }}
             >
               <span style={{ letterSpacing: "0.1em", fontSize: "11px" }}>UNBUDGETED SPENDING: </span>
-              <span style={{ color: "#d4a010" }}>{fmt(bs.unbudgeted_spending)}</span>
+              <span style={{ color: "var(--amber)" }}>{fmt(bs.unbudgeted_spending)}</span>
               {bs.unbudgeted_categories.length > 0 && (
                 <span style={{ marginLeft: "12px" }}>
                   {bs.unbudgeted_categories.map((c) => `${c.category} (${fmt(c.spent)})`).join(", ")}
@@ -570,20 +570,20 @@ export default function Goals() {
             <div
               style={{
                 padding: "8px 16px",
-                borderTop: "1px solid #0f1f0f",
+                borderTop: "1px solid var(--border-default)",
                 display: "flex",
                 gap: "24px",
                 fontSize: "12px",
               }}
             >
-              <span style={{ color: "#4a6a4a" }}>
-                TOTAL BUDGETED: <span style={{ color: "#e8f0e8" }}>{fmt(bs.total_budgeted)}</span>
+              <span style={{ color: "var(--text-muted)" }}>
+                TOTAL BUDGETED: <span style={{ color: "var(--text-primary)" }}>{fmt(bs.total_budgeted)}</span>
               </span>
-              <span style={{ color: "#4a6a4a" }}>
-                TOTAL SPENT: <span style={{ color: "#e8f0e8" }}>{fmt(bs.total_spent)}</span>
+              <span style={{ color: "var(--text-muted)" }}>
+                TOTAL SPENT: <span style={{ color: "var(--text-primary)" }}>{fmt(bs.total_spent)}</span>
               </span>
-              <span style={{ color: "#4a6a4a" }}>
-                REMAINING: <span style={{ color: bs.total_remaining >= 0 ? "#059669" : "#cc3333" }}>{fmt(bs.total_remaining)}</span>
+              <span style={{ color: "var(--text-muted)" }}>
+                REMAINING: <span style={{ color: bs.total_remaining >= 0 ? "var(--green)" : "var(--red)" }}>{fmt(bs.total_remaining)}</span>
               </span>
             </div>
           )}
@@ -618,7 +618,7 @@ function BudgetRow({
   onCancelEdit: () => void;
   onDelete: () => void;
 }) {
-  const statusColor = STATUS_COLOR[budget.status] || "#4a6a4a";
+  const statusColor = STATUS_COLOR[budget.status] || "var(--text-muted)";
   const pct = Math.min(budget.percent_used, 100);
 
   const paceText =
@@ -632,7 +632,7 @@ function BudgetRow({
       onMouseLeave={() => onHover(false)}
       style={{
         padding: "6px 16px",
-        borderBottom: "1px solid #080f08",
+        borderBottom: "1px solid var(--border-subtle)",
         display: "grid",
         gridTemplateColumns: "140px 100px 100px 100px 90px 1fr 40px",
         gap: "8px",
@@ -640,7 +640,7 @@ function BudgetRow({
         alignItems: "center",
       }}
     >
-      <span style={{ color: "#e8f0e8" }}>{budget.category}</span>
+      <span style={{ color: "var(--text-primary)" }}>{budget.category}</span>
       <span>
         {isEditing ? (
           <span style={{ display: "flex", gap: "4px", alignItems: "center" }}>
@@ -659,30 +659,30 @@ function BudgetRow({
         ) : (
           <span
             onClick={onStartEdit}
-            style={{ color: "#e8f0e8", cursor: "pointer" }}
+            style={{ color: "var(--text-primary)", cursor: "pointer" }}
           >
             {fmt(budget.monthly_limit)}
           </span>
         )}
       </span>
-      <span style={{ color: "#e8f0e8" }}>{fmt(budget.spent_this_month)}</span>
-      <span style={{ color: budget.remaining >= 0 ? "#059669" : "#cc3333" }}>
+      <span style={{ color: "var(--text-primary)" }}>{fmt(budget.spent_this_month)}</span>
+      <span style={{ color: budget.remaining >= 0 ? "var(--green)" : "var(--red)" }}>
         {budget.remaining >= 0 ? fmt(budget.remaining) : `-${fmt(Math.abs(budget.remaining))}`}
       </span>
       <span style={{ color: statusColor, fontSize: "11px", letterSpacing: "0.05em" }}>
         {budget.status.replace("_", " ")}
       </span>
       <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-        <div style={{ flex: 1, height: "5px", background: "#080f08", border: "1px solid #0f1f0f" }}>
+        <div style={{ flex: 1, height: "5px", background: "var(--bar-track)", border: "1px solid var(--border-default)" }}>
           <div style={{ height: "100%", width: `${pct}%`, background: statusColor }} />
         </div>
-        <span style={{ fontSize: "11px", color: "#4a6a4a", whiteSpace: "nowrap" }}>{paceText}</span>
+        <span style={{ fontSize: "11px", color: "var(--text-muted)", whiteSpace: "nowrap" }}>{paceText}</span>
       </div>
       <span style={{ textAlign: "center" }}>
         {isHovered && (
           <span
             onClick={onDelete}
-            style={{ color: "#cc3333", cursor: "pointer", fontSize: "11px" }}
+            style={{ color: "var(--red)", cursor: "pointer", fontSize: "11px" }}
           >
             ×
           </span>
@@ -695,7 +695,7 @@ function BudgetRow({
 function SummaryRow({ label, value, color }: { label: string; value: string; color: string }) {
   return (
     <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "4px" }}>
-      <span style={{ color: "#4a6a4a" }}>{label}</span>
+      <span style={{ color: "var(--text-muted)" }}>{label}</span>
       <span style={{ color }}>{value}</span>
     </div>
   );
@@ -703,9 +703,9 @@ function SummaryRow({ label, value, color }: { label: string; value: string; col
 
 const inputStyle: React.CSSProperties = {
   width: "100%",
-  background: "#000000",
-  border: "1px solid #0f1f0f",
-  color: "#e8f0e8",
+  background: "var(--bg-page)",
+  border: "1px solid var(--border-default)",
+  color: "var(--text-primary)",
   fontSize: "12px",
   padding: "4px 6px",
   marginBottom: "4px",
@@ -716,8 +716,8 @@ const btnStyle: React.CSSProperties = {
   fontSize: "11px",
   letterSpacing: "0.1em",
   padding: "5px 0",
-  color: "#059669",
-  border: "1px solid #1a3a1a",
+  color: "var(--green)",
+  border: "1px solid var(--border-active)",
   background: "transparent",
   cursor: "pointer",
 };

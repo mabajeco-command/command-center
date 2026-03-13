@@ -11,16 +11,16 @@ export default function Footer() {
   }, []);
 
   const itemStyle = { marginRight: "16px" };
-  const highlight: React.CSSProperties = { color: "#047857" };
+  const highlight: React.CSSProperties = { color: "var(--green-dark)" };
 
   return (
     <div
       style={{
-        background: "#030303",
-        borderTop: "1px solid #0f1f0f",
+        background: "var(--bg-surface)",
+        borderTop: "1px solid var(--border-default)",
         padding: "4px 14px",
         fontSize: "11px",
-        color: "#3a5a3a",
+        color: "var(--text-ghost)",
         letterSpacing: "0.05em",
         display: "flex",
         alignItems: "center",

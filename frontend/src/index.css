@@ -4,39 +4,134 @@
 
 :root {
   /* Backgrounds */
-  --bg-primary: #000000;
+  --bg-page: #000000;
   --bg-surface: #030303;
-  --bg-panel: #050505;
+  --bg-brand: #050505;
+  --bg-panel: #030303;
   --bg-active: #050f05;
+  --bg-hover: #030803;
   --bg-ai: #020502;
   --bg-ai-head: #030803;
-  --bg-ai-page: #030300;
+  --bg-ai-msg: #030300;
+  --bg-ai-selected: #050500;
+  --bg-ai-hover: #030500;
+  --bg-amber: #0a0800;
+  --bg-danger: #0a0505;
+  --bg-dropdown: #0a0a0a;
+  --bg-plaid-badge: #020802;
+  --bg-sync: #020802;
+  --bg-card: #020502;
+  --bar-track: #080f08;
 
   /* Borders */
-  --border-primary: #1a2a1a;
   --border-default: #0f1f0f;
   --border-subtle: #080f08;
+  --border-brand: #1a2a1a;
   --border-active: #1a3a1a;
   --border-ai: #1a1200;
   --border-amber: #2a2000;
+  --border-red: #3a1a1a;
 
   /* Text */
   --text-primary: #e8f0e8;
-  --text-white: #ffffff;
   --text-muted: #4a6a4a;
-  --text-faint: #4a6a4a;
   --text-ghost: #3a5a3a;
+  --text-white: #ffffff;
+  --text-disabled: #2a3a2a;
 
-  /* Accents */
-  --green-primary: #059669;
+  /* Accent colors (unchanged between themes) */
+  --green: #059669;
   --green-dark: #047857;
-  --green-deeper: #1a3a1a;
-  --amber-primary: #d4a010;
+  --red: #cc3333;
+  --red-dark: #991b1b;
+  --amber: #d4a010;
   --amber-dark: #7a6020;
   --amber-nav: #ffaa00;
-  --red-primary: #cc3333;
-  --red-dark: #991b1b;
-  --blue-accent: #3d7ab8;
+  --amber-disabled: #4a3a00;
+  --blue: #3d7ab8;
+  --green-deep: #0a3a1a;
+  --amber-deep: #3a3000;
+  --red-deep: #3a0a0a;
+
+  /* Category backgrounds */
+  --cat-housing-bg: #0d0514;
+  --cat-housing-border: #2a1040;
+  --cat-food-bg: #0f0800;
+  --cat-food-border: #3a2000;
+  --cat-transport-bg: #030814;
+  --cat-transport-border: #0a1a3a;
+  --cat-health-bg: #0f0305;
+  --cat-health-border: #3a0a14;
+  --cat-travel-bg: #030a0f;
+  --cat-travel-border: #0a2030;
+  --cat-neutral-bg: #050805;
+  --cat-fees-bg: #0f0303;
+  --cat-fees-border: #3a0a0a;
+
+  /* Category text accents (unchanged) */
+  --cat-housing-text: #7c3aed;
+  --cat-food-text: #d97706;
+  --cat-shopping-text: #9333ea;
+  --cat-health-text: #e11d48;
+  --cat-travel-text: #0891b2;
+}
+
+[data-theme="light"] {
+  /* Backgrounds */
+  --bg-page: #f5f5f0;
+  --bg-surface: #ebebe5;
+  --bg-brand: #e8e8e2;
+  --bg-panel: #dde8dd;
+  --bg-active: #d0e4d0;
+  --bg-hover: #d8e8d8;
+  --bg-ai: #e8f0e8;
+  --bg-ai-head: #dde8dd;
+  --bg-ai-msg: #f0f0e8;
+  --bg-ai-selected: #f0f0d8;
+  --bg-ai-hover: #f0f0e0;
+  --bg-amber: #f5f0e0;
+  --bg-danger: #f8e8e8;
+  --bg-dropdown: #e8e8e2;
+  --bg-plaid-badge: #e0f0e0;
+  --bg-sync: #e0f0e0;
+  --bg-card: #f0f0ea;
+  --bar-track: #d0dcd0;
+
+  /* Borders */
+  --border-default: #c8d4c8;
+  --border-subtle: #d8e4d8;
+  --border-brand: #b0c0b0;
+  --border-active: #90b490;
+  --border-ai: #c8c0a0;
+  --border-amber: #c0b080;
+  --border-red: #d0a0a0;
+
+  /* Deep accent borders (calendar) */
+  --green-deep: #a0d0a0;
+  --amber-deep: #d0c080;
+  --red-deep: #d0a0a0;
+
+  /* Text */
+  --text-primary: #0a1a0a;
+  --text-muted: #4a6a4a;
+  --text-ghost: #5a7a5a;
+  --text-white: #ffffff;
+  --text-disabled: #a0b0a0;
+
+  /* Category backgrounds */
+  --cat-housing-bg: #f0e8f5;
+  --cat-housing-border: #b090c8;
+  --cat-food-bg: #f5f0e0;
+  --cat-food-border: #c8b080;
+  --cat-transport-bg: #e8f0f8;
+  --cat-transport-border: #90a8c8;
+  --cat-health-bg: #f8e8f0;
+  --cat-health-border: #c890a0;
+  --cat-travel-bg: #e8f0f5;
+  --cat-travel-border: #90b0c0;
+  --cat-neutral-bg: #e8f0e8;
+  --cat-fees-bg: #f8e8e8;
+  --cat-fees-border: #c89090;
 }
 
 * {
@@ -50,7 +145,7 @@
 
 html, body, #root {
   height: 100%;
-  background: var(--bg-primary);
+  background: var(--bg-page);
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -69,7 +164,7 @@ input, textarea, select, button {
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--bg-primary);
+  background: var(--bg-page);
 }
 
 ::-webkit-scrollbar-thumb {
@@ -77,5 +172,11 @@ input, textarea, select, button {
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--border-primary);
+  background: var(--border-brand);
+}
+
+/* Recharts theme overrides */
+.recharts-cartesian-grid-horizontal line,
+.recharts-cartesian-grid-vertical line {
+  stroke: var(--border-subtle) !important;
 }

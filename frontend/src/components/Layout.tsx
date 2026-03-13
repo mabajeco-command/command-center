@@ -10,7 +10,7 @@ export default function Layout() {
         display: "flex",
         flexDirection: "column",
         height: "100vh",
-        background: "#000000",
+        background: "var(--bg-page)",
       }}
     >
       <BrandBar />

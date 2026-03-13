@@ -18,25 +18,27 @@ const ALL_CATEGORIES = [
 ] as const;
 
 const CATEGORY_COLORS: Record<string, { bg: string; border: string; text: string }> = {
-  INCOME:        { bg: "#050f05", border: "#1a3a1a", text: "#059669" },
-  HOUSING:       { bg: "#0d0514", border: "#2a1040", text: "#7c3aed" },
-  FOOD:          { bg: "#0f0800", border: "#3a2000", text: "#d97706" },
-  TRANSPORT:     { bg: "#030814", border: "#0a1a3a", text: "#3d7ab8" },
-  SHOPPING:      { bg: "#0d0514", border: "#2a1040", text: "#9333ea" },
-  SUBSCRIPTIONS: { bg: "#0a0800", border: "#2a2000", text: "#d4a010" },
-  HEALTH:        { bg: "#0f0305", border: "#3a0a14", text: "#e11d48" },
-  TRAVEL:        { bg: "#030a0f", border: "#0a2030", text: "#0891b2" },
-  INVESTMENT:    { bg: "#050f05", border: "#1a3a1a", text: "#059669" },
-  TRANSFER:      { bg: "#050805", border: "#1a2a1a", text: "#4a6a4a" },
-  FEES:          { bg: "#0f0303", border: "#3a0a0a", text: "#cc3333" },
-  OTHER:         { bg: "#050805", border: "#1a2a1a", text: "#4a6a4a" },
+  INCOME:        { bg: "var(--bg-active)", border: "var(--border-active)", text: "var(--green)" },
+  HOUSING:       { bg: "var(--cat-housing-bg)", border: "var(--cat-housing-border)", text: "var(--cat-housing-text)" },
+  FOOD:          { bg: "var(--cat-food-bg)", border: "var(--cat-food-border)", text: "var(--cat-food-text)" },
+  TRANSPORT:     { bg: "var(--cat-transport-bg)", border: "var(--cat-transport-border)", text: "var(--blue)" },
+  SHOPPING:      { bg: "var(--cat-housing-bg)", border: "var(--cat-housing-border)", text: "var(--cat-shopping-text)" },
+  SUBSCRIPTIONS: { bg: "var(--bg-amber)", border: "var(--border-amber)", text: "var(--amber)" },
+  HEALTH:        { bg: "var(--cat-health-bg)", border: "var(--cat-health-border)", text: "var(--cat-health-text)" },
+  TRAVEL:        { bg: "var(--cat-travel-bg)", border: "var(--cat-travel-border)", text: "var(--cat-travel-text)" },
+  INVESTMENT:    { bg: "var(--bg-active)", border: "var(--border-active)", text: "var(--green)" },
+  TRANSFER:      { bg: "var(--cat-neutral-bg)", border: "var(--border-brand)", text: "var(--text-muted)" },
+  FEES:          { bg: "var(--cat-fees-bg)", border: "var(--cat-fees-border)", text: "var(--red)" },
+  OTHER:         { bg: "var(--cat-neutral-bg)", border: "var(--border-brand)", text: "var(--text-muted)" },
 };
 
-const CONFIDENCE_COLORS: Record<string, string> = {
-  HIGH: "#059669",
-  MEDIUM: "#d4a010",
-  LOW: "#cc3333",
+const CONFIDENCE_COLORS: Record<string, { color: string; border: string }> = {
+  HIGH: { color: "var(--green)", border: "#05966944" },
+  MEDIUM: { color: "var(--amber)", border: "#d4a01044" },
+  LOW: { color: "var(--red)", border: "#cc333344" },
 };
+
+const CONFIDENCE_FALLBACK = { color: "var(--text-muted)", border: "#4a6a4a44" };
 
 const SUBSCRIPTION_CATEGORIES = new Set(["SUBSCRIPTIONS"]);
 
@@ -127,11 +129,11 @@ export default function Transactions() {
   if (networth.isSuccess && !hasAccounts) {
     return (
       <div style={{ padding: "60px 16px", textAlign: "center" }}>
-        <div style={{ border: "1px solid #1a3a1a", padding: "40px 20px", maxWidth: "400px", margin: "0 auto" }}>
-          <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "#e8f0e8", marginBottom: "8px" }}>
+        <div style={{ border: "1px solid var(--border-active)", padding: "40px 20px", maxWidth: "400px", margin: "0 auto" }}>
+          <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "var(--text-primary)", marginBottom: "8px" }}>
             NO ACCOUNTS LINKED
           </div>
-          <div style={{ fontSize: "12px", color: "#4a6a4a", marginBottom: "16px" }}>
+          <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "16px" }}>
             Connect a bank account in Settings to start tracking your finances.
           </div>
           <button
@@ -140,8 +142,8 @@ export default function Transactions() {
               fontSize: "11px",
               letterSpacing: "0.1em",
               padding: "6px 16px",
-              color: "#059669",
-              border: "1px solid #1a3a1a",
+              color: "var(--green)",
+              border: "1px solid var(--border-active)",
               background: "transparent",
               cursor: "pointer",
             }}
@@ -159,7 +161,7 @@ export default function Transactions() {
       <div
         style={{
           padding: "6px 16px",
-          borderBottom: "1px solid #0f1f0f",
+          borderBottom: "1px solid var(--border-default)",
           display: "flex",
           gap: "16px",
           alignItems: "center",
@@ -170,9 +172,9 @@ export default function Transactions() {
           style={{
             fontSize: "12px",
             letterSpacing: "0.15em",
-            color: tab === "transactions" ? "#e8f0e8" : "#4a6a4a",
+            color: tab === "transactions" ? "var(--text-primary)" : "var(--text-muted)",
             cursor: "pointer",
-            borderBottom: tab === "transactions" ? "2px solid #059669" : "2px solid transparent",
+            borderBottom: tab === "transactions" ? "2px solid var(--green)" : "2px solid transparent",
             paddingBottom: "2px",
           }}
         >
@@ -183,9 +185,9 @@ export default function Transactions() {
           style={{
             fontSize: "12px",
             letterSpacing: "0.15em",
-            color: tab === "recurring" ? "#e8f0e8" : "#4a6a4a",
+            color: tab === "recurring" ? "var(--text-primary)" : "var(--text-muted)",
             cursor: "pointer",
-            borderBottom: tab === "recurring" ? "2px solid #059669" : "2px solid transparent",
+            borderBottom: tab === "recurring" ? "2px solid var(--green)" : "2px solid transparent",
             paddingBottom: "2px",
           }}
         >
@@ -202,8 +204,8 @@ export default function Transactions() {
               alignItems: "center",
               gap: "8px",
               padding: "6px 16px",
-              borderBottom: "1px solid #0f1f0f",
-              background: "#030303",
+              borderBottom: "1px solid var(--border-default)",
+              background: "var(--bg-panel)",
               flexWrap: "wrap",
             }}
           >
@@ -216,9 +218,9 @@ export default function Transactions() {
                 setPage(1);
               }}
               style={{
-                background: "#000000",
-                border: "1px solid #0f1f0f",
-                color: "#e8f0e8",
+                background: "var(--bg-page)",
+                border: "1px solid var(--border-default)",
+                color: "var(--text-primary)",
                 fontSize: "12px",
                 padding: "4px 8px",
                 width: "180px",
@@ -237,9 +239,9 @@ export default function Transactions() {
                   fontSize: "11px",
                   letterSpacing: "0.08em",
                   padding: "4px 10px",
-                  color: filter === f && !categoryFilter ? "#e8f0e8" : "#4a6a4a",
-                  background: filter === f && !categoryFilter ? "#050f05" : "transparent",
-                  border: filter === f && !categoryFilter ? "1px solid #1a3a1a" : "1px solid transparent",
+                  color: filter === f && !categoryFilter ? "var(--text-primary)" : "var(--text-muted)",
+                  background: filter === f && !categoryFilter ? "var(--bg-active)" : "transparent",
+                  border: filter === f && !categoryFilter ? "1px solid var(--border-active)" : "1px solid transparent",
                   cursor: "pointer",
                 }}
               >
@@ -249,7 +251,7 @@ export default function Transactions() {
 
             {activeCategories.length > 0 && (
               <>
-                <span style={{ color: "#1a3a1a", fontSize: "12px" }}>|</span>
+                <span style={{ color: "var(--border-active)", fontSize: "12px" }}>|</span>
                 {activeCategories.map((cat) => {
                   const style = getCategoryStyle(cat);
                   const isActive = categoryFilter === cat;
@@ -265,7 +267,7 @@ export default function Transactions() {
                         fontSize: "12px",
                         letterSpacing: "0.06em",
                         padding: "3px 8px",
-                        color: isActive ? "#e8f0e8" : style.text,
+                        color: isActive ? "var(--text-primary)" : style.text,
                         background: isActive ? style.bg : "transparent",
                         border: `1px solid ${isActive ? style.text : style.border}`,
                         cursor: "pointer",
@@ -281,17 +283,17 @@ export default function Transactions() {
 
           <div style={{ display: "flex" }}>
             {/* Transaction table */}
-            <div style={{ flex: 1, borderRight: "1px solid #0f1f0f" }}>
+            <div style={{ flex: 1, borderRight: "1px solid var(--border-default)" }}>
               <div
                 style={{
                   display: "grid",
                   gridTemplateColumns: "80px 1fr 120px 100px 90px 70px",
                   padding: "5px 16px",
-                  borderBottom: "1px solid #0f1f0f",
-                  background: "#030303",
+                  borderBottom: "1px solid var(--border-default)",
+                  background: "var(--bg-panel)",
                   fontSize: "11px",
                   letterSpacing: "0.1em",
-                  color: "#4a6a4a",
+                  color: "var(--text-muted)",
                 }}
               >
                 <span>DATE</span>
@@ -303,13 +305,13 @@ export default function Transactions() {
               </div>
 
               {transactions.isLoading && (
-                <div style={{ padding: "40px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
+                <div style={{ padding: "40px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
                   FETCHING TRANSACTIONS...
                 </div>
               )}
 
               {transactions.isError && (
-                <div style={{ padding: "40px 16px", textAlign: "center", color: "#cc3333", fontSize: "12px" }}>
+                <div style={{ padding: "40px 16px", textAlign: "center", color: "var(--red)", fontSize: "12px" }}>
                   ERROR: FAILED TO LOAD TRANSACTIONS
                 </div>
               )}
@@ -324,25 +326,25 @@ export default function Transactions() {
                       display: "grid",
                       gridTemplateColumns: "80px 1fr 120px 100px 90px 70px",
                       padding: "7px 16px",
-                      borderBottom: "1px solid #080f08",
+                      borderBottom: "1px solid var(--border-subtle)",
                       borderLeft:
                         selectedId === t.id
-                          ? "2px solid #059669"
+                          ? "2px solid var(--green)"
                           : "2px solid transparent",
                       cursor: "pointer",
                       alignItems: "center",
                     }}
                   >
-                    <span style={{ fontSize: "12px", color: "#4a6a4a" }}>
+                    <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
                       {new Date(t.date).toLocaleDateString("en-US", {
                         month: "short",
                         day: "numeric",
                       })}
                     </span>
-                    <span style={{ fontSize: "11px", color: "#e8f0e8" }}>
+                    <span style={{ fontSize: "11px", color: "var(--text-primary)" }}>
                       {t.merchant_name || t.name}
                     </span>
-                    <span style={{ fontSize: "12px", color: "#4a6a4a" }}>
+                    <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
                       #{t.account_id}
                     </span>
                     <span>
@@ -364,7 +366,7 @@ export default function Transactions() {
                       style={{
                         fontSize: "11px",
                         textAlign: "right",
-                        color: t.amount > 0 ? "#cc3333" : "#059669",
+                        color: t.amount > 0 ? "var(--red)" : "var(--green)",
                       }}
                     >
                       {t.amount > 0 ? "-" : "+"}
@@ -374,7 +376,7 @@ export default function Transactions() {
                       style={{
                         fontSize: "11px",
                         textAlign: "right",
-                        color: t.pending ? "#d4a010" : "#047857",
+                        color: t.pending ? "var(--amber)" : "var(--green-dark)",
                       }}
                     >
                       {t.pending ? "PENDING" : "CLEARED"}
@@ -384,7 +386,7 @@ export default function Transactions() {
               })}
 
               {!transactions.isLoading && !transactions.isError && filteredItems.length === 0 && (
-                <div style={{ padding: "40px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
+                <div style={{ padding: "40px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
                   NO TRANSACTIONS FOUND
                 </div>
               )}
@@ -396,7 +398,7 @@ export default function Transactions() {
                     justifyContent: "center",
                     gap: "8px",
                     padding: "8px 16px",
-                    borderTop: "1px solid #0f1f0f",
+                    borderTop: "1px solid var(--border-default)",
                   }}
                 >
                   <button
@@ -405,15 +407,15 @@ export default function Transactions() {
                     style={{
                       fontSize: "11px",
                       padding: "3px 8px",
-                      color: page <= 1 ? "#3a5a3a" : "#4a6a4a",
-                      border: "1px solid #0f1f0f",
+                      color: page <= 1 ? "var(--text-ghost)" : "var(--text-muted)",
+                      border: "1px solid var(--border-default)",
                       background: "transparent",
                       cursor: page <= 1 ? "default" : "pointer",
                     }}
                   >
                     ◀ PREV
                   </button>
-                  <span style={{ fontSize: "11px", color: "#4a6a4a", padding: "3px 0" }}>
+                  <span style={{ fontSize: "11px", color: "var(--text-muted)", padding: "3px 0" }}>
                     PAGE {page} / {transactions.data.pages}
                   </span>
                   <button
@@ -422,8 +424,8 @@ export default function Transactions() {
                     style={{
                       fontSize: "11px",
                       padding: "3px 8px",
-                      color: page >= transactions.data.pages ? "#3a5a3a" : "#4a6a4a",
-                      border: "1px solid #0f1f0f",
+                      color: page >= transactions.data.pages ? "var(--text-ghost)" : "var(--text-muted)",
+                      border: "1px solid var(--border-default)",
                       background: "transparent",
                       cursor: page >= transactions.data.pages ? "default" : "pointer",
                     }}
@@ -438,13 +440,13 @@ export default function Transactions() {
             <div style={{ width: "220px" }}>
               {selected ? (
                 <div style={{ padding: "12px" }}>
-                  <div style={{ fontSize: "13px", color: "#e8f0e8", marginBottom: "8px" }}>
+                  <div style={{ fontSize: "13px", color: "var(--text-primary)", marginBottom: "8px" }}>
                     {selected.merchant_name || selected.name}
                   </div>
                   <div
                     style={{
                       fontSize: "20px",
-                      color: selected.amount > 0 ? "#cc3333" : "#059669",
+                      color: selected.amount > 0 ? "var(--red)" : "var(--green)",
                       marginBottom: "12px",
                     }}
                   >
@@ -457,11 +459,11 @@ export default function Transactions() {
                   <DetailRow
                     label="STATUS"
                     value={selected.pending ? "PENDING" : "CLEARED"}
-                    valueColor={selected.pending ? "#d4a010" : "#047857"}
+                    valueColor={selected.pending ? "var(--amber)" : "var(--green-dark)"}
                   />
 
                   <div style={{ marginBottom: "8px", position: "relative" }}>
-                    <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "2px" }}>
+                    <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "2px" }}>
                       CATEGORY
                     </div>
                     <div
@@ -482,7 +484,7 @@ export default function Transactions() {
                           {selected.category.toUpperCase()} ▾
                         </span>
                       ) : (
-                        <span style={{ fontSize: "11px", color: "#4a6a4a", cursor: "pointer" }}>
+                        <span style={{ fontSize: "11px", color: "var(--text-muted)", cursor: "pointer" }}>
                           SET CATEGORY ▾
                         </span>
                       )}
@@ -494,8 +496,8 @@ export default function Transactions() {
                           top: "100%",
                           left: 0,
                           zIndex: 10,
-                          background: "#0a0a0a",
-                          border: "1px solid #1a3a1a",
+                          background: "var(--bg-dropdown)",
+                          border: "1px solid var(--border-active)",
                           maxHeight: "200px",
                           overflowY: "auto",
                           width: "140px",
@@ -512,7 +514,7 @@ export default function Transactions() {
                                 fontSize: "11px",
                                 color: style.text,
                                 cursor: "pointer",
-                                borderBottom: "1px solid #080f08",
+                                borderBottom: "1px solid var(--border-subtle)",
                                 letterSpacing: "0.06em",
                               }}
                               onMouseEnter={(e) => (e.currentTarget.style.background = style.bg)}
@@ -527,7 +529,7 @@ export default function Transactions() {
                   </div>
 
                   <div style={{ marginBottom: "8px" }}>
-                    <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "2px" }}>
+                    <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "2px" }}>
                       NOTES
                     </div>
                     <input
@@ -538,9 +540,9 @@ export default function Transactions() {
                       placeholder="Add notes..."
                       style={{
                         width: "100%",
-                        background: "#000000",
-                        border: "1px solid #0f1f0f",
-                        color: "#e8f0e8",
+                        background: "var(--bg-page)",
+                        border: "1px solid var(--border-default)",
+                        color: "var(--text-primary)",
                         fontSize: "12px",
                         padding: "3px 6px",
                       }}
@@ -548,7 +550,7 @@ export default function Transactions() {
                   </div>
 
                   <div style={{ marginBottom: "8px" }}>
-                    <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "2px" }}>
+                    <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "2px" }}>
                       TAGS
                     </div>
                     <input
@@ -559,9 +561,9 @@ export default function Transactions() {
                       placeholder="Add tags..."
                       style={{
                         width: "100%",
-                        background: "#000000",
-                        border: "1px solid #0f1f0f",
-                        color: "#e8f0e8",
+                        background: "var(--bg-page)",
+                        border: "1px solid var(--border-default)",
+                        color: "var(--text-primary)",
                         fontSize: "12px",
                         padding: "3px 6px",
                       }}
@@ -569,14 +571,14 @@ export default function Transactions() {
                   </div>
 
                   {updateTx.isPending && (
-                    <div style={{ fontSize: "11px", color: "#4a6a4a" }}>SAVING...</div>
+                    <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>SAVING...</div>
                   )}
                   {updateTx.isSuccess && (
-                    <div style={{ fontSize: "11px", color: "#059669" }}>SAVED</div>
+                    <div style={{ fontSize: "11px", color: "var(--green)" }}>SAVED</div>
                   )}
                 </div>
               ) : (
-                <div style={{ padding: "40px 12px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
+                <div style={{ padding: "40px 12px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
                   SELECT A TRANSACTION
                 </div>
               )}
@@ -589,10 +591,10 @@ export default function Transactions() {
               display: "flex",
               justifyContent: "space-between",
               padding: "5px 16px",
-              borderTop: "1px solid #0f1f0f",
-              background: "#030303",
+              borderTop: "1px solid var(--border-default)",
+              background: "var(--bg-panel)",
               fontSize: "11px",
-              color: "#4a6a4a",
+              color: "var(--text-muted)",
               letterSpacing: "0.08em",
             }}
           >
@@ -608,19 +610,19 @@ export default function Transactions() {
             <div style={{ display: "flex", gap: "16px" }}>
               <span>
                 IN:{" "}
-                <span style={{ color: "#059669" }}>
+                <span style={{ color: "var(--green)" }}>
                   {summary.data ? fmt(summary.data.total_income) : "—"}
                 </span>
               </span>
               <span>
                 OUT:{" "}
-                <span style={{ color: "#cc3333" }}>
+                <span style={{ color: "var(--red)" }}>
                   {summary.data ? fmt(summary.data.total_spending) : "—"}
                 </span>
               </span>
               <span>
                 NET:{" "}
-                <span style={{ color: summary.data && summary.data.net >= 0 ? "#059669" : "#cc3333" }}>
+                <span style={{ color: summary.data && summary.data.net >= 0 ? "var(--green)" : "var(--red)" }}>
                   {summary.data ? fmt(summary.data.net) : "—"}
                 </span>
               </span>
@@ -651,7 +653,7 @@ function RecurringTab({ recurring }: { recurring: any }) {
 
   if (recurring.isLoading) {
     return (
-      <div style={{ padding: "60px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
+      <div style={{ padding: "60px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
         DETECTING RECURRING TRANSACTIONS...
       </div>
     );
@@ -659,7 +661,7 @@ function RecurringTab({ recurring }: { recurring: any }) {
 
   if (recurring.isError) {
     return (
-      <div style={{ padding: "60px 16px", textAlign: "center", color: "#cc3333", fontSize: "12px" }}>
+      <div style={{ padding: "60px 16px", textAlign: "center", color: "var(--red)", fontSize: "12px" }}>
         ERROR: FAILED TO DETECT RECURRING TRANSACTIONS
       </div>
     );
@@ -667,7 +669,7 @@ function RecurringTab({ recurring }: { recurring: any }) {
 
   if (items.length === 0) {
     return (
-      <div style={{ padding: "60px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
+      <div style={{ padding: "60px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
         NO RECURRING TRANSACTIONS DETECTED YET — CONNECT ACCOUNTS AND SYNC
       </div>
     );
@@ -681,26 +683,26 @@ function RecurringTab({ recurring }: { recurring: any }) {
           display: "flex",
           justifyContent: "space-between",
           padding: "8px 16px",
-          borderBottom: "1px solid #0f1f0f",
-          background: "#030303",
+          borderBottom: "1px solid var(--border-default)",
+          background: "var(--bg-panel)",
           fontSize: "12px",
         }}
       >
-        <span style={{ fontSize: "11px", letterSpacing: "0.15em", color: "#4a6a4a" }}>
+        <span style={{ fontSize: "11px", letterSpacing: "0.15em", color: "var(--text-muted)" }}>
           RECURRING TRANSACTIONS
         </span>
         <div style={{ display: "flex", gap: "20px" }}>
           {summary && (
             <>
-              <span style={{ color: "#4a6a4a" }}>
+              <span style={{ color: "var(--text-muted)" }}>
                 MONTHLY COST:{" "}
-                <span style={{ color: "#cc3333" }}>
+                <span style={{ color: "var(--red)" }}>
                   -{fmt(summary.total_monthly_recurring_expenses)}
                 </span>
               </span>
-              <span style={{ color: "#4a6a4a" }}>
+              <span style={{ color: "var(--text-muted)" }}>
                 MONTHLY INCOME:{" "}
-                <span style={{ color: "#059669" }}>
+                <span style={{ color: "var(--green)" }}>
                   +{fmt(summary.total_monthly_recurring_income)}
                 </span>
               </span>
@@ -734,11 +736,11 @@ function RecurringSection({
           display: "flex",
           justifyContent: "space-between",
           padding: "6px 16px",
-          borderBottom: "1px solid #0f1f0f",
-          background: "#030303",
+          borderBottom: "1px solid var(--border-default)",
+          background: "var(--bg-panel)",
           fontSize: "11px",
           letterSpacing: "0.1em",
-          color: "#4a6a4a",
+          color: "var(--text-muted)",
         }}
       >
         <span>{title}</span>
@@ -750,10 +752,10 @@ function RecurringSection({
           display: "grid",
           gridTemplateColumns: "1fr 90px 70px 90px 90px 90px 100px",
           padding: "4px 16px",
-          borderBottom: "1px solid #080f08",
+          borderBottom: "1px solid var(--border-subtle)",
           fontSize: "12px",
           letterSpacing: "0.1em",
-          color: "#3a5a3a",
+          color: "var(--text-ghost)",
         }}
       >
         <span>NAME</span>
@@ -767,7 +769,7 @@ function RecurringSection({
 
       {items.map((r, idx) => {
         const catStyle = getCategoryStyle(r.category);
-        const confColor = CONFIDENCE_COLORS[r.confidence] || "#4a6a4a";
+        const conf = CONFIDENCE_COLORS[r.confidence] || CONFIDENCE_FALLBACK;
         return (
           <div
             key={`${r.normalized_name}-${idx}`}
@@ -775,20 +777,20 @@ function RecurringSection({
               display: "grid",
               gridTemplateColumns: "1fr 90px 70px 90px 90px 90px 100px",
               padding: "7px 16px",
-              borderBottom: "1px solid #080f08",
+              borderBottom: "1px solid var(--border-subtle)",
               alignItems: "center",
             }}
           >
-            <span style={{ fontSize: "11px", color: "#e8f0e8" }}>{r.name}</span>
-            <span style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.05em" }}>
+            <span style={{ fontSize: "11px", color: "var(--text-primary)" }}>{r.name}</span>
+            <span style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.05em" }}>
               {r.frequency}
             </span>
             <span
               style={{
                 fontSize: "12px",
                 padding: "1px 5px",
-                color: confColor,
-                border: `1px solid ${confColor}44`,
+                color: conf.color,
+                border: `1px solid ${conf.border}`,
                 display: "inline-block",
                 width: "fit-content",
               }}
@@ -799,15 +801,15 @@ function RecurringSection({
               style={{
                 fontSize: "11px",
                 textAlign: "right",
-                color: isIncome ? "#059669" : "#cc3333",
+                color: isIncome ? "var(--green)" : "var(--red)",
               }}
             >
               {isIncome ? "+" : "-"}{fmt(r.avg_amount)}
             </span>
-            <span style={{ fontSize: "12px", textAlign: "right", color: "#4a6a4a" }}>
+            <span style={{ fontSize: "12px", textAlign: "right", color: "var(--text-muted)" }}>
               {formatShortDate(r.last_date)}
             </span>
-            <span style={{ fontSize: "12px", textAlign: "right", color: "#e8f0e8" }}>
+            <span style={{ fontSize: "12px", textAlign: "right", color: "var(--text-primary)" }}>
               {formatShortDate(r.next_expected)}
             </span>
             <span style={{ textAlign: "right" }}>
@@ -839,10 +841,10 @@ function DetailRow({
 }) {
   return (
     <div style={{ marginBottom: "8px" }}>
-      <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "2px" }}>
+      <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "2px" }}>
         {label}
       </div>
-      <div style={{ fontSize: "12px", color: valueColor || "#e8f0e8" }}>{value}</div>
+      <div style={{ fontSize: "12px", color: valueColor || "var(--text-primary)" }}>{value}</div>
     </div>
   );
 }

@@ -115,11 +115,11 @@ export default function Accounts() {
   if (networth.isSuccess && allAccounts.length === 0 && !showAddForm) {
     return (
       <div style={{ padding: "60px 16px", textAlign: "center" }}>
-        <div style={{ border: "1px solid #1a3a1a", padding: "40px 20px", maxWidth: "400px", margin: "0 auto" }}>
-          <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "#e8f0e8", marginBottom: "8px" }}>
+        <div style={{ border: "1px solid var(--border-active)", padding: "40px 20px", maxWidth: "400px", margin: "0 auto" }}>
+          <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "var(--text-primary)", marginBottom: "8px" }}>
             NO ACCOUNTS LINKED
           </div>
-          <div style={{ fontSize: "12px", color: "#4a6a4a", marginBottom: "16px" }}>
+          <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "16px" }}>
             Connect a bank account or add one manually to start tracking your finances.
           </div>
           <div style={{ display: "flex", gap: "8px", justifyContent: "center" }}>
@@ -129,8 +129,8 @@ export default function Accounts() {
                 fontSize: "11px",
                 letterSpacing: "0.1em",
                 padding: "6px 16px",
-                color: "#059669",
-                border: "1px solid #1a3a1a",
+                color: "var(--green)",
+                border: "1px solid var(--border-active)",
                 background: "transparent",
                 cursor: "pointer",
               }}
@@ -143,8 +143,8 @@ export default function Accounts() {
                 fontSize: "11px",
                 letterSpacing: "0.1em",
                 padding: "6px 16px",
-                color: "#d4a010",
-                border: "1px solid #2a2000",
+                color: "var(--amber)",
+                border: "1px solid var(--border-amber)",
                 background: "transparent",
                 cursor: "pointer",
               }}
@@ -166,10 +166,10 @@ export default function Accounts() {
           justifyContent: "space-between",
           alignItems: "center",
           padding: "8px 16px",
-          borderBottom: "1px solid #0f1f0f",
+          borderBottom: "1px solid var(--border-default)",
         }}
       >
-        <span style={{ fontSize: "12px", letterSpacing: "0.15em", color: "#e8f0e8" }}>
+        <span style={{ fontSize: "12px", letterSpacing: "0.15em", color: "var(--text-primary)" }}>
           ACCOUNTS
         </span>
         <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
@@ -179,8 +179,8 @@ export default function Accounts() {
               fontSize: "11px",
               letterSpacing: "0.08em",
               padding: "4px 10px",
-              color: "#d4a010",
-              border: "1px solid #2a2000",
+              color: "var(--amber)",
+              border: "1px solid var(--border-amber)",
               background: "transparent",
               cursor: "pointer",
             }}
@@ -196,16 +196,16 @@ export default function Accounts() {
         <div
           style={{
             width: "280px",
-            borderRight: "1px solid #0f1f0f",
+            borderRight: "1px solid var(--border-default)",
             minHeight: "calc(100vh - 140px)",
           }}
         >
           {networth.isLoading ? (
-            <div style={{ padding: "40px 12px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
+            <div style={{ padding: "40px 12px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
               FETCHING ACCOUNTS...
             </div>
           ) : networth.isError ? (
-            <div style={{ padding: "40px 12px", textAlign: "center", color: "#cc3333", fontSize: "12px" }}>
+            <div style={{ padding: "40px 12px", textAlign: "center", color: "var(--red)", fontSize: "12px" }}>
               ERROR: FAILED TO LOAD ACCOUNTS
             </div>
           ) : (
@@ -213,18 +213,18 @@ export default function Accounts() {
               {/* Assets section */}
               <div
                 style={{
-                  background: "#030303",
-                  borderBottom: "1px solid #0f1f0f",
+                  background: "var(--bg-panel)",
+                  borderBottom: "1px solid var(--border-default)",
                   padding: "5px 12px",
                   fontSize: "11px",
                   letterSpacing: "0.15em",
-                  color: "#4a6a4a",
+                  color: "var(--text-muted)",
                   display: "flex",
                   justifyContent: "space-between",
                 }}
               >
                 <span>ASSETS</span>
-                <span style={{ color: "#059669" }}>{nw ? fmt(nw.total_assets) : "—"}</span>
+                <span style={{ color: "var(--green)" }}>{nw ? fmt(nw.total_assets) : "—"}</span>
               </div>
               {(nw?.breakdown.assets ?? []).map((a) => (
                 <AccountListItem
@@ -243,18 +243,18 @@ export default function Accounts() {
               {/* Liabilities section */}
               <div
                 style={{
-                  background: "#030303",
-                  borderBottom: "1px solid #0f1f0f",
+                  background: "var(--bg-panel)",
+                  borderBottom: "1px solid var(--border-default)",
                   padding: "5px 12px",
                   fontSize: "11px",
                   letterSpacing: "0.15em",
-                  color: "#4a6a4a",
+                  color: "var(--text-muted)",
                   display: "flex",
                   justifyContent: "space-between",
                 }}
               >
                 <span>LIABILITIES</span>
-                <span style={{ color: "#cc3333" }}>{nw ? fmt(nw.total_liabilities) : "—"}</span>
+                <span style={{ color: "var(--red)" }}>{nw ? fmt(nw.total_liabilities) : "—"}</span>
               </div>
               {(nw?.breakdown.liabilities ?? []).map((l) => (
                 <AccountListItem
@@ -296,19 +296,19 @@ export default function Accounts() {
           ) : selected ? (
             <>
               {/* Detail header */}
-              <div style={{ padding: "12px 16px", borderBottom: "1px solid #0f1f0f" }}>
+              <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border-default)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                   <div>
-                    <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "4px" }}>
+                    <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "4px" }}>
                       {selected.type.toUpperCase()}
                     </div>
-                    <div style={{ fontSize: "16px", color: "#e8f0e8", marginBottom: "4px" }}>
+                    <div style={{ fontSize: "16px", color: "var(--text-primary)", marginBottom: "4px" }}>
                       {selected.name}
                     </div>
                     <div
                       style={{
                         fontSize: "24px",
-                        color: selected.kind === "asset" ? "#059669" : "#cc3333",
+                        color: selected.kind === "asset" ? "var(--green)" : "var(--red)",
                       }}
                     >
                       {fmt(Math.abs(selected.balance))}
@@ -323,8 +323,8 @@ export default function Accounts() {
                           fontSize: "11px",
                           letterSpacing: "0.08em",
                           padding: "3px 8px",
-                          color: "#d4a010",
-                          border: "1px solid #2a2000",
+                          color: "var(--amber)",
+                          border: "1px solid var(--border-amber)",
                           background: "transparent",
                           cursor: "pointer",
                         }}
@@ -335,7 +335,7 @@ export default function Accounts() {
                   </div>
                 </div>
                 {/* Sync/update time */}
-                <div style={{ fontSize: "11px", color: "#4a6a4a", marginTop: "4px" }}>
+                <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px" }}>
                   {selected.source === "manual"
                     ? `✎ UPDATED ${timeAgo(selected.last_updated)}`
                     : `↻ SYNCED ${timeAgo(selected.last_updated)}`}
@@ -343,15 +343,15 @@ export default function Accounts() {
                 {/* Monthly summary */}
                 {accountSummary.data && (
                   <div style={{ display: "flex", gap: "12px", marginTop: "8px", fontSize: "11px" }}>
-                    <span style={{ color: "#4a6a4a" }}>
-                      MTD IN: <span style={{ color: "#059669" }}>{fmt(accountSummary.data.total_income)}</span>
+                    <span style={{ color: "var(--text-muted)" }}>
+                      MTD IN: <span style={{ color: "var(--green)" }}>{fmt(accountSummary.data.total_income)}</span>
                     </span>
-                    <span style={{ color: "#4a6a4a" }}>
-                      OUT: <span style={{ color: "#cc3333" }}>{fmt(accountSummary.data.total_spending)}</span>
+                    <span style={{ color: "var(--text-muted)" }}>
+                      OUT: <span style={{ color: "var(--red)" }}>{fmt(accountSummary.data.total_spending)}</span>
                     </span>
-                    <span style={{ color: "#4a6a4a" }}>
+                    <span style={{ color: "var(--text-muted)" }}>
                       NET:{" "}
-                      <span style={{ color: accountSummary.data.net >= 0 ? "#059669" : "#cc3333" }}>
+                      <span style={{ color: accountSummary.data.net >= 0 ? "var(--green)" : "var(--red)" }}>
                         {fmt(accountSummary.data.net)}
                       </span>
                     </span>
@@ -362,19 +362,19 @@ export default function Accounts() {
               {/* Balance history sparkline */}
               <div
                 style={{
-                  background: "#030303",
-                  borderBottom: "1px solid #0f1f0f",
+                  background: "var(--bg-panel)",
+                  borderBottom: "1px solid var(--border-default)",
                   padding: "5px 12px",
                   fontSize: "11px",
                   letterSpacing: "0.15em",
-                  color: "#4a6a4a",
+                  color: "var(--text-muted)",
                 }}
               >
                 BALANCE HISTORY // 30D
               </div>
               <div style={{ padding: "8px 16px" }}>
                 {history.isLoading ? (
-                  <div style={{ height: "120px", display: "flex", alignItems: "center", justifyContent: "center", color: "#4a6a4a", fontSize: "12px" }}>
+                  <div style={{ height: "120px", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)", fontSize: "12px" }}>
                     FETCHING HISTORY...
                   </div>
                 ) : sparkData.length > 0 ? (
@@ -382,12 +382,12 @@ export default function Accounts() {
                     <LineChart data={sparkData}>
                       <XAxis
                         dataKey="date"
-                        tick={{ fill: "#4a6a4a", fontSize: 11 }}
+                        tick={{ fill: "var(--text-muted)", fontSize: 11 }}
                         axisLine={false}
                         tickLine={false}
                       />
                       <YAxis
-                        tick={{ fill: "#4a6a4a", fontSize: 11 }}
+                        tick={{ fill: "var(--text-muted)", fontSize: 11 }}
                         axisLine={false}
                         tickLine={false}
                         tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
@@ -396,14 +396,14 @@ export default function Accounts() {
                       <Line
                         type="monotone"
                         dataKey="value"
-                        stroke={selected.kind === "asset" ? "#059669" : "#cc3333"}
+                        stroke={selected.kind === "asset" ? "var(--green)" : "var(--red)"}
                         strokeWidth={1.5}
                         dot={false}
                       />
                     </LineChart>
                   </ResponsiveContainer>
                 ) : (
-                  <div style={{ height: "120px", display: "flex", alignItems: "center", justifyContent: "center", color: "#4a6a4a", fontSize: "12px" }}>
+                  <div style={{ height: "120px", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)", fontSize: "12px" }}>
                     NO HISTORY DATA
                   </div>
                 )}
@@ -412,27 +412,27 @@ export default function Accounts() {
               {/* Recent transactions for account */}
               <div
                 style={{
-                  background: "#030303",
-                  borderBottom: "1px solid #0f1f0f",
+                  background: "var(--bg-panel)",
+                  borderBottom: "1px solid var(--border-default)",
                   padding: "5px 12px",
                   fontSize: "11px",
                   letterSpacing: "0.15em",
-                  color: "#4a6a4a",
+                  color: "var(--text-muted)",
                 }}
               >
                 RECENT TRANSACTIONS
               </div>
               <div style={{ padding: "0 16px" }}>
                 {transactions.isLoading ? (
-                  <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "12px", textAlign: "center" }}>
+                  <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
                     FETCHING TRANSACTIONS...
                   </div>
                 ) : transactions.isError ? (
-                  <div style={{ padding: "20px 0", color: "#cc3333", fontSize: "12px", textAlign: "center" }}>
+                  <div style={{ padding: "20px 0", color: "var(--red)", fontSize: "12px", textAlign: "center" }}>
                     ERROR: FAILED TO LOAD TRANSACTIONS
                   </div>
                 ) : (transactions.data?.items ?? []).length === 0 ? (
-                  <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "12px", textAlign: "center" }}>
+                  <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
                     NO TRANSACTIONS
                   </div>
                 ) : (
@@ -440,22 +440,22 @@ export default function Accounts() {
                     <div
                       key={t.id}
                       style={{
-                        borderBottom: "1px solid #080f08",
+                        borderBottom: "1px solid var(--border-subtle)",
                         padding: "6px 0",
                         display: "flex",
                         justifyContent: "space-between",
                       }}
                     >
                       <div>
-                        <div style={{ fontSize: "11px", color: "#e8f0e8" }}>
+                        <div style={{ fontSize: "11px", color: "var(--text-primary)" }}>
                           {t.merchant_name || t.name}
                         </div>
-                        <div style={{ fontSize: "11px", color: "#4a6a4a" }}>
+                        <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
                           {new Date(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
                           {t.category && ` · ${t.category}`}
                         </div>
                       </div>
-                      <span style={{ fontSize: "11px", color: t.amount > 0 ? "#cc3333" : "#059669" }}>
+                      <span style={{ fontSize: "11px", color: t.amount > 0 ? "var(--red)" : "var(--green)" }}>
                         {t.amount > 0 ? "-" : "+"}{fmtDecimal(Math.abs(t.amount))}
                       </span>
                     </div>
@@ -464,7 +464,7 @@ export default function Accounts() {
               </div>
             </>
           ) : (
-            <div style={{ padding: "40px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
+            <div style={{ padding: "40px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
               {networth.isLoading ? "FETCHING DATA..." : "SELECT AN ACCOUNT"}
             </div>
           )}
@@ -482,9 +482,9 @@ function SourceBadge({ source }: { source?: string }) {
         fontSize: "12px",
         letterSpacing: "0.1em",
         padding: "2px 5px",
-        color: isManual ? "#d4a010" : "#059669",
-        border: `1px solid ${isManual ? "#2a2000" : "#1a3a1a"}`,
-        background: isManual ? "#0a0800" : "#020802",
+        color: isManual ? "var(--amber)" : "var(--green)",
+        border: `1px solid ${isManual ? "var(--border-amber)" : "var(--border-active)"}`,
+        background: isManual ? "var(--bg-amber)" : "var(--bg-plaid-badge)",
       }}
     >
       {isManual ? "MANUAL" : "PLAID"}
@@ -511,25 +511,25 @@ function AccountListItem({
   isSelected: boolean;
   onClick: () => void;
 }) {
-  const borderColor = kind === "asset" ? "#059669" : "#cc3333";
+  const borderColor = kind === "asset" ? "var(--green)" : "var(--red)";
   const isManual = source === "manual";
   return (
     <div
       onClick={onClick}
       style={{
         padding: "8px 12px",
-        borderBottom: "1px solid #080f08",
+        borderBottom: "1px solid var(--border-subtle)",
         borderLeft: isSelected ? `2px solid ${borderColor}` : "2px solid transparent",
-        background: isSelected ? "#050f05" : "transparent",
+        background: isSelected ? "var(--bg-active)" : "transparent",
         cursor: "pointer",
       }}
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ fontSize: "11px", color: "#e8f0e8" }}>{name}</div>
+        <div style={{ fontSize: "11px", color: "var(--text-primary)" }}>{name}</div>
         <SourceBadge source={source} />
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: "2px" }}>
-        <span style={{ fontSize: "11px", color: "#4a6a4a" }}>
+        <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
           {type.toUpperCase()}
           {" · "}
           {isManual
@@ -539,7 +539,7 @@ function AccountListItem({
         <span
           style={{
             fontSize: "11px",
-            color: kind === "asset" ? "#059669" : "#cc3333",
+            color: kind === "asset" ? "var(--green)" : "var(--red)",
           }}
         >
           {fmt(Math.abs(balance))}
@@ -597,23 +597,23 @@ function AddManualAccountForm({
 
   return (
     <div style={{ padding: "16px" }}>
-      <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "#e8f0e8", marginBottom: "4px" }}>
+      <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "var(--text-primary)", marginBottom: "4px" }}>
         ADD MANUAL ACCOUNT
       </div>
-      <div style={{ width: "100%", height: "1px", background: "#0f1f0f", marginBottom: "16px" }} />
+      <div style={{ width: "100%", height: "1px", background: "var(--border-default)", marginBottom: "16px" }} />
 
       <FormField label="NAME" value={name} onChange={setName} placeholder="e.g. Federal Student Loan" />
 
       <div style={{ marginBottom: "10px" }}>
-        <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "3px" }}>TYPE</div>
+        <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "3px" }}>TYPE</div>
         <select
           value={typeIndex}
           onChange={(e) => setTypeIndex(Number(e.target.value))}
           style={{
             width: "320px",
-            background: "#000000",
-            border: "1px solid #0f1f0f",
-            color: "#e8f0e8",
+            background: "var(--bg-page)",
+            border: "1px solid var(--border-default)",
+            color: "var(--text-primary)",
             fontSize: "12px",
             padding: "4px 6px",
           }}
@@ -627,7 +627,7 @@ function AddManualAccountForm({
       <FormField label="INSTITUTION" value={institution} onChange={setInstitution} placeholder="e.g. Navient" />
 
       <div style={{ marginBottom: "10px" }}>
-        <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "3px" }}>BALANCE</div>
+        <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "3px" }}>BALANCE</div>
         <input
           type="text"
           value={balanceStr}
@@ -635,14 +635,14 @@ function AddManualAccountForm({
           placeholder={isLiability ? "e.g. 24500.00" : "e.g. 12000.00"}
           style={{
             width: "320px",
-            background: "#000000",
-            border: "1px solid #0f1f0f",
-            color: isLiability ? "#cc3333" : "#059669",
+            background: "var(--bg-page)",
+            border: "1px solid var(--border-default)",
+            color: isLiability ? "var(--red)" : "var(--green)",
             fontSize: "12px",
             padding: "4px 6px",
           }}
         />
-        <div style={{ fontSize: "12px", color: "#4a6a4a", marginTop: "2px" }}>
+        <div style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "2px" }}>
           {isLiability
             ? "Enter as positive — will be stored as negative (liability)"
             : "Positive value = asset"}
@@ -650,7 +650,7 @@ function AddManualAccountForm({
       </div>
 
       <div style={{ marginBottom: "10px" }}>
-        <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "3px" }}>
+        <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "3px" }}>
           INTEREST RATE % (optional)
         </div>
         <input
@@ -660,9 +660,9 @@ function AddManualAccountForm({
           placeholder="e.g. 5.05"
           style={{
             width: "120px",
-            background: "#000000",
-            border: "1px solid #0f1f0f",
-            color: "#e8f0e8",
+            background: "var(--bg-page)",
+            border: "1px solid var(--border-default)",
+            color: "var(--text-primary)",
             fontSize: "12px",
             padding: "4px 6px",
           }}
@@ -672,7 +672,7 @@ function AddManualAccountForm({
       <FormField label="NOTES (optional)" value={notes} onChange={setNotes} placeholder="e.g. Subsidized federal loan" />
 
       {error && (
-        <div style={{ fontSize: "11px", color: "#cc3333", marginBottom: "8px" }}>{error}</div>
+        <div style={{ fontSize: "11px", color: "var(--red)", marginBottom: "8px" }}>{error}</div>
       )}
 
       <div style={{ display: "flex", gap: "8px", marginTop: "16px" }}>
@@ -682,8 +682,8 @@ function AddManualAccountForm({
             fontSize: "11px",
             letterSpacing: "0.08em",
             padding: "5px 12px",
-            color: "#4a6a4a",
-            border: "1px solid #0f1f0f",
+            color: "var(--text-muted)",
+            border: "1px solid var(--border-default)",
             background: "transparent",
             cursor: "pointer",
           }}
@@ -697,8 +697,8 @@ function AddManualAccountForm({
             fontSize: "11px",
             letterSpacing: "0.08em",
             padding: "5px 12px",
-            color: "#d4a010",
-            border: "1px solid #2a2000",
+            color: "var(--amber)",
+            border: "1px solid var(--border-amber)",
             background: "transparent",
             cursor: "pointer",
           }}
@@ -747,18 +747,18 @@ function UpdateBalanceForm({
 
   return (
     <div style={{ padding: "16px" }}>
-      <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "#e8f0e8", marginBottom: "4px" }}>
+      <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "var(--text-primary)", marginBottom: "4px" }}>
         {account?.name?.toUpperCase() || "UPDATE BALANCE"}
       </div>
-      <div style={{ fontSize: "12px", color: "#4a6a4a", marginBottom: "12px" }}>
-        Current balance: <span style={{ color: account?.kind === "asset" ? "#059669" : "#cc3333" }}>
+      <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "12px" }}>
+        Current balance: <span style={{ color: account?.kind === "asset" ? "var(--green)" : "var(--red)" }}>
           {account ? fmtDecimal(Math.abs(account.balance)) : "—"}
         </span>
       </div>
-      <div style={{ width: "100%", height: "1px", background: "#0f1f0f", marginBottom: "16px" }} />
+      <div style={{ width: "100%", height: "1px", background: "var(--border-default)", marginBottom: "16px" }} />
 
       <div style={{ marginBottom: "10px" }}>
-        <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "3px" }}>
+        <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "3px" }}>
           NEW BALANCE
         </div>
         <input
@@ -768,9 +768,9 @@ function UpdateBalanceForm({
           placeholder="e.g. -23800.00"
           style={{
             width: "320px",
-            background: "#000000",
-            border: "1px solid #0f1f0f",
-            color: "#e8f0e8",
+            background: "var(--bg-page)",
+            border: "1px solid var(--border-default)",
+            color: "var(--text-primary)",
             fontSize: "12px",
             padding: "4px 6px",
           }}
@@ -780,7 +780,7 @@ function UpdateBalanceForm({
       <FormField label="NOTE (optional)" value={note} onChange={setNote} placeholder="e.g. Made $700 payment" />
 
       {error && (
-        <div style={{ fontSize: "11px", color: "#cc3333", marginBottom: "8px" }}>{error}</div>
+        <div style={{ fontSize: "11px", color: "var(--red)", marginBottom: "8px" }}>{error}</div>
       )}
 
       <div style={{ display: "flex", gap: "8px", marginTop: "16px" }}>
@@ -790,8 +790,8 @@ function UpdateBalanceForm({
             fontSize: "11px",
             letterSpacing: "0.08em",
             padding: "5px 12px",
-            color: "#4a6a4a",
-            border: "1px solid #0f1f0f",
+            color: "var(--text-muted)",
+            border: "1px solid var(--border-default)",
             background: "transparent",
             cursor: "pointer",
           }}
@@ -805,8 +805,8 @@ function UpdateBalanceForm({
             fontSize: "11px",
             letterSpacing: "0.08em",
             padding: "5px 12px",
-            color: "#059669",
-            border: "1px solid #1a3a1a",
+            color: "var(--green)",
+            border: "1px solid var(--border-active)",
             background: "transparent",
             cursor: "pointer",
           }}
@@ -831,7 +831,7 @@ function FormField({
 }) {
   return (
     <div style={{ marginBottom: "10px" }}>
-      <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "3px" }}>
+      <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "3px" }}>
         {label}
       </div>
       <input
@@ -841,9 +841,9 @@ function FormField({
         placeholder={placeholder}
         style={{
           width: "320px",
-          background: "#000000",
-          border: "1px solid #0f1f0f",
-          color: "#e8f0e8",
+          background: "var(--bg-page)",
+          border: "1px solid var(--border-default)",
+          color: "var(--text-primary)",
           fontSize: "12px",
           padding: "4px 6px",
         }}
