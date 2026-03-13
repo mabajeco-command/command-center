@@ -461,6 +461,98 @@ def scenario_analysis(scenario: str, time_horizons: list[int], db: Session) -> d
         raise ValueError("Failed to parse scenario analysis from AI response")
 
 
+def tax_insights(db: Session) -> dict:
+    """Call Claude to generate tax optimization insights from live financial data."""
+    ctx = build_financial_context(db)
+
+    current_year = _dt.date.today().year
+
+    # Estimate annual income from 30-day data
+    annual_income = round(ctx["income"] * 12, 2)
+
+    # Account types present
+    account_types = list(set(a["type"] for a in ctx["accounts"]))
+
+    # Goals summary
+    goals_summary = [{"name": g["name"], "type": g["type"], "status": g["status"]} for g in ctx["goals"]]
+
+    system = _build_system_prompt(ctx)
+
+    user_msg = (
+        f"Analyze tax optimization opportunities for this user.\n\n"
+        f"Their financial data:\n"
+        f"- Estimated annual income: ${annual_income:,.2f} (based on last 30 days × 12)\n"
+        f"- Monthly expenses by category: {json.dumps(ctx['categories'])}\n"
+        f"- Detected account types: {json.dumps(account_types)}\n"
+        f"- Goals: {json.dumps(goals_summary)}\n"
+        f"- Year: {current_year}\n\n"
+        f"Generate 4-6 tax optimization insights. For each:\n"
+        f"- category: RETIREMENT | HSA | DEDUCTIONS | CREDITS | TIMING\n"
+        f"- title: short actionable title\n"
+        f"- detail: 2-3 sentences explaining the opportunity and why it matters\n"
+        f"- estimated_savings: dollar estimate if quantifiable, null if not\n"
+        f"- priority: HIGH | MEDIUM | LOW\n"
+        f"- action: one specific next step\n\n"
+        f"Also estimate their annual tax liability using standard deduction.\n"
+        f"Always include a disclaimer that this is not professional tax advice.\n\n"
+        f"Return ONLY valid JSON matching this exact schema — no markdown, no code fences:\n"
+        f'{{\n'
+        f'  "insights": [\n'
+        f'    {{\n'
+        f'      "category": "RETIREMENT",\n'
+        f'      "title": "...",\n'
+        f'      "detail": "...",\n'
+        f'      "estimated_savings": 2350,\n'
+        f'      "priority": "HIGH",\n'
+        f'      "action": "..."\n'
+        f'    }}\n'
+        f'  ],\n'
+        f'  "estimated_tax_summary": {{\n'
+        f'    "estimated_annual_income": {annual_income},\n'
+        f'    "estimated_federal_tax": 0,\n'
+        f'    "estimated_effective_rate": 0.0,\n'
+        f'    "disclaimer": "Estimates only — consult a tax professional for actual tax advice"\n'
+        f'  }}\n'
+        f'}}'
+    )
+
+    response = client.messages.create(
+        model=MODEL,
+        max_tokens=4096,
+        system=system,
+        messages=[{"role": "user", "content": user_msg}],
+    )
+
+    text = response.content[0].text.strip()
+    # Strip markdown code fences if present
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else text[3:]
+        if text.endswith("```"):
+            text = text[:-3].strip()
+
+    try:
+        result = json.loads(text)
+        result["tax_year"] = current_year
+        result["generated_at"] = _dt.datetime.now(_dt.timezone.utc).isoformat()
+        result["tokens_used"] = response.usage.output_tokens
+        return result
+    except json.JSONDecodeError:
+        logger.warning("Failed to parse tax insights JSON from Claude response")
+        # Return a minimal valid response
+        return {
+            "tax_year": current_year,
+            "generated_at": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+            "insights": [],
+            "estimated_tax_summary": {
+                "estimated_annual_income": annual_income,
+                "estimated_federal_tax": 0,
+                "estimated_effective_rate": 0.0,
+                "disclaimer": "Estimates only — consult a tax professional for actual tax advice",
+            },
+            "tokens_used": response.usage.output_tokens,
+        }
+
+
 def insight_chat(
     insight_title: str,
     insight_detail: str,

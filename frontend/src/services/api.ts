@@ -735,6 +735,34 @@ export interface ScenarioResponse {
 export const analyzeScenario = (scenario: string, time_horizons: number[] = [1, 5, 10]) =>
   api.post<ScenarioResponse>("/ai/scenario", { scenario, time_horizons }).then((r) => r.data);
 
+// Tax Insights
+export interface TaxInsight {
+  category: string;
+  title: string;
+  detail: string;
+  estimated_savings: number | null;
+  priority: "HIGH" | "MEDIUM" | "LOW";
+  action: string;
+}
+
+export interface TaxSummary {
+  estimated_annual_income: number;
+  estimated_federal_tax: number;
+  estimated_effective_rate: number;
+  disclaimer: string;
+}
+
+export interface TaxInsightsResponse {
+  tax_year: number;
+  generated_at: string;
+  insights: TaxInsight[];
+  estimated_tax_summary: TaxSummary;
+  tokens_used: number;
+}
+
+export const getTaxInsights = () =>
+  api.get<TaxInsightsResponse>("/ai/tax-insights").then((r) => r.data);
+
 export const getRetirementAIAnalysis = (data: {
   current_age: number;
   retirement_age: number;

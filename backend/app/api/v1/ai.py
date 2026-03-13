@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.services.ai_service import generate_insights, chat, insight_chat, scenario_analysis
+from app.services.ai_service import generate_insights, chat, insight_chat, scenario_analysis, tax_insights
 
 logger = logging.getLogger(__name__)
 
@@ -121,6 +121,23 @@ def scenario_endpoint(body: ScenarioRequest, db: Session = Depends(get_db)):
     except Exception:
         logger.exception("Failed to analyze scenario")
         raise HTTPException(status_code=500, detail="Failed to analyze scenario.")
+
+    return result
+
+
+@router.get("/tax-insights")
+def tax_insights_endpoint(db: Session = Depends(get_db)):
+    if not settings.ANTHROPIC_API_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="AI features unavailable — ANTHROPIC_API_KEY not configured.",
+        )
+
+    try:
+        result = tax_insights(db)
+    except Exception:
+        logger.exception("Failed to generate tax insights")
+        raise HTTPException(status_code=500, detail="Failed to generate tax insights.")
 
     return result
 

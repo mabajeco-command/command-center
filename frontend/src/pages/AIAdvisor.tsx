@@ -14,8 +14,10 @@ import {
   sendAIChat,
   sendInsightChat,
   analyzeScenario,
+  getTaxInsights,
   type AIInsight,
   type ScenarioResponse,
+  type TaxInsightsResponse,
 } from "../services/api";
 
 interface Message {
@@ -42,7 +44,7 @@ const KEY_NUMBER_COLORS: Record<string, { color: string; alpha: string }> = {
 
 const KN_FALLBACK = { color: "var(--text-muted)", alpha: "#4a6a4a33" };
 
-type TabType = "insights" | "scenarios";
+type TabType = "insights" | "scenarios" | "tax";
 
 const PRESET_SCENARIOS = [
   { label: "Buy a house", scenario: "What if I buy a $400K house with 20% down?" },
@@ -91,6 +93,11 @@ export default function AIAdvisor() {
   const [scenarioResult, setScenarioResult] = useState<ScenarioResponse | null>(null);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
 
+  // Tax insights state
+  const [taxData, setTaxData] = useState<TaxInsightsResponse | null>(null);
+  const [taxLoading, setTaxLoading] = useState(false);
+  const [taxError, setTaxError] = useState<string | null>(null);
+
   // Separate chat histories
   const [generalMessages, setGeneralMessages] = useState<Message[]>([
     {
@@ -134,6 +141,19 @@ export default function AIAdvisor() {
       setInsights([]);
     } finally {
       setInsightsLoading(false);
+    }
+  };
+
+  const loadTaxInsights = async () => {
+    setTaxLoading(true);
+    setTaxError(null);
+    try {
+      const data = await getTaxInsights();
+      setTaxData(data);
+    } catch {
+      setTaxError("Failed to load tax insights. Please try again.");
+    } finally {
+      setTaxLoading(false);
     }
   };
 
@@ -1186,6 +1206,210 @@ export default function AIAdvisor() {
     </>
   );
 
+  const PRIORITY_COLORS: Record<string, string> = {
+    HIGH: "#cc3333",
+    MEDIUM: "#d4a010",
+    LOW: "#4a6a4a",
+  };
+
+  const renderTax = () => {
+    // Load on first visit
+    if (!taxData && !taxLoading && !taxError) {
+      loadTaxInsights();
+    }
+
+    if (taxLoading) {
+      return (
+        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <div style={{ fontSize: "12px", color: "var(--text-muted)", letterSpacing: "0.15em" }}>
+            ANALYZING TAX OPTIMIZATION OPPORTUNITIES...
+          </div>
+        </div>
+      );
+    }
+
+    if (taxError) {
+      return (
+        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: "12px" }}>
+          <div style={{ fontSize: "12px", color: "var(--red)" }}>{taxError}</div>
+          <button
+            onClick={loadTaxInsights}
+            style={{
+              fontSize: "11px",
+              letterSpacing: "0.1em",
+              padding: "6px 14px",
+              color: "var(--amber)",
+              border: "1px solid var(--border-amber)",
+              background: "var(--bg-amber)",
+              cursor: "pointer",
+            }}
+          >
+            RETRY
+          </button>
+        </div>
+      );
+    }
+
+    if (!taxData) return null;
+
+    const summary = taxData.estimated_tax_summary;
+    const updatedAt = taxData.generated_at
+      ? new Date(taxData.generated_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+      : "";
+
+    return (
+      <div style={{ flex: 1, overflow: "auto", padding: "20px 24px" }}>
+        {/* Header */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+          <div>
+            <div style={{ fontSize: "14px", fontWeight: 800, color: "var(--amber)", letterSpacing: "0.15em" }}>
+              TAX OPTIMIZATION — {taxData.tax_year}
+            </div>
+            <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px" }}>
+              Last updated: {updatedAt}
+            </div>
+          </div>
+          <button
+            onClick={loadTaxInsights}
+            disabled={taxLoading}
+            style={{
+              fontSize: "11px",
+              letterSpacing: "0.1em",
+              padding: "5px 12px",
+              color: "var(--text-muted)",
+              border: "1px solid var(--border-default)",
+              background: "transparent",
+              cursor: taxLoading ? "not-allowed" : "pointer",
+            }}
+          >
+            REFRESH
+          </button>
+        </div>
+
+        {/* Estimated Tax Summary */}
+        {summary && (
+          <div
+            style={{
+              background: "var(--bg-ai-msg)",
+              border: "1px solid var(--border-ai)",
+              borderLeft: "2px solid var(--amber)",
+              padding: "14px 16px",
+              marginBottom: "20px",
+            }}
+          >
+            <div style={{ fontSize: "11px", letterSpacing: "0.15em", color: "var(--amber)", marginBottom: "12px", fontWeight: 800 }}>
+              ESTIMATED TAX SUMMARY
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px", marginBottom: "12px" }}>
+              <div>
+                <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px" }}>Annual Income (est)</div>
+                <div style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)" }}>
+                  ${summary.estimated_annual_income?.toLocaleString() ?? "—"}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px" }}>Federal Tax (est)</div>
+                <div style={{ fontSize: "16px", fontWeight: 800, color: "var(--red)" }}>
+                  ${summary.estimated_federal_tax?.toLocaleString() ?? "—"}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px" }}>Effective Rate</div>
+                <div style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)" }}>
+                  {summary.estimated_effective_rate?.toFixed(1) ?? "—"}%
+                </div>
+              </div>
+            </div>
+            <div style={{ fontSize: "11px", color: "var(--amber)", opacity: 0.8 }}>
+              {summary.disclaimer}
+            </div>
+          </div>
+        )}
+
+        {/* Tax Insights */}
+        {taxData.insights.map((insight, idx) => {
+          const dotColor = PRIORITY_COLORS[insight.priority] || "var(--text-muted)";
+          return (
+            <div
+              key={idx}
+              style={{
+                background: "var(--bg-ai-msg)",
+                border: "1px solid var(--border-ai)",
+                borderLeft: `2px solid ${dotColor}`,
+                padding: "14px 16px",
+                marginBottom: "12px",
+              }}
+            >
+              {/* Category + Priority */}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                <span style={{ fontSize: "11px", letterSpacing: "0.15em", color: "var(--text-muted)" }}>
+                  {insight.category}
+                </span>
+                <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                  <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{insight.priority}</span>
+                  <span style={{
+                    width: "8px",
+                    height: "8px",
+                    borderRadius: "50%",
+                    background: dotColor,
+                    display: "inline-block",
+                  }} />
+                </div>
+              </div>
+
+              {/* Title */}
+              <div style={{ fontSize: "13px", fontWeight: 800, color: "var(--text-primary)", marginBottom: "6px" }}>
+                {insight.title}
+              </div>
+
+              {/* Detail */}
+              <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.5", marginBottom: "10px" }}>
+                {insight.detail}
+              </div>
+
+              {/* Estimated Savings */}
+              {insight.estimated_savings != null && (
+                <div style={{ fontSize: "12px", color: "var(--green)", marginBottom: "10px", fontWeight: 800 }}>
+                  Estimated savings: ~${insight.estimated_savings.toLocaleString()}
+                </div>
+              )}
+
+              {/* Action button */}
+              {insight.action && (
+                <div
+                  style={{
+                    fontSize: "11px",
+                    letterSpacing: "0.1em",
+                    color: "var(--amber)",
+                    cursor: "default",
+                    display: "inline-block",
+                    padding: "4px 0",
+                  }}
+                >
+                  {insight.action}
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        {/* Disclaimer */}
+        <div
+          style={{
+            fontSize: "11px",
+            color: "var(--amber)",
+            opacity: 0.7,
+            padding: "12px 0",
+            borderTop: "1px solid var(--border-default)",
+            marginTop: "8px",
+          }}
+        >
+          This is not professional tax advice. Consult a CPA or tax professional for personalized guidance.
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 90px)" }}>
       {/* Tab bar */}
@@ -1196,7 +1420,7 @@ export default function AIAdvisor() {
           background: "var(--bg-card)",
         }}
       >
-        {(["insights", "scenarios"] as TabType[]).map((tab) => (
+        {(["insights", "scenarios", "tax"] as TabType[]).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
@@ -1366,7 +1590,7 @@ export default function AIAdvisor() {
             {selectedInsight ? renderInsightDetail() : renderGeneralChat()}
           </div>
         </div>
-      ) : (
+      ) : activeTab === "scenarios" ? (
         <div
           style={{
             flex: 1,
@@ -1376,6 +1600,17 @@ export default function AIAdvisor() {
           }}
         >
           {renderScenarios()}
+        </div>
+      ) : (
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            flexDirection: "column",
+            background: "var(--bg-ai)",
+          }}
+        >
+          {renderTax()}
         </div>
       )}
     </div>
