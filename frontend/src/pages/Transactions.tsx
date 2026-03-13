@@ -131,13 +131,13 @@ export default function Transactions() {
           <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "#e8f0e8", marginBottom: "8px" }}>
             NO ACCOUNTS LINKED
           </div>
-          <div style={{ fontSize: "10px", color: "#4a6a4a", marginBottom: "16px" }}>
+          <div style={{ fontSize: "12px", color: "#4a6a4a", marginBottom: "16px" }}>
             Connect a bank account in Settings to start tracking your finances.
           </div>
           <button
             onClick={() => navigate("/settings")}
             style={{
-              fontSize: "9px",
+              fontSize: "11px",
               letterSpacing: "0.1em",
               padding: "6px 16px",
               color: "#059669",
@@ -219,7 +219,7 @@ export default function Transactions() {
                 background: "#000000",
                 border: "1px solid #0f1f0f",
                 color: "#e8f0e8",
-                fontSize: "10px",
+                fontSize: "12px",
                 padding: "4px 8px",
                 width: "180px",
                 letterSpacing: "0.05em",
@@ -234,7 +234,7 @@ export default function Transactions() {
                   setPage(1);
                 }}
                 style={{
-                  fontSize: "9px",
+                  fontSize: "11px",
                   letterSpacing: "0.08em",
                   padding: "4px 10px",
                   color: filter === f && !categoryFilter ? "#e8f0e8" : "#4a6a4a",
@@ -249,7 +249,7 @@ export default function Transactions() {
 
             {activeCategories.length > 0 && (
               <>
-                <span style={{ color: "#1a3a1a", fontSize: "10px" }}>|</span>
+                <span style={{ color: "#1a3a1a", fontSize: "12px" }}>|</span>
                 {activeCategories.map((cat) => {
                   const style = getCategoryStyle(cat);
                   const isActive = categoryFilter === cat;
@@ -262,7 +262,7 @@ export default function Transactions() {
                         setPage(1);
                       }}
                       style={{
-                        fontSize: "8px",
+                        fontSize: "12px",
                         letterSpacing: "0.06em",
                         padding: "3px 8px",
                         color: isActive ? "#e8f0e8" : style.text,
@@ -289,7 +289,7 @@ export default function Transactions() {
                   padding: "5px 16px",
                   borderBottom: "1px solid #0f1f0f",
                   background: "#030303",
-                  fontSize: "9px",
+                  fontSize: "11px",
                   letterSpacing: "0.1em",
                   color: "#4a6a4a",
                 }}
@@ -303,13 +303,13 @@ export default function Transactions() {
               </div>
 
               {transactions.isLoading && (
-                <div style={{ padding: "40px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "10px" }}>
+                <div style={{ padding: "40px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
                   FETCHING TRANSACTIONS...
                 </div>
               )}
 
               {transactions.isError && (
-                <div style={{ padding: "40px 16px", textAlign: "center", color: "#cc3333", fontSize: "10px" }}>
+                <div style={{ padding: "40px 16px", textAlign: "center", color: "#cc3333", fontSize: "12px" }}>
                   ERROR: FAILED TO LOAD TRANSACTIONS
                 </div>
               )}
@@ -333,7 +333,7 @@ export default function Transactions() {
                       alignItems: "center",
                     }}
                   >
-                    <span style={{ fontSize: "10px", color: "#4a6a4a" }}>
+                    <span style={{ fontSize: "12px", color: "#4a6a4a" }}>
                       {new Date(t.date).toLocaleDateString("en-US", {
                         month: "short",
                         day: "numeric",
@@ -342,14 +342,14 @@ export default function Transactions() {
                     <span style={{ fontSize: "11px", color: "#e8f0e8" }}>
                       {t.merchant_name || t.name}
                     </span>
-                    <span style={{ fontSize: "10px", color: "#4a6a4a" }}>
+                    <span style={{ fontSize: "12px", color: "#4a6a4a" }}>
                       #{t.account_id}
                     </span>
                     <span>
                       {t.category && catStyle && (
                         <span
                           style={{
-                            fontSize: "8px",
+                            fontSize: "12px",
                             padding: "2px 6px",
                             color: catStyle.text,
                             background: catStyle.bg,
@@ -372,7 +372,7 @@ export default function Transactions() {
                     </span>
                     <span
                       style={{
-                        fontSize: "9px",
+                        fontSize: "11px",
                         textAlign: "right",
                         color: t.pending ? "#d4a010" : "#047857",
                       }}
@@ -384,7 +384,7 @@ export default function Transactions() {
               })}
 
               {!transactions.isLoading && !transactions.isError && filteredItems.length === 0 && (
-                <div style={{ padding: "40px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "10px" }}>
+                <div style={{ padding: "40px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
                   NO TRANSACTIONS FOUND
                 </div>
               )}
@@ -403,7 +403,7 @@ export default function Transactions() {
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                     disabled={page <= 1}
                     style={{
-                      fontSize: "9px",
+                      fontSize: "11px",
                       padding: "3px 8px",
                       color: page <= 1 ? "#3a5a3a" : "#4a6a4a",
                       border: "1px solid #0f1f0f",
@@ -413,14 +413,14 @@ export default function Transactions() {
                   >
                     ◀ PREV
                   </button>
-                  <span style={{ fontSize: "9px", color: "#4a6a4a", padding: "3px 0" }}>
+                  <span style={{ fontSize: "11px", color: "#4a6a4a", padding: "3px 0" }}>
                     PAGE {page} / {transactions.data.pages}
                   </span>
                   <button
                     onClick={() => setPage((p) => Math.min(transactions.data!.pages, p + 1))}
                     disabled={page >= transactions.data.pages}
                     style={{
-                      fontSize: "9px",
+                      fontSize: "11px",
                       padding: "3px 8px",
                       color: page >= transactions.data.pages ? "#3a5a3a" : "#4a6a4a",
                       border: "1px solid #0f1f0f",
@@ -461,7 +461,7 @@ export default function Transactions() {
                   />
 
                   <div style={{ marginBottom: "8px", position: "relative" }}>
-                    <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "2px" }}>
+                    <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "2px" }}>
                       CATEGORY
                     </div>
                     <div
@@ -471,7 +471,7 @@ export default function Transactions() {
                       {selected.category ? (
                         <span
                           style={{
-                            fontSize: "9px",
+                            fontSize: "11px",
                             padding: "2px 8px",
                             color: getCategoryStyle(selected.category).text,
                             background: getCategoryStyle(selected.category).bg,
@@ -482,7 +482,7 @@ export default function Transactions() {
                           {selected.category.toUpperCase()} ▾
                         </span>
                       ) : (
-                        <span style={{ fontSize: "9px", color: "#4a6a4a", cursor: "pointer" }}>
+                        <span style={{ fontSize: "11px", color: "#4a6a4a", cursor: "pointer" }}>
                           SET CATEGORY ▾
                         </span>
                       )}
@@ -509,7 +509,7 @@ export default function Transactions() {
                               onClick={() => handleCategoryChange(cat)}
                               style={{
                                 padding: "4px 8px",
-                                fontSize: "9px",
+                                fontSize: "11px",
                                 color: style.text,
                                 cursor: "pointer",
                                 borderBottom: "1px solid #080f08",
@@ -527,7 +527,7 @@ export default function Transactions() {
                   </div>
 
                   <div style={{ marginBottom: "8px" }}>
-                    <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "2px" }}>
+                    <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "2px" }}>
                       NOTES
                     </div>
                     <input
@@ -541,14 +541,14 @@ export default function Transactions() {
                         background: "#000000",
                         border: "1px solid #0f1f0f",
                         color: "#e8f0e8",
-                        fontSize: "10px",
+                        fontSize: "12px",
                         padding: "3px 6px",
                       }}
                     />
                   </div>
 
                   <div style={{ marginBottom: "8px" }}>
-                    <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "2px" }}>
+                    <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "2px" }}>
                       TAGS
                     </div>
                     <input
@@ -562,21 +562,21 @@ export default function Transactions() {
                         background: "#000000",
                         border: "1px solid #0f1f0f",
                         color: "#e8f0e8",
-                        fontSize: "10px",
+                        fontSize: "12px",
                         padding: "3px 6px",
                       }}
                     />
                   </div>
 
                   {updateTx.isPending && (
-                    <div style={{ fontSize: "9px", color: "#4a6a4a" }}>SAVING...</div>
+                    <div style={{ fontSize: "11px", color: "#4a6a4a" }}>SAVING...</div>
                   )}
                   {updateTx.isSuccess && (
-                    <div style={{ fontSize: "9px", color: "#059669" }}>SAVED</div>
+                    <div style={{ fontSize: "11px", color: "#059669" }}>SAVED</div>
                   )}
                 </div>
               ) : (
-                <div style={{ padding: "40px 12px", textAlign: "center", color: "#4a6a4a", fontSize: "10px" }}>
+                <div style={{ padding: "40px 12px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
                   SELECT A TRANSACTION
                 </div>
               )}
@@ -591,7 +591,7 @@ export default function Transactions() {
               padding: "5px 16px",
               borderTop: "1px solid #0f1f0f",
               background: "#030303",
-              fontSize: "9px",
+              fontSize: "11px",
               color: "#4a6a4a",
               letterSpacing: "0.08em",
             }}
@@ -651,7 +651,7 @@ function RecurringTab({ recurring }: { recurring: any }) {
 
   if (recurring.isLoading) {
     return (
-      <div style={{ padding: "60px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "10px" }}>
+      <div style={{ padding: "60px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
         DETECTING RECURRING TRANSACTIONS...
       </div>
     );
@@ -659,7 +659,7 @@ function RecurringTab({ recurring }: { recurring: any }) {
 
   if (recurring.isError) {
     return (
-      <div style={{ padding: "60px 16px", textAlign: "center", color: "#cc3333", fontSize: "10px" }}>
+      <div style={{ padding: "60px 16px", textAlign: "center", color: "#cc3333", fontSize: "12px" }}>
         ERROR: FAILED TO DETECT RECURRING TRANSACTIONS
       </div>
     );
@@ -667,7 +667,7 @@ function RecurringTab({ recurring }: { recurring: any }) {
 
   if (items.length === 0) {
     return (
-      <div style={{ padding: "60px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "10px" }}>
+      <div style={{ padding: "60px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
         NO RECURRING TRANSACTIONS DETECTED YET — CONNECT ACCOUNTS AND SYNC
       </div>
     );
@@ -683,10 +683,10 @@ function RecurringTab({ recurring }: { recurring: any }) {
           padding: "8px 16px",
           borderBottom: "1px solid #0f1f0f",
           background: "#030303",
-          fontSize: "10px",
+          fontSize: "12px",
         }}
       >
-        <span style={{ fontSize: "9px", letterSpacing: "0.15em", color: "#4a6a4a" }}>
+        <span style={{ fontSize: "11px", letterSpacing: "0.15em", color: "#4a6a4a" }}>
           RECURRING TRANSACTIONS
         </span>
         <div style={{ display: "flex", gap: "20px" }}>
@@ -736,7 +736,7 @@ function RecurringSection({
           padding: "6px 16px",
           borderBottom: "1px solid #0f1f0f",
           background: "#030303",
-          fontSize: "9px",
+          fontSize: "11px",
           letterSpacing: "0.1em",
           color: "#4a6a4a",
         }}
@@ -751,7 +751,7 @@ function RecurringSection({
           gridTemplateColumns: "1fr 90px 70px 90px 90px 90px 100px",
           padding: "4px 16px",
           borderBottom: "1px solid #080f08",
-          fontSize: "8px",
+          fontSize: "12px",
           letterSpacing: "0.1em",
           color: "#3a5a3a",
         }}
@@ -780,12 +780,12 @@ function RecurringSection({
             }}
           >
             <span style={{ fontSize: "11px", color: "#e8f0e8" }}>{r.name}</span>
-            <span style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.05em" }}>
+            <span style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.05em" }}>
               {r.frequency}
             </span>
             <span
               style={{
-                fontSize: "8px",
+                fontSize: "12px",
                 padding: "1px 5px",
                 color: confColor,
                 border: `1px solid ${confColor}44`,
@@ -804,16 +804,16 @@ function RecurringSection({
             >
               {isIncome ? "+" : "-"}{fmt(r.avg_amount)}
             </span>
-            <span style={{ fontSize: "10px", textAlign: "right", color: "#4a6a4a" }}>
+            <span style={{ fontSize: "12px", textAlign: "right", color: "#4a6a4a" }}>
               {formatShortDate(r.last_date)}
             </span>
-            <span style={{ fontSize: "10px", textAlign: "right", color: "#e8f0e8" }}>
+            <span style={{ fontSize: "12px", textAlign: "right", color: "#e8f0e8" }}>
               {formatShortDate(r.next_expected)}
             </span>
             <span style={{ textAlign: "right" }}>
               <span
                 style={{
-                  fontSize: "8px",
+                  fontSize: "12px",
                   padding: "2px 6px",
                   color: catStyle.text,
                   background: catStyle.bg,
@@ -839,10 +839,10 @@ function DetailRow({
 }) {
   return (
     <div style={{ marginBottom: "8px" }}>
-      <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "2px" }}>
+      <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "2px" }}>
         {label}
       </div>
-      <div style={{ fontSize: "10px", color: valueColor || "#e8f0e8" }}>{value}</div>
+      <div style={{ fontSize: "12px", color: valueColor || "#e8f0e8" }}>{value}</div>
     </div>
   );
 }

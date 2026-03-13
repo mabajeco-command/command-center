@@ -207,7 +207,7 @@ export default function AIAdvisor() {
           <button
             onClick={handleBack}
             style={{
-              fontSize: "9px",
+              fontSize: "11px",
               letterSpacing: "0.1em",
               color: "#4a6a4a",
               background: "transparent",
@@ -235,7 +235,7 @@ export default function AIAdvisor() {
           >
             <span
               style={{
-                fontSize: "9px",
+                fontSize: "11px",
                 padding: "2px 6px",
                 color: TAG_COLORS[selectedInsight.tag] || "#4a6a4a",
                 border: `1px solid ${(TAG_COLORS[selectedInsight.tag] || "#4a6a4a")}44`,
@@ -246,7 +246,7 @@ export default function AIAdvisor() {
             </span>
             <span
               style={{
-                fontSize: "8px",
+                fontSize: "12px",
                 color: "#4a6a4a",
                 letterSpacing: "0.1em",
               }}
@@ -292,7 +292,7 @@ export default function AIAdvisor() {
             <>
               <div
                 style={{
-                  fontSize: "9px",
+                  fontSize: "11px",
                   color: "#4a6a4a",
                   letterSpacing: "0.15em",
                   marginBottom: "10px",
@@ -313,7 +313,7 @@ export default function AIAdvisor() {
                   >
                     <span
                       style={{
-                        fontSize: "10px",
+                        fontSize: "12px",
                         color: "#4a6a4a",
                         width: "140px",
                         flexShrink: 0,
@@ -366,7 +366,7 @@ export default function AIAdvisor() {
           {/* Focused Conversation header */}
           <div
             style={{
-              fontSize: "9px",
+              fontSize: "11px",
               color: "#d4a010",
               letterSpacing: "0.15em",
               marginBottom: "12px",
@@ -388,7 +388,7 @@ export default function AIAdvisor() {
             >
               <div
                 style={{
-                  fontSize: "8px",
+                  fontSize: "12px",
                   color: msg.role === "ai" ? "#7a6020" : "#4a6a4a",
                   marginBottom: "3px",
                   letterSpacing: "0.1em",
@@ -404,7 +404,7 @@ export default function AIAdvisor() {
                   borderLeft: msg.role === "ai" ? "2px solid #d4a010" : undefined,
                   borderRight: msg.role === "user" ? "2px solid #059669" : undefined,
                   padding: "8px 10px",
-                  fontSize: "10px",
+                  fontSize: "12px",
                   color: "#e8f0e8",
                   lineHeight: "1.5",
                   whiteSpace: "pre-wrap",
@@ -418,7 +418,7 @@ export default function AIAdvisor() {
             <div style={{ marginBottom: "10px", maxWidth: "90%" }}>
               <div
                 style={{
-                  fontSize: "8px",
+                  fontSize: "12px",
                   color: "#7a6020",
                   marginBottom: "3px",
                   letterSpacing: "0.1em",
@@ -432,7 +432,7 @@ export default function AIAdvisor() {
                   border: "1px solid #1a1200",
                   borderLeft: "2px solid #d4a010",
                   padding: "8px 10px",
-                  fontSize: "10px",
+                  fontSize: "12px",
                   color: "#d4a010",
                   lineHeight: "1.5",
                   letterSpacing: "0.05em",
@@ -466,7 +466,7 @@ export default function AIAdvisor() {
               background: "#000000",
               border: "1px solid #1a1200",
               color: "#e8f0e8",
-              fontSize: "10px",
+              fontSize: "12px",
               padding: "6px 10px",
               letterSpacing: "0.03em",
             }}
@@ -475,7 +475,7 @@ export default function AIAdvisor() {
             onClick={() => handleSend()}
             disabled={chatLoading}
             style={{
-              fontSize: "9px",
+              fontSize: "11px",
               letterSpacing: "0.1em",
               padding: "6px 14px",
               color: chatLoading ? "#4a3a00" : "#d4a010",
@@ -499,7 +499,7 @@ export default function AIAdvisor() {
           background: "#030803",
           borderBottom: "1px solid #1a1200",
           padding: "6px 16px",
-          fontSize: "9px",
+          fontSize: "11px",
           letterSpacing: "0.1em",
           color: "#4a6a4a",
         }}
@@ -522,7 +522,7 @@ export default function AIAdvisor() {
           >
             <div
               style={{
-                fontSize: "8px",
+                fontSize: "12px",
                 color: msg.role === "ai" ? "#7a6020" : "#4a6a4a",
                 marginBottom: "3px",
                 letterSpacing: "0.1em",
@@ -538,7 +538,7 @@ export default function AIAdvisor() {
                 borderLeft: msg.role === "ai" ? "2px solid #d4a010" : undefined,
                 borderRight: msg.role === "user" ? "2px solid #059669" : undefined,
                 padding: "8px 10px",
-                fontSize: "10px",
+                fontSize: "12px",
                 color: "#e8f0e8",
                 lineHeight: "1.5",
                 whiteSpace: "pre-wrap",
@@ -552,7 +552,7 @@ export default function AIAdvisor() {
           <div style={{ marginBottom: "10px", maxWidth: "80%" }}>
             <div
               style={{
-                fontSize: "8px",
+                fontSize: "12px",
                 color: "#7a6020",
                 marginBottom: "3px",
                 letterSpacing: "0.1em",
@@ -566,7 +566,7 @@ export default function AIAdvisor() {
                 border: "1px solid #1a1200",
                 borderLeft: "2px solid #d4a010",
                 padding: "8px 10px",
-                fontSize: "10px",
+                fontSize: "12px",
                 color: "#d4a010",
                 lineHeight: "1.5",
                 letterSpacing: "0.05em",
@@ -594,7 +594,7 @@ export default function AIAdvisor() {
             onClick={() => handleSend(prompt)}
             disabled={chatLoading}
             style={{
-              fontSize: "9px",
+              fontSize: "11px",
               padding: "3px 8px",
               color: chatLoading ? "#2a3a2a" : "#4a6a4a",
               border: "1px solid #0f1f0f",
@@ -628,7 +628,7 @@ export default function AIAdvisor() {
             background: "#000000",
             border: "1px solid #1a1200",
             color: "#e8f0e8",
-            fontSize: "10px",
+            fontSize: "12px",
             padding: "6px 10px",
             letterSpacing: "0.03em",
           }}
@@ -637,7 +637,7 @@ export default function AIAdvisor() {
           onClick={() => handleSend()}
           disabled={chatLoading}
           style={{
-            fontSize: "9px",
+            fontSize: "11px",
             letterSpacing: "0.1em",
             padding: "6px 14px",
             color: chatLoading ? "#4a3a00" : "#d4a010",
@@ -668,7 +668,7 @@ export default function AIAdvisor() {
             background: "#030803",
             borderBottom: "1px solid #080f08",
             padding: "5px 12px",
-            fontSize: "9px",
+            fontSize: "11px",
             letterSpacing: "0.15em",
             color: "#d4a010",
             display: "flex",
@@ -685,7 +685,7 @@ export default function AIAdvisor() {
               <button
                 onClick={loadInsights}
                 style={{
-                  fontSize: "9px",
+                  fontSize: "11px",
                   color: "#4a6a4a",
                   background: "transparent",
                   border: "1px solid #0f1f0f",
@@ -705,7 +705,7 @@ export default function AIAdvisor() {
             <div
               style={{
                 padding: "20px 12px",
-                fontSize: "9px",
+                fontSize: "11px",
                 color: "#4a6a4a",
                 textAlign: "center",
               }}
@@ -752,7 +752,7 @@ export default function AIAdvisor() {
                 >
                   <span
                     style={{
-                      fontSize: "9px",
+                      fontSize: "11px",
                       padding: "1px 4px",
                       color: TAG_COLORS[insight.tag] || "#4a6a4a",
                       border: `1px solid ${(TAG_COLORS[insight.tag] || "#4a6a4a")}33`,
@@ -760,13 +760,13 @@ export default function AIAdvisor() {
                   >
                     {insight.tag}
                   </span>
-                  <span style={{ fontSize: "8px", color: "#4a6a4a" }}>
+                  <span style={{ fontSize: "12px", color: "#4a6a4a" }}>
                     {insight.priority}
                   </span>
                 </div>
                 <div
                   style={{
-                    fontSize: "10px",
+                    fontSize: "12px",
                     color: "#e8f0e8",
                     lineHeight: "1.4",
                   }}
@@ -775,7 +775,7 @@ export default function AIAdvisor() {
                 </div>
                 <div
                   style={{
-                    fontSize: "9px",
+                    fontSize: "11px",
                     color: "#4a6a4a",
                     marginTop: "2px",
                   }}

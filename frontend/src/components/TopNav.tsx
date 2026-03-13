@@ -30,7 +30,7 @@ export default function TopNav() {
             to={item.to}
             end={item.to === "/"}
             style={({ isActive }) => ({
-              fontSize: "10px",
+              fontSize: "12px",
               letterSpacing: "0.08em",
               padding: "4px 12px",
               textDecoration: "none",
@@ -58,7 +58,7 @@ export default function TopNav() {
         ))}
       </nav>
 
-      <span style={{ fontSize: "10px", letterSpacing: "0.08em", color: "#4a6a4a" }}>
+      <span style={{ fontSize: "12px", letterSpacing: "0.08em", color: "#4a6a4a" }}>
         ALL SYSTEMS{" "}
         <span style={{ color: "#059669" }}>NOMINAL</span>
       </span>

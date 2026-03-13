@@ -17,7 +17,7 @@ function StatusLine({ status }: { status: PlaidStatus }) {
   if (!status) return null;
   const color = STATUS_COLORS[status] || "#4a6a4a";
   return (
-    <div style={{ fontSize: "9px", color, letterSpacing: "0.08em", marginTop: "6px" }}>
+    <div style={{ fontSize: "11px", color, letterSpacing: "0.08em", marginTop: "6px" }}>
       {status === "CONNECTED" ? "●" : "◌"} {status}
     </div>
   );
@@ -57,7 +57,7 @@ export default function ConnectAccount({
           </div>
           <div
             style={{
-              fontSize: "10px",
+              fontSize: "12px",
               color: "#4a6a4a",
               marginBottom: "16px",
               maxWidth: "300px",
@@ -70,7 +70,7 @@ export default function ConnectAccount({
             onClick={open}
             disabled={loading}
             style={{
-              fontSize: "9px",
+              fontSize: "11px",
               letterSpacing: "0.1em",
               padding: "6px 16px",
               color: "#059669",
@@ -84,7 +84,7 @@ export default function ConnectAccount({
           <StatusLine status={status} />
           <div
             style={{
-              fontSize: "9px",
+              fontSize: "11px",
               color: "#4a6a4a",
               marginTop: "12px",
               letterSpacing: "0.05em",
@@ -104,7 +104,7 @@ export default function ConnectAccount({
         onClick={open}
         disabled={loading}
         style={{
-          fontSize: "9px",
+          fontSize: "11px",
           letterSpacing: "0.1em",
           padding: "4px 12px",
           color: "#059669",
@@ -144,7 +144,7 @@ function Toast({
         alignItems: "center",
         gap: "8px",
         padding: "6px 12px",
-        fontSize: "10px",
+        fontSize: "12px",
         color: isError ? "#cc3333" : "#059669",
         background: "#030303",
         border: `1px solid ${isError ? "#3a1a1a" : "#1a3a1a"}`,
@@ -158,7 +158,7 @@ function Toast({
           background: "transparent",
           border: "none",
           cursor: "pointer",
-          fontSize: "10px",
+          fontSize: "12px",
         }}
       >
         ✕

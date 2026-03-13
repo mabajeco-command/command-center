@@ -200,12 +200,12 @@ export default function Dashboard() {
                 <LineChart data={chartData}>
                   <XAxis
                     dataKey="date"
-                    tick={{ fill: "#4a6a4a", fontSize: 10 }}
+                    tick={{ fill: "#4a6a4a", fontSize: 12 }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
-                    tick={{ fill: "#4a6a4a", fontSize: 10 }}
+                    tick={{ fill: "#4a6a4a", fontSize: 12 }}
                     axisLine={false}
                     tickLine={false}
                     tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
@@ -229,7 +229,7 @@ export default function Dashboard() {
                   alignItems: "center",
                   justifyContent: "center",
                   color: "#4a6a4a",
-                  fontSize: "10px",
+                  fontSize: "12px",
                 }}
               >
                 NO HISTORY DATA

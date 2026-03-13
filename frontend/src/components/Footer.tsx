@@ -19,7 +19,7 @@ export default function Footer() {
         background: "#030303",
         borderTop: "1px solid #0f1f0f",
         padding: "4px 14px",
-        fontSize: "9px",
+        fontSize: "11px",
         color: "#3a5a3a",
         letterSpacing: "0.05em",
         display: "flex",

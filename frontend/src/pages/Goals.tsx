@@ -87,13 +87,13 @@ export default function Goals() {
           <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "#e8f0e8", marginBottom: "8px" }}>
             NO ACCOUNTS LINKED
           </div>
-          <div style={{ fontSize: "10px", color: "#4a6a4a", marginBottom: "16px" }}>
+          <div style={{ fontSize: "12px", color: "#4a6a4a", marginBottom: "16px" }}>
             Connect a bank account in Settings to start tracking your finances.
           </div>
           <button
             onClick={() => navigate("/settings")}
             style={{
-              fontSize: "9px",
+              fontSize: "11px",
               letterSpacing: "0.1em",
               padding: "6px 16px",
               color: "#059669",
@@ -156,7 +156,7 @@ export default function Goals() {
             BUDGETS
           </span>
         </div>
-        <span style={{ fontSize: "9px", color: "#4a6a4a" }}>
+        <span style={{ fontSize: "11px", color: "#4a6a4a" }}>
           {tab === "goals"
             ? goals.isLoading
               ? "FETCHING..."
@@ -181,13 +181,13 @@ export default function Goals() {
             }}
           >
             {goals.isLoading && (
-              <div style={{ gridColumn: "1 / -1", padding: "60px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "10px" }}>
+              <div style={{ gridColumn: "1 / -1", padding: "60px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
                 FETCHING GOALS...
               </div>
             )}
 
             {goals.isError && (
-              <div style={{ gridColumn: "1 / -1", padding: "60px 16px", textAlign: "center", color: "#cc3333", fontSize: "10px" }}>
+              <div style={{ gridColumn: "1 / -1", padding: "60px 16px", textAlign: "center", color: "#cc3333", fontSize: "12px" }}>
                 ERROR: FAILED TO LOAD GOALS
               </div>
             )}
@@ -216,7 +216,7 @@ export default function Goals() {
                         position: "absolute",
                         top: "8px",
                         right: "10px",
-                        fontSize: "9px",
+                        fontSize: "11px",
                         color: "#cc3333",
                         background: "transparent",
                         border: "1px solid #3a1a1a",
@@ -242,7 +242,7 @@ export default function Goals() {
                         display: "flex",
                         alignItems: "center",
                         gap: "6px",
-                        fontSize: "9px",
+                        fontSize: "11px",
                         letterSpacing: "0.05em",
                       }}
                     >
@@ -254,7 +254,7 @@ export default function Goals() {
                           });
                         }}
                         style={{
-                          fontSize: "9px",
+                          fontSize: "11px",
                           color: "#cc3333",
                           background: "transparent",
                           border: "1px solid #3a1a1a",
@@ -267,7 +267,7 @@ export default function Goals() {
                       <button
                         onClick={() => setConfirmDeleteId(null)}
                         style={{
-                          fontSize: "9px",
+                          fontSize: "11px",
                           color: "#4a6a4a",
                           background: "transparent",
                           border: "1px solid #0f1f0f",
@@ -283,7 +283,7 @@ export default function Goals() {
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px", paddingRight: isConfirming ? "160px" : "24px" }}>
                     <span
                       style={{
-                        fontSize: "9px",
+                        fontSize: "11px",
                         padding: "2px 6px",
                         color: typeStyle.text,
                         border: `1px solid ${typeStyle.border}`,
@@ -292,21 +292,21 @@ export default function Goals() {
                     >
                       {TYPE_LABELS[g.goal_type] || g.goal_type.toUpperCase()}
                     </span>
-                    <span style={{ fontSize: "9px", color: status.color, letterSpacing: "0.05em" }}>
+                    <span style={{ fontSize: "11px", color: status.color, letterSpacing: "0.05em" }}>
                       {status.label}
                     </span>
                   </div>
                   <div style={{ fontSize: "13px", color: "#e8f0e8", marginBottom: "8px" }}>{g.name}</div>
                   <div style={{ display: "flex", alignItems: "baseline", gap: "8px", marginBottom: "6px" }}>
                     <span style={{ fontSize: "28px", color: typeStyle.text }}>{pct.toFixed(0)}%</span>
-                    <span style={{ fontSize: "10px", color: "#4a6a4a" }}>
+                    <span style={{ fontSize: "12px", color: "#4a6a4a" }}>
                       {fmt(g.current_amount)} / {fmt(g.target_amount)}
                     </span>
                   </div>
                   <div style={{ height: "5px", background: "#080f08", border: "1px solid #0f1f0f", marginBottom: "8px" }}>
                     <div style={{ height: "100%", width: `${pct}%`, background: typeStyle.fill }} />
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px", color: "#4a6a4a" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "#4a6a4a" }}>
                     <span>REMAINING: {fmt(Math.max(remaining, 0))}</span>
                     {g.target_date && (
                       <span>
@@ -320,7 +320,7 @@ export default function Goals() {
             })}
 
             {!goals.isLoading && !goals.isError && activeGoals.length === 0 && (
-              <div style={{ gridColumn: "1 / -1", padding: "60px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "10px" }}>
+              <div style={{ gridColumn: "1 / -1", padding: "60px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
                 NO ACTIVE GOALS — CREATE ONE TO START TRACKING
               </div>
             )}
@@ -333,7 +333,7 @@ export default function Goals() {
                 background: "#030303",
                 borderBottom: "1px solid #0f1f0f",
                 padding: "5px 12px",
-                fontSize: "9px",
+                fontSize: "11px",
                 letterSpacing: "0.15em",
                 color: "#4a6a4a",
               }}
@@ -348,7 +348,7 @@ export default function Goals() {
             </div>
 
             <div style={{ padding: "4px 12px 8px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px", marginBottom: "3px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", marginBottom: "3px" }}>
                 <span style={{ color: "#4a6a4a" }}>OVERALL</span>
                 <span style={{ color: "#e8f0e8" }}>{combinedProgress.toFixed(0)}%</span>
               </div>
@@ -363,7 +363,7 @@ export default function Goals() {
                 borderBottom: "1px solid #0f1f0f",
                 borderTop: "1px solid #0f1f0f",
                 padding: "5px 12px",
-                fontSize: "9px",
+                fontSize: "11px",
                 letterSpacing: "0.15em",
                 color: "#4a6a4a",
               }}
@@ -422,7 +422,7 @@ export default function Goals() {
                 {createGoal.isPending ? "CREATING..." : "+ CREATE GOAL"}
               </button>
               {createGoal.isError && (
-                <div style={{ fontSize: "9px", color: "#cc3333", marginTop: "4px" }}>
+                <div style={{ fontSize: "11px", color: "#cc3333", marginTop: "4px" }}>
                   ERROR: FAILED TO CREATE GOAL
                 </div>
               )}
@@ -442,7 +442,7 @@ export default function Goals() {
               gap: "8px",
             }}
           >
-            <span style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.1em" }}>CATEGORY</span>
+            <span style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.1em" }}>CATEGORY</span>
             <select
               value={newBudget.category}
               onChange={(e) => setNewBudget({ ...newBudget, category: e.target.value })}
@@ -452,7 +452,7 @@ export default function Goals() {
                 <option key={c} value={c}>{c}</option>
               ))}
             </select>
-            <span style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.1em" }}>LIMIT</span>
+            <span style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.1em" }}>LIMIT</span>
             <input
               type="number"
               placeholder="$0"
@@ -478,7 +478,7 @@ export default function Goals() {
               {createBudgetMut.isPending ? "ADDING..." : "+ ADD"}
             </button>
             {createBudgetMut.isError && (
-              <span style={{ fontSize: "9px", color: "#cc3333" }}>ERROR</span>
+              <span style={{ fontSize: "11px", color: "#cc3333" }}>ERROR</span>
             )}
           </div>
 
@@ -491,7 +491,7 @@ export default function Goals() {
               display: "grid",
               gridTemplateColumns: "140px 100px 100px 100px 90px 1fr 40px",
               gap: "8px",
-              fontSize: "9px",
+              fontSize: "11px",
               letterSpacing: "0.1em",
               color: "#4a6a4a",
             }}
@@ -507,15 +507,15 @@ export default function Goals() {
 
           {/* Budget rows */}
           {budgetSummary.isLoading ? (
-            <div style={{ padding: "40px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "10px" }}>
+            <div style={{ padding: "40px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
               FETCHING BUDGETS...
             </div>
           ) : budgetSummary.isError ? (
-            <div style={{ padding: "40px 16px", textAlign: "center", color: "#cc3333", fontSize: "10px" }}>
+            <div style={{ padding: "40px 16px", textAlign: "center", color: "#cc3333", fontSize: "12px" }}>
               ERROR: FAILED TO LOAD BUDGETS
             </div>
           ) : budgetsList.length === 0 ? (
-            <div style={{ padding: "40px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "10px" }}>
+            <div style={{ padding: "40px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
               NO BUDGETS SET — ADD ONE TO START TRACKING SPENDING LIMITS
             </div>
           ) : (
@@ -551,11 +551,11 @@ export default function Goals() {
               style={{
                 padding: "8px 16px",
                 borderTop: "1px solid #0f1f0f",
-                fontSize: "10px",
+                fontSize: "12px",
                 color: "#4a6a4a",
               }}
             >
-              <span style={{ letterSpacing: "0.1em", fontSize: "9px" }}>UNBUDGETED SPENDING: </span>
+              <span style={{ letterSpacing: "0.1em", fontSize: "11px" }}>UNBUDGETED SPENDING: </span>
               <span style={{ color: "#d4a010" }}>{fmt(bs.unbudgeted_spending)}</span>
               {bs.unbudgeted_categories.length > 0 && (
                 <span style={{ marginLeft: "12px" }}>
@@ -573,7 +573,7 @@ export default function Goals() {
                 borderTop: "1px solid #0f1f0f",
                 display: "flex",
                 gap: "24px",
-                fontSize: "10px",
+                fontSize: "12px",
               }}
             >
               <span style={{ color: "#4a6a4a" }}>
@@ -653,7 +653,7 @@ function BudgetRow({
                 if (e.key === "Escape") onCancelEdit();
               }}
               autoFocus
-              style={{ ...inputStyle, width: "70px", marginBottom: 0, fontSize: "10px" }}
+              style={{ ...inputStyle, width: "70px", marginBottom: 0, fontSize: "12px" }}
             />
           </span>
         ) : (
@@ -669,14 +669,14 @@ function BudgetRow({
       <span style={{ color: budget.remaining >= 0 ? "#059669" : "#cc3333" }}>
         {budget.remaining >= 0 ? fmt(budget.remaining) : `-${fmt(Math.abs(budget.remaining))}`}
       </span>
-      <span style={{ color: statusColor, fontSize: "9px", letterSpacing: "0.05em" }}>
+      <span style={{ color: statusColor, fontSize: "11px", letterSpacing: "0.05em" }}>
         {budget.status.replace("_", " ")}
       </span>
       <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
         <div style={{ flex: 1, height: "5px", background: "#080f08", border: "1px solid #0f1f0f" }}>
           <div style={{ height: "100%", width: `${pct}%`, background: statusColor }} />
         </div>
-        <span style={{ fontSize: "9px", color: "#4a6a4a", whiteSpace: "nowrap" }}>{paceText}</span>
+        <span style={{ fontSize: "11px", color: "#4a6a4a", whiteSpace: "nowrap" }}>{paceText}</span>
       </div>
       <span style={{ textAlign: "center" }}>
         {isHovered && (
@@ -694,7 +694,7 @@ function BudgetRow({
 
 function SummaryRow({ label, value, color }: { label: string; value: string; color: string }) {
   return (
-    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "10px", marginBottom: "4px" }}>
+    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "4px" }}>
       <span style={{ color: "#4a6a4a" }}>{label}</span>
       <span style={{ color }}>{value}</span>
     </div>
@@ -706,14 +706,14 @@ const inputStyle: React.CSSProperties = {
   background: "#000000",
   border: "1px solid #0f1f0f",
   color: "#e8f0e8",
-  fontSize: "10px",
+  fontSize: "12px",
   padding: "4px 6px",
   marginBottom: "4px",
 };
 
 const btnStyle: React.CSSProperties = {
   width: "100%",
-  fontSize: "9px",
+  fontSize: "11px",
   letterSpacing: "0.1em",
   padding: "5px 0",
   color: "#059669",

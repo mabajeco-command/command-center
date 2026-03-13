@@ -76,7 +76,7 @@ export default function Calendar() {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-          <span style={{ fontSize: "10px", letterSpacing: "0.15em", color: "#4a6a4a" }}>
+          <span style={{ fontSize: "12px", letterSpacing: "0.15em", color: "#4a6a4a" }}>
             FINANCIAL CALENDAR
           </span>
           <div style={{ display: "flex", gap: "4px" }}>
@@ -88,7 +88,7 @@ export default function Calendar() {
                   background: y === selectedYear ? "#050f05" : "transparent",
                   border: y === selectedYear ? "1px solid #1a3a1a" : "1px solid transparent",
                   color: y === selectedYear ? "#e8f0e8" : "#4a6a4a",
-                  fontSize: "10px",
+                  fontSize: "12px",
                   padding: "3px 10px",
                   cursor: "pointer",
                   letterSpacing: "0.08em",
@@ -99,7 +99,7 @@ export default function Calendar() {
             ))}
           </div>
         </div>
-        <div style={{ fontSize: "10px", color: "#4a6a4a", letterSpacing: "0.08em" }}>
+        <div style={{ fontSize: "12px", color: "#4a6a4a", letterSpacing: "0.08em" }}>
           {yearTxCount} TRANSACTIONS
         </div>
       </div>
@@ -113,19 +113,19 @@ export default function Calendar() {
         }}
       >
         <div style={{ padding: "10px 16px", borderRight: "1px solid #0f1f0f" }}>
-          <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.12em", marginBottom: "3px" }}>
+          <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.12em", marginBottom: "3px" }}>
             {selectedYear} INCOME
           </div>
           <div style={{ fontSize: "18px", color: "#059669" }}>{fmt(yearIncome)}</div>
         </div>
         <div style={{ padding: "10px 16px", borderRight: "1px solid #0f1f0f" }}>
-          <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.12em", marginBottom: "3px" }}>
+          <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.12em", marginBottom: "3px" }}>
             {selectedYear} SPENDING
           </div>
           <div style={{ fontSize: "18px", color: "#cc3333" }}>{fmt(yearSpending)}</div>
         </div>
         <div style={{ padding: "10px 16px" }}>
-          <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.12em", marginBottom: "3px" }}>
+          <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.12em", marginBottom: "3px" }}>
             {selectedYear} NET
           </div>
           <div style={{ fontSize: "18px", color: yearNet >= 0 ? "#059669" : "#cc3333" }}>
@@ -202,7 +202,7 @@ function MonthCard({
         <span style={{ fontSize: "11px", letterSpacing: "0.1em", color: "#e8f0e8", fontWeight: 600 }}>
           {MONTH_NAMES[m.month - 1]}
         </span>
-        <span style={{ fontSize: "9px", color: "#4a6a4a" }}>
+        <span style={{ fontSize: "11px", color: "#4a6a4a" }}>
           {m.transaction_count} tx
         </span>
       </div>
@@ -213,7 +213,7 @@ function MonthCard({
       </div>
 
       {/* Income / Spending */}
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px" }}>
         <span style={{ color: "#059669" }}>IN {fmt(m.total_income)}</span>
         <span style={{ color: "#cc3333" }}>OUT {fmt(m.total_spending)}</span>
       </div>
@@ -248,7 +248,7 @@ function MonthDetail({ year, month }: { year: number; month: number }) {
 
   if (detail.isLoading) {
     return (
-      <div style={{ padding: "30px 0", textAlign: "center", color: "#4a6a4a", fontSize: "10px" }}>
+      <div style={{ padding: "30px 0", textAlign: "center", color: "#4a6a4a", fontSize: "12px" }}>
         LOADING {MONTH_NAMES[month - 1]} {year} DETAIL...
       </div>
     );
@@ -256,7 +256,7 @@ function MonthDetail({ year, month }: { year: number; month: number }) {
 
   if (detail.isError || !detail.data) {
     return (
-      <div style={{ padding: "30px 0", textAlign: "center", color: "#cc3333", fontSize: "10px" }}>
+      <div style={{ padding: "30px 0", textAlign: "center", color: "#cc3333", fontSize: "12px" }}>
         ERROR LOADING MONTH DETAIL
       </div>
     );
@@ -275,7 +275,7 @@ function MonthDetail({ year, month }: { year: number; month: number }) {
           background: "#030303",
           borderBottom: "1px solid #0f1f0f",
           padding: "6px 16px",
-          fontSize: "9px",
+          fontSize: "11px",
           letterSpacing: "0.15em",
           color: "#4a6a4a",
           display: "flex",
@@ -289,17 +289,17 @@ function MonthDetail({ year, month }: { year: number; month: number }) {
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr" }}>
         {/* Col 1: Category breakdown */}
         <div style={{ borderRight: "1px solid #0f1f0f", padding: "10px 16px" }}>
-          <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.12em", marginBottom: "8px" }}>
+          <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.12em", marginBottom: "8px" }}>
             SPENDING BY CATEGORY
           </div>
           {expenseCategories.length === 0 ? (
-            <div style={{ fontSize: "10px", color: "#4a6a4a", padding: "10px 0" }}>NO EXPENSES</div>
+            <div style={{ fontSize: "12px", color: "#4a6a4a", padding: "10px 0" }}>NO EXPENSES</div>
           ) : (
             expenseCategories
               .sort((a, b) => b.amount - a.amount)
               .map((c) => (
                 <div key={c.category} style={{ marginBottom: "8px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "10px", marginBottom: "2px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "2px" }}>
                     <span style={{ color: "#e8f0e8" }}>{c.category}</span>
                     <span style={{ color: "#cc3333" }}>{fmtDecimal(c.amount)}</span>
                   </div>
@@ -312,7 +312,7 @@ function MonthDetail({ year, month }: { year: number; month: number }) {
                       }}
                     />
                   </div>
-                  <div style={{ fontSize: "8px", color: "#4a6a4a", marginTop: "1px" }}>
+                  <div style={{ fontSize: "12px", color: "#4a6a4a", marginTop: "1px" }}>
                     {c.transaction_count} transactions
                   </div>
                 </div>
@@ -321,14 +321,14 @@ function MonthDetail({ year, month }: { year: number; month: number }) {
 
           {incomeCategories.length > 0 && (
             <>
-              <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.12em", margin: "12px 0 8px" }}>
+              <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.12em", margin: "12px 0 8px" }}>
                 INCOME BY CATEGORY
               </div>
               {incomeCategories
                 .sort((a, b) => b.amount - a.amount)
                 .map((c) => (
                   <div key={c.category} style={{ marginBottom: "6px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "10px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px" }}>
                       <span style={{ color: "#e8f0e8" }}>{c.category}</span>
                       <span style={{ color: "#059669" }}>{fmtDecimal(c.amount)}</span>
                     </div>
@@ -340,11 +340,11 @@ function MonthDetail({ year, month }: { year: number; month: number }) {
 
         {/* Col 2: Top expenses */}
         <div style={{ borderRight: "1px solid #0f1f0f", padding: "10px 16px" }}>
-          <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.12em", marginBottom: "8px" }}>
+          <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.12em", marginBottom: "8px" }}>
             TOP EXPENSES
           </div>
           {d.top_expenses.length === 0 ? (
-            <div style={{ fontSize: "10px", color: "#4a6a4a", padding: "10px 0" }}>NONE</div>
+            <div style={{ fontSize: "12px", color: "#4a6a4a", padding: "10px 0" }}>NONE</div>
           ) : (
             d.top_expenses.map((t, i) => (
               <div
@@ -358,12 +358,12 @@ function MonthDetail({ year, month }: { year: number; month: number }) {
                 }}
               >
                 <div>
-                  <div style={{ fontSize: "10px", color: "#e8f0e8" }}>{t.name}</div>
-                  <div style={{ fontSize: "8px", color: "#4a6a4a" }}>
+                  <div style={{ fontSize: "12px", color: "#e8f0e8" }}>{t.name}</div>
+                  <div style={{ fontSize: "12px", color: "#4a6a4a" }}>
                     {new Date(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · {t.category}
                   </div>
                 </div>
-                <span style={{ fontSize: "10px", color: "#cc3333" }}>-{fmtDecimal(t.amount)}</span>
+                <span style={{ fontSize: "12px", color: "#cc3333" }}>-{fmtDecimal(t.amount)}</span>
               </div>
             ))
           )}
@@ -371,11 +371,11 @@ function MonthDetail({ year, month }: { year: number; month: number }) {
 
         {/* Col 3: Top income */}
         <div style={{ padding: "10px 16px" }}>
-          <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.12em", marginBottom: "8px" }}>
+          <div style={{ fontSize: "11px", color: "#4a6a4a", letterSpacing: "0.12em", marginBottom: "8px" }}>
             TOP INCOME
           </div>
           {d.top_income.length === 0 ? (
-            <div style={{ fontSize: "10px", color: "#4a6a4a", padding: "10px 0" }}>NONE</div>
+            <div style={{ fontSize: "12px", color: "#4a6a4a", padding: "10px 0" }}>NONE</div>
           ) : (
             d.top_income.map((t) => (
               <div
@@ -389,12 +389,12 @@ function MonthDetail({ year, month }: { year: number; month: number }) {
                 }}
               >
                 <div>
-                  <div style={{ fontSize: "10px", color: "#e8f0e8" }}>{t.name}</div>
-                  <div style={{ fontSize: "8px", color: "#4a6a4a" }}>
+                  <div style={{ fontSize: "12px", color: "#e8f0e8" }}>{t.name}</div>
+                  <div style={{ fontSize: "12px", color: "#4a6a4a" }}>
                     {new Date(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · {t.category}
                   </div>
                 </div>
-                <span style={{ fontSize: "10px", color: "#059669" }}>+{fmtDecimal(t.amount)}</span>
+                <span style={{ fontSize: "12px", color: "#059669" }}>+{fmtDecimal(t.amount)}</span>
               </div>
             ))
           )}
