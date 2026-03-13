@@ -32,6 +32,27 @@ export interface Account {
   balance: number;
 }
 
+export interface AccountDetail {
+  id: number;
+  name: string;
+  official_name: string | null;
+  type: string;
+  subtype: string | null;
+  current_balance: number | null;
+  available_balance: number | null;
+  currency: string;
+  institution_name: string | null;
+  last_synced: string | null;
+  created_at: string;
+}
+
+export interface AccountSummary {
+  total_assets: number;
+  total_liabilities: number;
+  net_worth: number;
+  account_count: number;
+}
+
 export interface NetWorthCurrent {
   total_assets: number;
   total_liabilities: number;
@@ -132,6 +153,15 @@ export const updateTransaction = (id: number, data: { notes?: string; tags?: str
   api.patch<Transaction>(`/transactions/${id}`, data).then((r) => r.data);
 
 // Accounts
+export const getAccounts = () =>
+  api.get<AccountDetail[]>("/accounts").then((r) => r.data);
+
+export const getAccountSummary = () =>
+  api.get<AccountSummary>("/accounts/summary").then((r) => r.data);
+
+export const getAccount = (id: number) =>
+  api.get<AccountDetail>(`/accounts/${id}`).then((r) => r.data);
+
 export const deleteAccount = (id: number) =>
   api.delete(`/accounts/${id}`);
 
