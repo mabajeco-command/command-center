@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useGoals, useCreateGoal } from "../hooks/useGoals";
+import { useGoals, useCreateGoal, useDeleteGoal } from "../hooks/useGoals";
 import { useBudgetSummary, useCreateBudget, useUpdateBudget, useDeleteBudget } from "../hooks/useBudgets";
 import { useNetworthCurrent } from "../hooks/useNetworth";
 import { useNavigate } from "react-router-dom";
@@ -51,6 +51,7 @@ export default function Goals() {
   const [tab, setTab] = useState<"goals" | "budgets">("goals");
   const [newGoal, setNewGoal] = useState({ name: "", target_amount: "", target_date: "", goal_type: "savings" });
   const [newBudget, setNewBudget] = useState({ category: "FOOD", monthly_limit: "" });
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editLimit, setEditLimit] = useState("");
   const [hoveredBudgetId, setHoveredBudgetId] = useState<number | null>(null);
@@ -58,6 +59,7 @@ export default function Goals() {
 
   const goals = useGoals();
   const createGoal = useCreateGoal();
+  const deleteGoalMut = useDeleteGoal();
   const networth = useNetworthCurrent();
   const budgetSummary = useBudgetSummary();
   const createBudgetMut = useCreateBudget();
@@ -195,6 +197,7 @@ export default function Goals() {
               const status = getStatusLabel(g);
               const pct = Math.min(g.progress_pct, 100);
               const remaining = g.target_amount - g.current_amount;
+              const isConfirming = confirmDeleteId === g.id;
               return (
                 <div
                   key={g.id}
@@ -202,9 +205,82 @@ export default function Goals() {
                     padding: "12px 14px",
                     borderRight: "1px solid #0f1f0f",
                     borderBottom: "1px solid #0f1f0f",
+                    position: "relative",
                   }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px" }}>
+                  {/* Delete button */}
+                  {!isConfirming && (
+                    <button
+                      onClick={() => setConfirmDeleteId(g.id)}
+                      style={{
+                        position: "absolute",
+                        top: "8px",
+                        right: "10px",
+                        fontSize: "9px",
+                        color: "#cc3333",
+                        background: "transparent",
+                        border: "1px solid #3a1a1a",
+                        padding: "1px 6px",
+                        cursor: "pointer",
+                        letterSpacing: "0.05em",
+                        opacity: 0.7,
+                      }}
+                      onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
+                      onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.7")}
+                    >
+                      ×
+                    </button>
+                  )}
+
+                  {/* Inline delete confirmation */}
+                  {isConfirming && (
+                    <div
+                      style={{
+                        position: "absolute",
+                        top: "8px",
+                        right: "10px",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        fontSize: "9px",
+                        letterSpacing: "0.05em",
+                      }}
+                    >
+                      <span style={{ color: "#cc3333" }}>CONFIRM DELETE?</span>
+                      <button
+                        onClick={() => {
+                          deleteGoalMut.mutate(g.id, {
+                            onSuccess: () => setConfirmDeleteId(null),
+                          });
+                        }}
+                        style={{
+                          fontSize: "9px",
+                          color: "#cc3333",
+                          background: "transparent",
+                          border: "1px solid #3a1a1a",
+                          padding: "1px 6px",
+                          cursor: "pointer",
+                        }}
+                      >
+                        YES
+                      </button>
+                      <button
+                        onClick={() => setConfirmDeleteId(null)}
+                        style={{
+                          fontSize: "9px",
+                          color: "#4a6a4a",
+                          background: "transparent",
+                          border: "1px solid #0f1f0f",
+                          padding: "1px 6px",
+                          cursor: "pointer",
+                        }}
+                      >
+                        NO
+                      </button>
+                    </div>
+                  )}
+
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px", paddingRight: isConfirming ? "160px" : "24px" }}>
                     <span
                       style={{
                         fontSize: "9px",
