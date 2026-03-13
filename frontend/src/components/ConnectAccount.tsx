@@ -1,14 +1,32 @@
 import { useEffect } from "react";
 import { usePlaidLink } from "../hooks/usePlaidLink";
+import type { PlaidStatus } from "../hooks/usePlaidLink";
 
 interface ConnectAccountProps {
   variant?: "default" | "cta";
 }
 
+const STATUS_COLORS: Record<string, string> = {
+  "INITIALIZING PLAID LINK...": "#4a6a4a",
+  "EXCHANGING TOKEN...": "#4a6a4a",
+  "SYNCING ACCOUNTS...": "#d4a010",
+  "CONNECTED": "#059669",
+};
+
+function StatusLine({ status }: { status: PlaidStatus }) {
+  if (!status) return null;
+  const color = STATUS_COLORS[status] || "#4a6a4a";
+  return (
+    <div style={{ fontSize: "9px", color, letterSpacing: "0.08em", marginTop: "6px" }}>
+      {status === "CONNECTED" ? "●" : "◌"} {status}
+    </div>
+  );
+}
+
 export default function ConnectAccount({
   variant = "default",
 }: ConnectAccountProps) {
-  const { open, loading, error, success, clearMessages } = usePlaidLink();
+  const { open, loading, error, success, status, clearMessages } = usePlaidLink();
 
   useEffect(() => {
     if (!success) return;
@@ -21,40 +39,60 @@ export default function ConnectAccount({
       <div style={{ textAlign: "center", padding: "40px 16px" }}>
         <div
           style={{
-            fontSize: "12px",
-            color: "#e8f0e8",
-            letterSpacing: "0.15em",
-            marginBottom: "8px",
-          }}
-        >
-          CONNECT YOUR FIRST ACCOUNT
-        </div>
-        <div
-          style={{
-            fontSize: "10px",
-            color: "#4a6a4a",
-            marginBottom: "16px",
-            maxWidth: "400px",
-            margin: "0 auto 16px",
-          }}
-        >
-          Link a bank account to start tracking balances, transactions, and net worth.
-        </div>
-        <button
-          onClick={open}
-          disabled={loading}
-          style={{
-            fontSize: "9px",
-            letterSpacing: "0.1em",
-            padding: "6px 16px",
-            color: "#059669",
             border: "1px solid #1a3a1a",
-            background: "transparent",
-            cursor: "pointer",
+            padding: "40px 20px",
+            maxWidth: "420px",
+            margin: "0 auto",
           }}
         >
-          {loading ? "CONNECTING..." : "+ CONNECT BANK ACCOUNT"}
-        </button>
+          <div
+            style={{
+              fontSize: "12px",
+              color: "#e8f0e8",
+              letterSpacing: "0.15em",
+              marginBottom: "8px",
+            }}
+          >
+            NO ACCOUNTS LINKED
+          </div>
+          <div
+            style={{
+              fontSize: "10px",
+              color: "#4a6a4a",
+              marginBottom: "16px",
+              maxWidth: "300px",
+              margin: "0 auto 16px",
+            }}
+          >
+            Connect a bank account to start tracking balances, transactions, and net worth.
+          </div>
+          <button
+            onClick={open}
+            disabled={loading}
+            style={{
+              fontSize: "9px",
+              letterSpacing: "0.1em",
+              padding: "6px 16px",
+              color: "#059669",
+              border: "1px solid #1a3a1a",
+              background: "transparent",
+              cursor: loading ? "default" : "pointer",
+            }}
+          >
+            {loading ? "INITIALIZING..." : "→ CONNECT BANK ACCOUNT"}
+          </button>
+          <StatusLine status={status} />
+          <div
+            style={{
+              fontSize: "9px",
+              color: "#4a6a4a",
+              marginTop: "12px",
+              letterSpacing: "0.05em",
+            }}
+          >
+            Sandbox: user_good / pass_good
+          </div>
+        </div>
         <Toast error={error} success={success} onDismiss={clearMessages} />
       </div>
     );
@@ -72,11 +110,12 @@ export default function ConnectAccount({
           color: "#059669",
           border: "1px solid #1a3a1a",
           background: "transparent",
-          cursor: "pointer",
+          cursor: loading ? "default" : "pointer",
         }}
       >
         {loading ? "CONNECTING..." : "+ CONNECT ACCOUNT"}
       </button>
+      <StatusLine status={status} />
       <Toast error={error} success={success} onDismiss={clearMessages} />
     </div>
   );

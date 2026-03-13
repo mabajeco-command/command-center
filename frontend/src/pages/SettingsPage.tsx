@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { syncAccounts } from "../services/api";
+import { syncAccounts, deleteAccount } from "../services/api";
 import { useNetworthCurrent } from "../hooks/useNetworth";
 import ConnectAccount from "../components/ConnectAccount";
 
@@ -25,6 +25,7 @@ const NAV_ITEMS: { id: SettingsTab; label: string; danger?: boolean }[] = [
 
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("accounts");
+  const [confirmUnlink, setConfirmUnlink] = useState<number | null>(null);
   const queryClient = useQueryClient();
 
   const networth = useNetworthCurrent();
@@ -32,6 +33,14 @@ export default function SettingsPage() {
   const sync = useMutation({
     mutationFn: syncAccounts,
     onSuccess: () => {
+      queryClient.invalidateQueries();
+    },
+  });
+
+  const unlink = useMutation({
+    mutationFn: deleteAccount,
+    onSuccess: () => {
+      setConfirmUnlink(null);
       queryClient.invalidateQueries();
     },
   });
@@ -103,43 +112,102 @@ export default function SettingsPage() {
               <div
                 key={account.account_id}
                 style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
                   padding: "8px 12px",
                   borderBottom: "1px solid #080f08",
                 }}
               >
-                <div>
-                  <div style={{ fontSize: "11px", color: "#e8f0e8" }}>{account.name}</div>
-                  <div style={{ fontSize: "9px", color: "#4a6a4a", marginTop: "2px" }}>
-                    {account.type.toUpperCase()} · LAST SYNC: JUST NOW
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    <span
+                      style={{
+                        width: "6px",
+                        height: "6px",
+                        background: sync.isPending ? "#d4a010" : "#059669",
+                        display: "inline-block",
+                      }}
+                    />
+                    <div>
+                      <div style={{ fontSize: "11px", color: "#e8f0e8" }}>{account.name}</div>
+                      <div style={{ fontSize: "9px", color: "#4a6a4a", marginTop: "2px" }}>
+                        {account.type.toUpperCase()} · {account.kind.toUpperCase()}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    <button
+                      onClick={() => sync.mutate()}
+                      disabled={sync.isPending}
+                      style={{
+                        fontSize: "9px",
+                        padding: "3px 8px",
+                        color: "#4a6a4a",
+                        border: "1px solid #1a3a1a",
+                        background: "transparent",
+                        cursor: "pointer",
+                        letterSpacing: "0.08em",
+                      }}
+                    >
+                      {sync.isPending ? "SYNCING..." : "SYNC"}
+                    </button>
+                    <button
+                      onClick={() => setConfirmUnlink(account.account_id)}
+                      style={{
+                        fontSize: "9px",
+                        padding: "3px 8px",
+                        color: "#cc3333",
+                        border: "1px solid #3a1a1a",
+                        background: "transparent",
+                        cursor: "pointer",
+                        letterSpacing: "0.08em",
+                      }}
+                    >
+                      UNLINK
+                    </button>
                   </div>
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <span
+                {confirmUnlink === account.account_id && (
+                  <div
                     style={{
-                      width: "6px",
-                      height: "6px",
-                      background: "#059669",
-                      display: "inline-block",
-                    }}
-                  />
-                  <button
-                    onClick={() => sync.mutate()}
-                    style={{
+                      marginTop: "6px",
+                      padding: "6px 8px",
+                      border: "1px solid #3a1a1a",
+                      background: "#0a0505",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
                       fontSize: "9px",
-                      padding: "3px 8px",
-                      color: "#4a6a4a",
-                      border: "1px solid #1a2a1a",
-                      background: "transparent",
-                      cursor: "pointer",
-                      letterSpacing: "0.08em",
                     }}
                   >
-                    SYNC
-                  </button>
-                </div>
+                    <span style={{ color: "#cc3333" }}>CONFIRM UNLINK?</span>
+                    <button
+                      onClick={() => unlink.mutate(account.account_id)}
+                      disabled={unlink.isPending}
+                      style={{
+                        fontSize: "9px",
+                        padding: "2px 8px",
+                        color: "#cc3333",
+                        border: "1px solid #3a1a1a",
+                        background: "transparent",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {unlink.isPending ? "REMOVING..." : "YES"}
+                    </button>
+                    <button
+                      onClick={() => setConfirmUnlink(null)}
+                      style={{
+                        fontSize: "9px",
+                        padding: "2px 8px",
+                        color: "#4a6a4a",
+                        border: "1px solid #0f1f0f",
+                        background: "transparent",
+                        cursor: "pointer",
+                      }}
+                    >
+                      NO
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
             {allAccounts.length === 0 && (

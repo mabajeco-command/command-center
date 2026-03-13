@@ -9,6 +9,7 @@ from app.models.account import Account
 from app.models.institution import Institution
 from app.models.transaction import Transaction
 from app.services import plaid_service
+from app.services.networth_service import take_snapshot
 
 router = APIRouter(prefix="/plaid", tags=["plaid"])
 
@@ -114,6 +115,53 @@ def exchange_token(body: ExchangeTokenRequest, db: Session = Depends(get_db)):
             linked += 1
 
     db.commit()
+
+    # ── Fetch initial transactions (90 days) ────────────────────────
+    try:
+        end_dt = date.today()
+        start_dt = end_dt - timedelta(days=90)
+        txns = plaid_service.fetch_transactions(access_token, start_dt, end_dt)
+
+        acct_id_map = {
+            a.plaid_account_id: a.id
+            for a in db.query(Account)
+            .filter(Account.plaid_access_token == access_token)
+            .all()
+        }
+
+        for t in txns:
+            db_account_id = acct_id_map.get(t["account_id"])
+            if not db_account_id:
+                continue
+            existing_tx = (
+                db.query(Transaction)
+                .filter_by(plaid_transaction_id=t["transaction_id"])
+                .first()
+            )
+            if not existing_tx:
+                db.add(
+                    Transaction(
+                        account_id=db_account_id,
+                        plaid_transaction_id=t["transaction_id"],
+                        amount=t["amount"],
+                        date=t["date"],
+                        name=t["name"],
+                        merchant_name=t["merchant_name"],
+                        category=t["category"],
+                        subcategory=t["subcategory"],
+                        pending=t["pending"],
+                    )
+                )
+        db.commit()
+    except Exception:
+        pass  # Transaction fetch is best-effort on initial connect
+
+    # ── Take initial net worth snapshot ──────────────────────────────
+    try:
+        take_snapshot(db)
+    except Exception:
+        pass
+
     return ExchangeTokenResponse(
         institution=institution.name, accounts_linked=linked
     )

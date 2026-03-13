@@ -2,12 +2,21 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { usePlaidLink as usePlaidLinkLib } from "react-plaid-link";
 import { useQueryClient } from "@tanstack/react-query";
 import api from "../services/api";
+import { syncAccounts } from "../services/api";
+
+export type PlaidStatus =
+  | "INITIALIZING PLAID LINK..."
+  | "EXCHANGING TOKEN..."
+  | "SYNCING ACCOUNTS..."
+  | "CONNECTED"
+  | null;
 
 interface UsePlaidLinkReturn {
   open: () => void;
   loading: boolean;
   error: string | null;
   success: string | null;
+  status: PlaidStatus;
   clearMessages: () => void;
 }
 
@@ -16,34 +25,54 @@ export function usePlaidLink(): UsePlaidLinkReturn {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [status, setStatus] = useState<PlaidStatus>(null);
   const pendingOpen = useRef(false);
   const queryClient = useQueryClient();
 
   const clearMessages = useCallback(() => {
     setError(null);
     setSuccess(null);
+    setStatus(null);
   }, []);
 
   const onSuccess = useCallback(
     async (publicToken: string, metadata: any) => {
       setLoading(true);
       setError(null);
+
       try {
+        // Step 1: Exchange token (also fetches 90 days of transactions + snapshot)
+        setStatus("EXCHANGING TOKEN...");
         const res = await api.post("/plaid/exchange-token", {
           public_token: publicToken,
           institution_id: metadata.institution?.institution_id ?? "",
         });
+
+        // Step 2: Sync accounts (fetches latest balances)
+        setStatus("SYNCING ACCOUNTS...");
+        try {
+          await syncAccounts();
+        } catch {
+          // Sync is best-effort — exchange already pulled data
+        }
+
+        // Step 3: Done
+        setStatus("CONNECTED");
         setSuccess(
           `Connected ${res.data.institution} — ${res.data.accounts_linked} account(s) linked`
         );
+
+        // Invalidate all data queries
         queryClient.invalidateQueries({ queryKey: ["accounts"] });
         queryClient.invalidateQueries({ queryKey: ["networth"] });
         queryClient.invalidateQueries({ queryKey: ["transactions"] });
+        queryClient.invalidateQueries({ queryKey: ["tx-summary"] });
         queryClient.invalidateQueries({ queryKey: ["goals"] });
       } catch (err: any) {
         const msg =
           err.response?.data?.detail || err.message || "Failed to link account";
         setError(msg);
+        setStatus(null);
       } finally {
         setLoading(false);
         setLinkToken(null);
@@ -55,6 +84,7 @@ export function usePlaidLink(): UsePlaidLinkReturn {
   const onExit = useCallback(() => {
     setLinkToken(null);
     setLoading(false);
+    setStatus(null);
     pendingOpen.current = false;
   }, []);
 
@@ -69,6 +99,7 @@ export function usePlaidLink(): UsePlaidLinkReturn {
     if (linkToken && ready && pendingOpen.current) {
       pendingOpen.current = false;
       setLoading(false);
+      setStatus(null);
       open();
     }
   }, [linkToken, ready, open]);
@@ -77,6 +108,7 @@ export function usePlaidLink(): UsePlaidLinkReturn {
     setLoading(true);
     setError(null);
     setSuccess(null);
+    setStatus("INITIALIZING PLAID LINK...");
     pendingOpen.current = true;
     try {
       const res = await api.post("/plaid/link-token");
@@ -86,8 +118,13 @@ export function usePlaidLink(): UsePlaidLinkReturn {
         err.response?.data?.detail ||
         err.message ||
         "Failed to create link token";
-      setError(msg);
+      setError(
+        msg.includes("Network Error")
+          ? "ERROR: BACKEND OFFLINE — START SERVER ON PORT 8101"
+          : `ERROR: COULD NOT INITIALIZE — ${msg}`
+      );
       setLoading(false);
+      setStatus(null);
       pendingOpen.current = false;
     }
   }, []);
@@ -97,6 +134,7 @@ export function usePlaidLink(): UsePlaidLinkReturn {
     loading,
     error,
     success,
+    status,
     clearMessages,
   };
 }

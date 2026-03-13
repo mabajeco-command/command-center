@@ -1,11 +1,13 @@
 from fastapi import APIRouter
 
+from app.api.v1.accounts import router as accounts_router
 from app.api.v1.goals import router as goals_router
 from app.api.v1.networth import router as networth_router
 from app.api.v1.plaid import router as plaid_router
 from app.api.v1.transactions import router as transactions_router
 
 router = APIRouter(prefix="/api/v1")
+router.include_router(accounts_router)
 router.include_router(plaid_router)
 router.include_router(transactions_router)
 router.include_router(networth_router)

@@ -131,6 +131,10 @@ export const getTransactionSummary = (start_date: string, end_date: string, acco
 export const updateTransaction = (id: number, data: { notes?: string; tags?: string; category?: string }) =>
   api.patch<Transaction>(`/transactions/${id}`, data).then((r) => r.data);
 
+// Accounts
+export const deleteAccount = (id: number) =>
+  api.delete(`/accounts/${id}`);
+
 // Goals
 export const getGoals = (params?: { status?: string; goal_type?: string }) =>
   api.get<Goal[]>("/goals", { params }).then((r) => r.data);
