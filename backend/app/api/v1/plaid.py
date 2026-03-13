@@ -10,6 +10,7 @@ from app.models.institution import Institution
 from app.models.transaction import Transaction
 from app.services import plaid_service
 from app.services.categorization_service import categorize_transaction
+from app.services.investment_service import sync_investments
 from app.services.networth_service import take_snapshot
 
 router = APIRouter(prefix="/plaid", tags=["plaid"])
@@ -158,6 +159,18 @@ def exchange_token(body: ExchangeTokenRequest, db: Session = Depends(get_db)):
     except Exception:
         pass  # Transaction fetch is best-effort on initial connect
 
+    # ── Sync investment holdings (best-effort) ─────────────────────────
+    try:
+        acct_id_map = {
+            a.plaid_account_id: a.id
+            for a in db.query(Account)
+            .filter(Account.plaid_access_token == access_token)
+            .all()
+        }
+        sync_investments(access_token, acct_id_map, db)
+    except Exception:
+        pass
+
     # ── Take initial net worth snapshot ──────────────────────────────
     try:
         take_snapshot(db)
@@ -240,4 +253,13 @@ def sync_accounts(db: Session = Depends(get_db)):
                 total_txns += 1
 
     db.commit()
+
+    # ── Sync investment holdings ──────────────────────────────────
+    for access_token, accts in token_accounts.items():
+        try:
+            acct_id_map = {a.plaid_account_id: a.id for a in accts}
+            sync_investments(access_token, acct_id_map, db)
+        except Exception:
+            pass
+
     return SyncResponse(accounts_updated=total_updated, transactions_added=total_txns)

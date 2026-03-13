@@ -5,6 +5,7 @@ from app.models.net_worth_snapshot import NetWorthSnapshot
 from app.models.goal import Goal
 from app.models.budget import Budget
 from app.models.watchlist import WatchlistItem
+from app.models.investment_holding import InvestmentHolding
 
 __all__ = [
     "Institution",
@@ -14,4 +15,5 @@ __all__ = [
     "Goal",
     "Budget",
     "WatchlistItem",
+    "InvestmentHolding",
 ]

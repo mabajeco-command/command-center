@@ -13,6 +13,7 @@ from plaid.model.products import Products
 from plaid.model.accounts_get_request import AccountsGetRequest
 from plaid.model.transactions_get_request import TransactionsGetRequest
 from plaid.model.transactions_get_request_options import TransactionsGetRequestOptions
+from plaid.model.investments_holdings_get_request import InvestmentsHoldingsGetRequest
 
 from app.core.config import settings
 
@@ -42,7 +43,7 @@ def create_link_token(user_id: str) -> str:
     request = LinkTokenCreateRequest(
         user=LinkTokenCreateRequestUser(client_user_id=user_id),
         client_name="Mabaje Command Center",
-        products=[Products("transactions")],
+        products=[Products("transactions"), Products("investments")],
         country_codes=[CountryCode("US")],
         language="en",
     )
@@ -121,6 +122,52 @@ def fetch_transactions(
         }
         for t in transactions
     ]
+
+
+def fetch_investment_holdings(access_token: str) -> dict:
+    """Fetch investment holdings and securities for the given access token."""
+    request = InvestmentsHoldingsGetRequest(access_token=access_token)
+    response = client.investments_holdings_get(request)
+
+    # Build a security lookup by security_id
+    securities = {}
+    for s in response.get("securities", []):
+        securities[s["security_id"]] = {
+            "security_id": s["security_id"],
+            "ticker": s.get("ticker_symbol"),
+            "name": s.get("name", "Unknown"),
+            "type": s.get("type", "other"),
+        }
+
+    holdings = []
+    for h in response.get("holdings", []):
+        sec = securities.get(h["security_id"], {})
+        quantity = float(h.get("quantity", 0))
+        price = float(h.get("institution_price", 0))
+        value = float(h.get("institution_value", quantity * price))
+        cost_basis = float(h["cost_basis"]) if h.get("cost_basis") is not None else None
+
+        gain_loss = None
+        gain_loss_pct = None
+        if cost_basis is not None and cost_basis > 0:
+            gain_loss = round(value - cost_basis, 2)
+            gain_loss_pct = round((gain_loss / cost_basis) * 100, 2)
+
+        holdings.append({
+            "account_id": h["account_id"],
+            "security_id": h["security_id"],
+            "ticker": sec.get("ticker"),
+            "name": sec.get("name", "Unknown"),
+            "type": sec.get("type", "other"),
+            "quantity": quantity,
+            "price": price,
+            "value": value,
+            "cost_basis": cost_basis,
+            "gain_loss": gain_loss,
+            "gain_loss_pct": gain_loss_pct,
+        })
+
+    return {"holdings": holdings, "accounts": response.get("accounts", [])}
 
 
 def fetch_institution(institution_id: str) -> dict:

@@ -8,6 +8,7 @@ const navItems = [
   { to: "/networth", label: "NET WORTH" },
   { to: "/goals", label: "GOALS" },
   { to: "/debt", label: "DEBT" },
+  { to: "/investments", label: "INVESTMENTS" },
   { to: "/markets", label: "MARKETS" },
   { to: "/advisor", label: "AI ADVISOR", isAI: true },
   { to: "/settings", label: "SETTINGS" },

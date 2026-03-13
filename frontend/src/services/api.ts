@@ -778,3 +778,58 @@ export const getRetirementAIAnalysis = (data: {
   needed_monthly_contribution: number;
   contribution_gap: number;
 }) => api.post<RetirementAIAnalysis>("/retirement/ai-analysis", data).then((r) => r.data);
+
+// Investments
+export interface InvestmentHolding {
+  ticker: string | null;
+  name: string;
+  type: string;
+  value: number;
+  quantity: number;
+  price: number;
+  cost_basis: number | null;
+  gain_loss: number | null;
+  gain_loss_pct: number | null;
+  account: string;
+  weight: number;
+}
+
+export interface HoldingsResponse {
+  holdings: InvestmentHolding[];
+  total_portfolio_value: number;
+  total_gain_loss: number;
+  total_gain_loss_pct: number;
+}
+
+export interface AllocationEntry {
+  value: number;
+  pct: number;
+  target: number;
+}
+
+export interface AllocationResponse {
+  allocation: Record<string, AllocationEntry>;
+  target_allocation: string;
+  user_age: number;
+  rebalancing_needed: boolean;
+  drift_threshold_exceeded: string[];
+}
+
+export interface PortfolioAnalysis {
+  analysis: string;
+  recommendations: string[];
+  risk_flags: string[];
+  tokens_used?: number;
+}
+
+export const getInvestmentHoldings = () =>
+  api.get<HoldingsResponse>("/investments/holdings").then((r) => r.data);
+
+export const getInvestmentAllocation = (user_age?: number) =>
+  api.get<AllocationResponse>("/investments/allocation", { params: user_age ? { user_age } : {} }).then((r) => r.data);
+
+export const getPortfolioAnalysis = (user_age?: number) =>
+  api.get<PortfolioAnalysis>("/investments/analysis", { params: user_age ? { user_age } : {} }).then((r) => r.data);
+
+export const syncInvestments = () =>
+  api.post<{ holdings_synced: number }>("/investments/sync").then((r) => r.data);
