@@ -1,35 +1,8 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import api from "../services/api";
-
-interface Transaction {
-  id: number;
-  account_id: number;
-  amount: number;
-  date: string;
-  name: string;
-  merchant_name: string | null;
-  category: string | null;
-  subcategory: string | null;
-  pending: boolean;
-  notes: string | null;
-  tags: string | null;
-}
-
-interface TransactionPage {
-  items: Transaction[];
-  total: number;
-  page: number;
-  limit: number;
-  pages: number;
-}
-
-interface TransactionSummary {
-  total_income: number;
-  total_spending: number;
-  net: number;
-  transaction_count: number;
-}
+import { useTransactions, useTransactionSummary, useUpdateTransaction } from "../hooks/useTransactions";
+import { useNetworthCurrent } from "../hooks/useNetworth";
+import { useNavigate } from "react-router-dom";
+import type { Transaction } from "../services/api";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -51,26 +24,37 @@ function getCategoryStyle(cat: string) {
   return CATEGORY_COLORS[cat] || { text: "#4a6a4a", border: "#0f1f0f" };
 }
 
+function getMonthRange() {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), 1);
+  const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  return {
+    start_date: start.toISOString().split("T")[0],
+    end_date: end.toISOString().split("T")[0],
+  };
+}
+
 export default function Transactions() {
   const [filter, setFilter] = useState<"all" | "income" | "expenses">("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [editNotes, setEditNotes] = useState("");
+  const [editTags, setEditTags] = useState("");
+  const navigate = useNavigate();
+  const { start_date, end_date } = getMonthRange();
 
-  const transactions = useQuery<TransactionPage>({
-    queryKey: ["transactions", filter, search, page],
-    queryFn: () => {
-      const params: Record<string, any> = { page, limit: 20 };
-      if (search) params.search = search;
-      if (filter === "income") params.category = "Income";
-      return api.get("/transactions", { params }).then((r) => r.data);
-    },
+  const networth = useNetworthCurrent();
+  const updateTx = useUpdateTransaction();
+
+  const transactions = useTransactions({
+    page,
+    limit: 20,
+    ...(search ? { search } : {}),
+    ...(filter === "income" ? { category: "Income" } : {}),
   });
 
-  const summary = useQuery<TransactionSummary>({
-    queryKey: ["transactions", "summary"],
-    queryFn: () => api.get("/transactions/summary").then((r) => r.data),
-  });
+  const summary = useTransactionSummary(start_date, end_date);
 
   const items = transactions.data?.items ?? [];
   const filteredItems =
@@ -81,6 +65,55 @@ export default function Transactions() {
       : items;
 
   const selected = filteredItems.find((t) => t.id === selectedId);
+
+  const handleSelect = (t: Transaction) => {
+    setSelectedId(t.id);
+    setEditNotes(t.notes || "");
+    setEditTags(t.tags || "");
+  };
+
+  const handleSaveNotes = () => {
+    if (!selectedId) return;
+    updateTx.mutate({ id: selectedId, data: { notes: editNotes || undefined } });
+  };
+
+  const handleSaveTags = () => {
+    if (!selectedId) return;
+    updateTx.mutate({ id: selectedId, data: { tags: editTags || undefined } });
+  };
+
+  // Empty state
+  const hasAccounts = networth.data &&
+    (networth.data.breakdown.assets.length > 0 || networth.data.breakdown.liabilities.length > 0);
+
+  if (networth.isSuccess && !hasAccounts) {
+    return (
+      <div style={{ padding: "60px 16px", textAlign: "center" }}>
+        <div style={{ border: "1px solid #1a3a1a", padding: "40px 20px", maxWidth: "400px", margin: "0 auto" }}>
+          <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "#e8f0e8", marginBottom: "8px" }}>
+            NO ACCOUNTS LINKED
+          </div>
+          <div style={{ fontSize: "10px", color: "#4a6a4a", marginBottom: "16px" }}>
+            Connect a bank account in Settings to start tracking your finances.
+          </div>
+          <button
+            onClick={() => navigate("/settings")}
+            style={{
+              fontSize: "9px",
+              letterSpacing: "0.1em",
+              padding: "6px 16px",
+              color: "#059669",
+              border: "1px solid #1a3a1a",
+              background: "transparent",
+              cursor: "pointer",
+            }}
+          >
+            → GO TO SETTINGS
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -159,11 +192,25 @@ export default function Transactions() {
             <span style={{ textAlign: "right" }}>STATUS</span>
           </div>
 
+          {/* Loading */}
+          {transactions.isLoading && (
+            <div style={{ padding: "40px 16px", textAlign: "center", color: "#4a6a4a", fontSize: "10px" }}>
+              FETCHING TRANSACTIONS...
+            </div>
+          )}
+
+          {/* Error */}
+          {transactions.isError && (
+            <div style={{ padding: "40px 16px", textAlign: "center", color: "#cc3333", fontSize: "10px" }}>
+              ERROR: FAILED TO LOAD TRANSACTIONS
+            </div>
+          )}
+
           {/* Rows */}
-          {filteredItems.map((t) => (
+          {!transactions.isLoading && !transactions.isError && filteredItems.map((t) => (
             <div
               key={t.id}
-              onClick={() => setSelectedId(t.id)}
+              onClick={() => handleSelect(t)}
               style={{
                 display: "grid",
                 gridTemplateColumns: "80px 1fr 120px 100px 90px 70px",
@@ -225,7 +272,7 @@ export default function Transactions() {
             </div>
           ))}
 
-          {filteredItems.length === 0 && (
+          {!transactions.isLoading && !transactions.isError && filteredItems.length === 0 && (
             <div
               style={{
                 padding: "40px 16px",
@@ -312,8 +359,56 @@ export default function Transactions() {
               {selected.category && (
                 <DetailRow label="CATEGORY" value={selected.category.toUpperCase()} />
               )}
-              {selected.notes && (
-                <DetailRow label="NOTES" value={selected.notes} />
+
+              {/* Editable notes */}
+              <div style={{ marginBottom: "8px" }}>
+                <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "2px" }}>
+                  NOTES
+                </div>
+                <input
+                  type="text"
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  onBlur={handleSaveNotes}
+                  placeholder="Add notes..."
+                  style={{
+                    width: "100%",
+                    background: "#000000",
+                    border: "1px solid #0f1f0f",
+                    color: "#e8f0e8",
+                    fontSize: "10px",
+                    padding: "3px 6px",
+                  }}
+                />
+              </div>
+
+              {/* Editable tags */}
+              <div style={{ marginBottom: "8px" }}>
+                <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.1em", marginBottom: "2px" }}>
+                  TAGS
+                </div>
+                <input
+                  type="text"
+                  value={editTags}
+                  onChange={(e) => setEditTags(e.target.value)}
+                  onBlur={handleSaveTags}
+                  placeholder="Add tags..."
+                  style={{
+                    width: "100%",
+                    background: "#000000",
+                    border: "1px solid #0f1f0f",
+                    color: "#e8f0e8",
+                    fontSize: "10px",
+                    padding: "3px 6px",
+                  }}
+                />
+              </div>
+
+              {updateTx.isPending && (
+                <div style={{ fontSize: "9px", color: "#4a6a4a" }}>SAVING...</div>
+              )}
+              {updateTx.isSuccess && (
+                <div style={{ fontSize: "9px", color: "#059669" }}>SAVED</div>
               )}
             </div>
           ) : (
@@ -345,7 +440,13 @@ export default function Transactions() {
         }}
       >
         <span>
-          {summary.data ? `${summary.data.transaction_count} TRANSACTIONS` : "—"}
+          {summary.isLoading
+            ? "FETCHING..."
+            : summary.isError
+            ? "ERROR"
+            : summary.data
+            ? `${summary.data.transaction_count} TRANSACTIONS`
+            : "—"}
         </span>
         <div style={{ display: "flex", gap: "16px" }}>
           <span>

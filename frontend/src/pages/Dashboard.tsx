@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import {
   LineChart,
   Line,
@@ -6,68 +5,11 @@ import {
   YAxis,
   ResponsiveContainer,
 } from "recharts";
-import api from "../services/api";
+import { useNetworthCurrent, useNetworthHistory } from "../hooks/useNetworth";
+import { useTransactions, useTransactionSummary } from "../hooks/useTransactions";
+import { useGoals } from "../hooks/useGoals";
 import ConnectAccount from "../components/ConnectAccount";
-
-// ── Types ──────────────────────────────────────────────────────────
-
-interface NetWorthCurrent {
-  total_assets: number;
-  total_liabilities: number;
-  net_worth: number;
-  breakdown: {
-    assets: { account_id: number; name: string; type: string; balance: number }[];
-    liabilities: { account_id: number; name: string; type: string; balance: number }[];
-  };
-}
-
-interface NetWorthSnapshot {
-  id: number;
-  date: string;
-  total_assets: number;
-  total_liabilities: number;
-  net_worth: number;
-}
-
-interface Transaction {
-  id: number;
-  account_id: number;
-  amount: number;
-  date: string;
-  name: string;
-  merchant_name: string | null;
-  category: string | null;
-  pending: boolean;
-}
-
-interface TransactionPage {
-  items: Transaction[];
-  total: number;
-  page: number;
-  limit: number;
-  pages: number;
-}
-
-interface TransactionSummary {
-  start_date: string;
-  end_date: string;
-  total_income: number;
-  total_spending: number;
-  net: number;
-  transaction_count: number;
-}
-
-interface Goal {
-  id: number;
-  name: string;
-  description: string | null;
-  goal_type: string;
-  target_amount: number;
-  current_amount: number;
-  target_date: string | null;
-  status: string;
-  progress_pct: number;
-}
+import { useNavigate } from "react-router-dom";
 
 // ── Helpers ────────────────────────────────────────────────────────
 
@@ -128,40 +70,33 @@ function PanelHeader({
   );
 }
 
+function SectionLoading({ label }: { label: string }) {
+  return (
+    <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "10px", textAlign: "center" }}>
+      FETCHING {label}...
+    </div>
+  );
+}
+
+function SectionError({ label }: { label: string }) {
+  return (
+    <div style={{ padding: "20px 0", color: "#cc3333", fontSize: "10px", textAlign: "center" }}>
+      ERROR: FAILED TO LOAD {label}
+    </div>
+  );
+}
+
 // ── Main Dashboard ─────────────────────────────────────────────────
 
 export default function Dashboard() {
   const { start_date, end_date } = getMonthRange();
+  const navigate = useNavigate();
 
-  const networth = useQuery<NetWorthCurrent>({
-    queryKey: ["networth", "current"],
-    queryFn: () => api.get("/networth/current").then((r) => r.data),
-  });
-
-  const history = useQuery<NetWorthSnapshot[]>({
-    queryKey: ["networth", "history", "30d"],
-    queryFn: () =>
-      api.get("/networth/history", { params: { period: "30d" } }).then((r) => r.data),
-  });
-
-  const transactions = useQuery<TransactionPage>({
-    queryKey: ["transactions", "recent"],
-    queryFn: () =>
-      api.get("/transactions", { params: { limit: 8 } }).then((r) => r.data),
-  });
-
-  const cashFlow = useQuery<TransactionSummary>({
-    queryKey: ["transactions", "summary", start_date],
-    queryFn: () =>
-      api
-        .get("/transactions/summary", { params: { start_date, end_date } })
-        .then((r) => r.data),
-  });
-
-  const goals = useQuery<Goal[]>({
-    queryKey: ["goals"],
-    queryFn: () => api.get("/goals").then((r) => r.data),
-  });
+  const networth = useNetworthCurrent();
+  const history = useNetworthHistory("30d");
+  const transactions = useTransactions({ limit: 8 });
+  const cashFlow = useTransactionSummary(start_date, end_date);
+  const goals = useGoals();
 
   const nw = networth.data;
   const cf = cashFlow.data;
@@ -180,10 +115,12 @@ export default function Dashboard() {
 
   const activeGoals = (goals.data ?? []).filter((g) => g.status === "active");
 
-  // If no accounts connected
-  if (networth.isError) {
+  const hasAccounts = nw && (nw.breakdown.assets.length > 0 || nw.breakdown.liabilities.length > 0);
+
+  // Empty state: no accounts
+  if (networth.isSuccess && !hasAccounts) {
     return (
-      <div style={{ padding: "40px 16px", textAlign: "center" }}>
+      <div style={{ padding: "60px 16px", textAlign: "center" }}>
         <ConnectAccount variant="cta" />
       </div>
     );
@@ -201,28 +138,32 @@ export default function Dashboard() {
       >
         <MetricCell
           label="NET WORTH"
-          value={nw ? fmt(nw.net_worth) : "—"}
+          value={networth.isLoading ? "..." : nw ? fmt(nw.net_worth) : "—"}
           change={networthChange}
           changeLabel="30D"
           color="#059669"
+          isError={networth.isError}
         />
         <MetricCell
           label="TOTAL ASSETS"
-          value={nw ? fmt(nw.total_assets) : "—"}
+          value={networth.isLoading ? "..." : nw ? fmt(nw.total_assets) : "—"}
           color="#d4a010"
+          isError={networth.isError}
         />
         <MetricCell
           label="LIABILITIES"
-          value={nw ? fmt(nw.total_liabilities) : "—"}
+          value={networth.isLoading ? "..." : nw ? fmt(nw.total_liabilities) : "—"}
           color="#cc3333"
+          isError={networth.isError}
         />
         <MetricCell
           label="CASH FLOW"
-          value={cf ? fmt(cf.total_income - cf.total_spending) : "—"}
+          value={cashFlow.isLoading ? "..." : cf ? fmt(cf.total_income - cf.total_spending) : "—"}
           change={cf ? cf.total_income - cf.total_spending : null}
           changeLabel="MTD"
           color="#059669"
           noBorder
+          isError={cashFlow.isError}
         />
       </div>
 
@@ -238,7 +179,11 @@ export default function Dashboard() {
         <div style={{ borderRight: "1px solid #0f1f0f" }}>
           <PanelHeader title="NET WORTH // 30D TREND" right={nw ? fmt(nw.net_worth) : ""} />
           <div style={{ padding: "8px 0" }}>
-            {chartData.length > 0 ? (
+            {history.isLoading ? (
+              <SectionLoading label="CHART DATA" />
+            ) : history.isError ? (
+              <SectionError label="CHART DATA" />
+            ) : chartData.length > 0 ? (
               <ResponsiveContainer width="100%" height={160}>
                 <LineChart data={chartData}>
                   <XAxis
@@ -283,9 +228,13 @@ export default function Dashboard() {
           {/* Accounts breakdown */}
           <PanelHeader
             title="ACCOUNTS"
-            right={nw ? `${(nw.breakdown.assets.length + nw.breakdown.liabilities.length)} LINKED` : ""}
+            right={nw ? `${nw.breakdown.assets.length + nw.breakdown.liabilities.length} LINKED` : ""}
           />
-          {nw && (
+          {networth.isLoading ? (
+            <SectionLoading label="ACCOUNTS" />
+          ) : networth.isError ? (
+            <SectionError label="ACCOUNTS" />
+          ) : nw ? (
             <div style={{ padding: "4px 12px" }}>
               {nw.breakdown.assets.map((a) => (
                 <AccountRow key={a.account_id} name={a.name} balance={a.balance} type="asset" total={nw.total_assets} />
@@ -294,7 +243,7 @@ export default function Dashboard() {
                 <AccountRow key={l.account_id} name={l.name} balance={l.balance} type="liability" total={nw.total_liabilities} />
               ))}
             </div>
-          )}
+          ) : null}
         </div>
 
         {/* Col 2: Transactions + Goals */}
@@ -304,45 +253,50 @@ export default function Dashboard() {
             right={transactions.data ? `${transactions.data.total} TOTAL` : ""}
           />
           <div style={{ padding: "0 12px" }}>
-            {(transactions.data?.items ?? []).map((t) => (
-              <div
-                key={t.id}
-                style={{
-                  borderBottom: "1px solid #080f08",
-                  padding: "6px 0",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                }}
-              >
-                <div>
-                  <div style={{ fontSize: "11px", color: "#e8f0e8" }}>
-                    {t.merchant_name || t.name}
-                  </div>
-                  <div style={{ fontSize: "9px", color: "#4a6a4a" }}>
-                    {new Date(t.date).toLocaleDateString("en-US", {
-                      month: "short",
-                      day: "numeric",
-                    })}
-                    {t.category && ` · ${t.category}`}
-                    {t.pending && " · PENDING"}
-                  </div>
-                </div>
-                <span
+            {transactions.isLoading ? (
+              <SectionLoading label="TRANSACTIONS" />
+            ) : transactions.isError ? (
+              <SectionError label="TRANSACTIONS" />
+            ) : (transactions.data?.items ?? []).length === 0 ? (
+              <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "10px", textAlign: "center" }}>
+                NO TRANSACTIONS YET — CONNECT AN ACCOUNT
+              </div>
+            ) : (
+              (transactions.data?.items ?? []).map((t) => (
+                <div
+                  key={t.id}
                   style={{
-                    fontSize: "11px",
-                    color: t.amount > 0 ? "#cc3333" : "#059669",
+                    borderBottom: "1px solid #080f08",
+                    padding: "6px 0",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
                   }}
                 >
-                  {t.amount > 0 ? "-" : "+"}
-                  {fmtDecimal(Math.abs(t.amount))}
-                </span>
-              </div>
-            ))}
-            {(!transactions.data?.items || transactions.data.items.length === 0) && (
-              <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "10px", textAlign: "center" }}>
-                NO TRANSACTIONS
-              </div>
+                  <div>
+                    <div style={{ fontSize: "11px", color: "#e8f0e8" }}>
+                      {t.merchant_name || t.name}
+                    </div>
+                    <div style={{ fontSize: "9px", color: "#4a6a4a" }}>
+                      {new Date(t.date).toLocaleDateString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                      })}
+                      {t.category && ` · ${t.category}`}
+                      {t.pending && " · PENDING"}
+                    </div>
+                  </div>
+                  <span
+                    style={{
+                      fontSize: "11px",
+                      color: t.amount > 0 ? "#cc3333" : "#059669",
+                    }}
+                  >
+                    {t.amount > 0 ? "-" : "+"}
+                    {fmtDecimal(Math.abs(t.amount))}
+                  </span>
+                </div>
+              ))
             )}
           </div>
 
@@ -353,51 +307,62 @@ export default function Dashboard() {
             rightColor="#d4a010"
           />
           <div style={{ padding: "4px 12px" }}>
-            {activeGoals.map((g) => {
-              const pct = Math.min(g.progress_pct, 100);
-              const color =
-                g.goal_type === "debt_payoff"
-                  ? "#cc3333"
-                  : g.goal_type === "investment"
-                  ? "#d4a010"
-                  : "#059669";
-              return (
-                <div key={g.id} style={{ marginBottom: "8px" }}>
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      fontSize: "10px",
-                      marginBottom: "3px",
-                    }}
-                  >
-                    <span style={{ color: "#4a6a4a" }}>{g.name}</span>
-                    <span style={{ color: "#e8f0e8" }}>
-                      {fmt(g.current_amount)} / {fmt(g.target_amount)}
-                    </span>
-                  </div>
-                  <div
-                    style={{
-                      height: "5px",
-                      background: "#080f08",
-                      border: "1px solid #0f1f0f",
-                    }}
-                  >
+            {goals.isLoading ? (
+              <SectionLoading label="GOALS" />
+            ) : goals.isError ? (
+              <SectionError label="GOALS" />
+            ) : activeGoals.length === 0 ? (
+              <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "10px", textAlign: "center" }}>
+                NO ACTIVE GOALS —{" "}
+                <span
+                  onClick={() => navigate("/goals")}
+                  style={{ color: "#059669", cursor: "pointer" }}
+                >
+                  ADD ONE IN GOALS
+                </span>
+              </div>
+            ) : (
+              activeGoals.map((g) => {
+                const pct = Math.min(g.progress_pct, 100);
+                const color =
+                  g.goal_type === "debt_payoff"
+                    ? "#cc3333"
+                    : g.goal_type === "investment"
+                    ? "#d4a010"
+                    : "#059669";
+                return (
+                  <div key={g.id} style={{ marginBottom: "8px" }}>
                     <div
                       style={{
-                        height: "100%",
-                        width: `${pct}%`,
-                        background: color,
+                        display: "flex",
+                        justifyContent: "space-between",
+                        fontSize: "10px",
+                        marginBottom: "3px",
                       }}
-                    />
+                    >
+                      <span style={{ color: "#4a6a4a" }}>{g.name}</span>
+                      <span style={{ color: "#e8f0e8" }}>
+                        {fmt(g.current_amount)} / {fmt(g.target_amount)}
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        height: "5px",
+                        background: "#080f08",
+                        border: "1px solid #0f1f0f",
+                      }}
+                    >
+                      <div
+                        style={{
+                          height: "100%",
+                          width: `${pct}%`,
+                          background: color,
+                        }}
+                      />
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-            {activeGoals.length === 0 && (
-              <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "10px", textAlign: "center" }}>
-                NO ACTIVE GOALS
-              </div>
+                );
+              })
             )}
           </div>
         </div>
@@ -417,34 +382,42 @@ export default function Dashboard() {
             }}
           >
             <span>AI ADVISOR // INSIGHTS</span>
-            <span style={{ color: "#7a6020" }}>3 NEW</span>
+            <span style={{ color: "#7a6020" }}>{hasAccounts ? "3 NEW" : "—"}</span>
           </div>
           <div style={{ padding: "0 12px" }}>
-            <InsightRow
-              tag="[!]"
-              tagColor="#d4a010"
-              text="Monthly spending up 12% vs prior period. Subscription costs driving increase."
-            />
-            <InsightRow
-              tag="[+]"
-              tagColor="#059669"
-              text="Emergency fund on track — projected to hit target by Q3."
-            />
-            <InsightRow
-              tag="[?]"
-              tagColor="#3d7ab8"
-              text="Consider consolidating checking accounts to reduce fee exposure."
-            />
-            <InsightRow
-              tag="[↑]"
-              tagColor="#059669"
-              text="Net worth grew 3.2% this month. Strongest growth in savings category."
-            />
-            <InsightRow
-              tag="[!]"
-              tagColor="#d4a010"
-              text="Credit card balance approaching 30% utilization threshold."
-            />
+            {hasAccounts ? (
+              <>
+                <InsightRow
+                  tag="[!]"
+                  tagColor="#d4a010"
+                  text="Monthly spending up 12% vs prior period. Subscription costs driving increase."
+                />
+                <InsightRow
+                  tag="[+]"
+                  tagColor="#059669"
+                  text="Emergency fund on track — projected to hit target by Q3."
+                />
+                <InsightRow
+                  tag="[?]"
+                  tagColor="#3d7ab8"
+                  text="Consider consolidating checking accounts to reduce fee exposure."
+                />
+                <InsightRow
+                  tag="[↑]"
+                  tagColor="#059669"
+                  text="Net worth grew 3.2% this month. Strongest growth in savings category."
+                />
+                <InsightRow
+                  tag="[!]"
+                  tagColor="#d4a010"
+                  text="Credit card balance approaching 30% utilization threshold."
+                />
+              </>
+            ) : (
+              <div style={{ padding: "20px 0", color: "#4a6a4a", fontSize: "10px", textAlign: "center" }}>
+                CONNECT AN ACCOUNT TO GET PERSONALIZED INSIGHTS
+              </div>
+            )}
           </div>
           <div style={{ padding: "8px 12px", borderTop: "1px solid #080f08" }}>
             <input
@@ -476,6 +449,7 @@ function MetricCell({
   changeLabel,
   color,
   noBorder,
+  isError,
 }: {
   label: string;
   value: string;
@@ -483,6 +457,7 @@ function MetricCell({
   changeLabel?: string;
   color: string;
   noBorder?: boolean;
+  isError?: boolean;
 }) {
   return (
     <div
@@ -501,10 +476,14 @@ function MetricCell({
       >
         {label}
       </div>
-      <div style={{ fontSize: "20px", letterSpacing: "0.02em", color }}>
-        {value}
-      </div>
-      {change !== undefined && change !== null && (
+      {isError ? (
+        <div style={{ fontSize: "10px", color: "#cc3333" }}>ERROR</div>
+      ) : (
+        <div style={{ fontSize: "20px", letterSpacing: "0.02em", color }}>
+          {value}
+        </div>
+      )}
+      {!isError && change !== undefined && change !== null && (
         <div
           style={{
             fontSize: "10px",
@@ -515,7 +494,7 @@ function MetricCell({
           {change >= 0 ? "▲" : "▼"} {fmt(Math.abs(change))} {changeLabel}
         </div>
       )}
-      {change === null && changeLabel && (
+      {!isError && change === null && changeLabel && (
         <div style={{ fontSize: "10px", color: "#4a6a4a", marginTop: "2px" }}>
           — {changeLabel}
         </div>

@@ -1,20 +1,8 @@
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import api from "../services/api";
-
-interface Goal {
-  id: number;
-  name: string;
-  description: string | null;
-  goal_type: string;
-  target_amount: number;
-  current_amount: number;
-  target_date: string | null;
-  status: string;
-  progress_pct: number;
-  created_at: string;
-  updated_at: string;
-}
+import { useGoals, useCreateGoal } from "../hooks/useGoals";
+import { useNetworthCurrent } from "../hooks/useNetworth";
+import { useNavigate } from "react-router-dom";
+import type { Goal } from "../services/api";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -47,22 +35,12 @@ function getStatusLabel(goal: Goal): { label: string; color: string } {
 }
 
 export default function Goals() {
-  const queryClient = useQueryClient();
   const [newGoal, setNewGoal] = useState({ name: "", target_amount: "", target_date: "", goal_type: "savings" });
+  const navigate = useNavigate();
 
-  const goals = useQuery<Goal[]>({
-    queryKey: ["goals"],
-    queryFn: () => api.get("/goals").then((r) => r.data),
-  });
-
-  const createGoal = useMutation({
-    mutationFn: (data: { name: string; goal_type: string; target_amount: number; target_date?: string }) =>
-      api.post("/goals", data).then((r) => r.data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["goals"] });
-      setNewGoal({ name: "", target_amount: "", target_date: "", goal_type: "savings" });
-    },
-  });
+  const goals = useGoals();
+  const createGoal = useCreateGoal();
+  const networth = useNetworthCurrent();
 
   const allGoals = goals.data ?? [];
   const activeGoals = allGoals.filter((g) => g.status === "active");
@@ -74,6 +52,39 @@ export default function Goals() {
     activeGoals.length > 0
       ? activeGoals.reduce((s, g) => s + g.progress_pct, 0) / activeGoals.length
       : 0;
+
+  // Empty state (no accounts)
+  const hasAccounts = networth.data &&
+    (networth.data.breakdown.assets.length > 0 || networth.data.breakdown.liabilities.length > 0);
+
+  if (networth.isSuccess && !hasAccounts) {
+    return (
+      <div style={{ padding: "60px 16px", textAlign: "center" }}>
+        <div style={{ border: "1px solid #1a3a1a", padding: "40px 20px", maxWidth: "400px", margin: "0 auto" }}>
+          <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "#e8f0e8", marginBottom: "8px" }}>
+            NO ACCOUNTS LINKED
+          </div>
+          <div style={{ fontSize: "10px", color: "#4a6a4a", marginBottom: "16px" }}>
+            Connect a bank account in Settings to start tracking your finances.
+          </div>
+          <button
+            onClick={() => navigate("/settings")}
+            style={{
+              fontSize: "9px",
+              letterSpacing: "0.1em",
+              padding: "6px 16px",
+              color: "#059669",
+              border: "1px solid #1a3a1a",
+              background: "transparent",
+              cursor: "pointer",
+            }}
+          >
+            → GO TO SETTINGS
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -91,7 +102,9 @@ export default function Goals() {
           GOALS
         </span>
         <span style={{ fontSize: "9px", color: "#4a6a4a" }}>
-          {activeGoals.length} ACTIVE · {completedGoals.length} COMPLETED
+          {goals.isLoading
+            ? "FETCHING..."
+            : `${activeGoals.length} ACTIVE · ${completedGoals.length} COMPLETED`}
         </span>
       </div>
 
@@ -105,7 +118,35 @@ export default function Goals() {
             gap: "0",
           }}
         >
-          {activeGoals.map((g) => {
+          {goals.isLoading && (
+            <div
+              style={{
+                gridColumn: "1 / -1",
+                padding: "60px 16px",
+                textAlign: "center",
+                color: "#4a6a4a",
+                fontSize: "10px",
+              }}
+            >
+              FETCHING GOALS...
+            </div>
+          )}
+
+          {goals.isError && (
+            <div
+              style={{
+                gridColumn: "1 / -1",
+                padding: "60px 16px",
+                textAlign: "center",
+                color: "#cc3333",
+                fontSize: "10px",
+              }}
+            >
+              ERROR: FAILED TO LOAD GOALS
+            </div>
+          )}
+
+          {!goals.isLoading && !goals.isError && activeGoals.map((g) => {
             const typeStyle = TYPE_COLORS[g.goal_type] || TYPE_COLORS.savings;
             const status = getStatusLabel(g);
             const pct = Math.min(g.progress_pct, 100);
@@ -174,7 +215,7 @@ export default function Goals() {
             );
           })}
 
-          {activeGoals.length === 0 && (
+          {!goals.isLoading && !goals.isError && activeGoals.length === 0 && (
             <div
               style={{
                 gridColumn: "1 / -1",
@@ -301,13 +342,17 @@ export default function Goals() {
             <button
               onClick={() => {
                 if (!newGoal.name || !newGoal.target_amount) return;
-                const data: any = {
+                const data: { name: string; goal_type: string; target_amount: number; target_date?: string } = {
                   name: newGoal.name,
                   goal_type: newGoal.goal_type,
                   target_amount: parseFloat(newGoal.target_amount),
                 };
                 if (newGoal.target_date) data.target_date = newGoal.target_date;
-                createGoal.mutate(data);
+                createGoal.mutate(data, {
+                  onSuccess: () => {
+                    setNewGoal({ name: "", target_amount: "", target_date: "", goal_type: "savings" });
+                  },
+                });
               }}
               disabled={createGoal.isPending || !newGoal.name || !newGoal.target_amount}
               style={{
@@ -323,6 +368,11 @@ export default function Goals() {
             >
               {createGoal.isPending ? "CREATING..." : "+ CREATE GOAL"}
             </button>
+            {createGoal.isError && (
+              <div style={{ fontSize: "9px", color: "#cc3333", marginTop: "4px" }}>
+                ERROR: FAILED TO CREATE GOAL
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState, useEffect } from "react";
 import {
   XAxis,
   YAxis,
@@ -8,26 +7,8 @@ import {
   Area,
   AreaChart,
 } from "recharts";
-import api from "../services/api";
-
-interface NetWorthCurrent {
-  total_assets: number;
-  total_liabilities: number;
-  net_worth: number;
-  breakdown: {
-    assets: { account_id: number; name: string; type: string; balance: number }[];
-    liabilities: { account_id: number; name: string; type: string; balance: number }[];
-  };
-}
-
-interface NetWorthSnapshot {
-  id: number;
-  date: string;
-  total_assets: number;
-  total_liabilities: number;
-  net_worth: number;
-  created_at: string;
-}
+import { useNetworthCurrent, useNetworthHistory, useSnapshot } from "../hooks/useNetworth";
+import { useNavigate } from "react-router-dom";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -41,25 +22,20 @@ const PERIODS = ["7d", "30d", "90d", "1y", "all"] as const;
 
 export default function NetWorth() {
   const [period, setPeriod] = useState<string>("30d");
-  const queryClient = useQueryClient();
+  const [snapshotMsg, setSnapshotMsg] = useState<string | null>(null);
+  const navigate = useNavigate();
 
-  const networth = useQuery<NetWorthCurrent>({
-    queryKey: ["networth", "current"],
-    queryFn: () => api.get("/networth/current").then((r) => r.data),
-  });
+  const networth = useNetworthCurrent();
+  const history = useNetworthHistory(period as "7d" | "30d" | "90d" | "1y" | "all");
+  const snapshot = useSnapshot();
 
-  const history = useQuery<NetWorthSnapshot[]>({
-    queryKey: ["networth", "history", period],
-    queryFn: () =>
-      api.get("/networth/history", { params: { period } }).then((r) => r.data),
-  });
-
-  const snapshot = useMutation({
-    mutationFn: () => api.post("/networth/snapshot").then((r) => r.data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["networth"] });
-    },
-  });
+  useEffect(() => {
+    if (snapshot.isSuccess) {
+      setSnapshotMsg("SNAPSHOT SAVED");
+      const t = setTimeout(() => setSnapshotMsg(null), 2000);
+      return () => clearTimeout(t);
+    }
+  }, [snapshot.isSuccess]);
 
   const nw = networth.data;
   const chartData = (history.data ?? []).map((s) => ({
@@ -82,6 +58,38 @@ export default function NetWorth() {
         100
       : null;
 
+  const hasAccounts = nw && (nw.breakdown.assets.length > 0 || nw.breakdown.liabilities.length > 0);
+
+  // Empty state
+  if (networth.isSuccess && !hasAccounts) {
+    return (
+      <div style={{ padding: "60px 16px", textAlign: "center" }}>
+        <div style={{ border: "1px solid #1a3a1a", padding: "40px 20px", maxWidth: "400px", margin: "0 auto" }}>
+          <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "#e8f0e8", marginBottom: "8px" }}>
+            NO ACCOUNTS LINKED
+          </div>
+          <div style={{ fontSize: "10px", color: "#4a6a4a", marginBottom: "16px" }}>
+            Connect a bank account in Settings to start tracking your finances.
+          </div>
+          <button
+            onClick={() => navigate("/settings")}
+            style={{
+              fontSize: "9px",
+              letterSpacing: "0.1em",
+              padding: "6px 16px",
+              color: "#059669",
+              border: "1px solid #1a3a1a",
+              background: "transparent",
+              cursor: "pointer",
+            }}
+          >
+            → GO TO SETTINGS
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div style={{ display: "flex" }}>
       {/* Main content */}
@@ -96,20 +104,28 @@ export default function NetWorth() {
           <div style={{ fontSize: "9px", color: "#4a6a4a", letterSpacing: "0.12em", marginBottom: "4px" }}>
             NET WORTH
           </div>
-          <div style={{ fontSize: "36px", color: "#059669", marginBottom: "4px" }}>
-            {nw ? fmt(nw.net_worth) : "—"}
-          </div>
-          {change !== null && (
-            <div
-              style={{
-                fontSize: "10px",
-                color: change >= 0 ? "#047857" : "#991b1b",
-              }}
-            >
-              {change >= 0 ? "▲" : "▼"} {fmt(Math.abs(change))}
-              {changePct !== null && ` (${changePct >= 0 ? "+" : ""}${changePct.toFixed(1)}%)`}
-              {" · "}{period.toUpperCase()}
-            </div>
+          {networth.isLoading ? (
+            <div style={{ fontSize: "20px", color: "#4a6a4a" }}>FETCHING DATA...</div>
+          ) : networth.isError ? (
+            <div style={{ fontSize: "20px", color: "#cc3333" }}>ERROR: FAILED TO LOAD</div>
+          ) : (
+            <>
+              <div style={{ fontSize: "36px", color: "#059669", marginBottom: "4px" }}>
+                {nw ? fmt(nw.net_worth) : "—"}
+              </div>
+              {change !== null && (
+                <div
+                  style={{
+                    fontSize: "10px",
+                    color: change >= 0 ? "#047857" : "#991b1b",
+                  }}
+                >
+                  {change >= 0 ? "▲" : "▼"} {fmt(Math.abs(change))}
+                  {changePct !== null && ` (${changePct >= 0 ? "+" : ""}${changePct.toFixed(1)}%)`}
+                  {" · "}{period.toUpperCase()}
+                </div>
+              )}
+            </>
           )}
 
           {/* Period tabs */}
@@ -136,7 +152,15 @@ export default function NetWorth() {
 
         {/* Chart */}
         <div style={{ padding: "8px 0" }}>
-          {chartData.length > 0 ? (
+          {history.isLoading ? (
+            <div style={{ height: "280px", display: "flex", alignItems: "center", justifyContent: "center", color: "#4a6a4a", fontSize: "10px" }}>
+              FETCHING CHART DATA...
+            </div>
+          ) : history.isError ? (
+            <div style={{ height: "280px", display: "flex", alignItems: "center", justifyContent: "center", color: "#cc3333", fontSize: "10px" }}>
+              ERROR: FAILED TO LOAD CHART DATA
+            </div>
+          ) : chartData.length > 0 ? (
             <ResponsiveContainer width="100%" height={280}>
               <AreaChart data={chartData}>
                 <defs>
@@ -207,33 +231,39 @@ export default function NetWorth() {
               <span style={{ color: "#059669" }}>{nw ? fmt(nw.total_assets) : "—"}</span>
             </div>
             <div style={{ padding: "4px 12px" }}>
-              {(nw?.breakdown.assets ?? []).map((a) => {
-                const pct = nw && nw.total_assets > 0 ? (a.balance / nw.total_assets) * 100 : 0;
-                return (
-                  <div key={a.account_id} style={{ marginBottom: "6px" }}>
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        fontSize: "10px",
-                        marginBottom: "2px",
-                      }}
-                    >
-                      <span style={{ color: "#4a6a4a" }}>{a.name}</span>
-                      <span style={{ color: "#e8f0e8" }}>{fmt(a.balance)}</span>
-                    </div>
-                    <div style={{ height: "5px", background: "#080f08", border: "1px solid #0f1f0f" }}>
+              {networth.isLoading ? (
+                <div style={{ padding: "12px 0", color: "#4a6a4a", fontSize: "10px", textAlign: "center" }}>
+                  FETCHING...
+                </div>
+              ) : (
+                (nw?.breakdown.assets ?? []).map((a) => {
+                  const pct = nw && nw.total_assets > 0 ? (a.balance / nw.total_assets) * 100 : 0;
+                  return (
+                    <div key={a.account_id} style={{ marginBottom: "6px" }}>
                       <div
                         style={{
-                          height: "100%",
-                          width: `${pct}%`,
-                          background: a.type === "investment" ? "#d4a010" : "#059669",
+                          display: "flex",
+                          justifyContent: "space-between",
+                          fontSize: "10px",
+                          marginBottom: "2px",
                         }}
-                      />
+                      >
+                        <span style={{ color: "#4a6a4a" }}>{a.name}</span>
+                        <span style={{ color: "#e8f0e8" }}>{fmt(a.balance)}</span>
+                      </div>
+                      <div style={{ height: "5px", background: "#080f08", border: "1px solid #0f1f0f" }}>
+                        <div
+                          style={{
+                            height: "100%",
+                            width: `${pct}%`,
+                            background: a.type === "investment" ? "#d4a010" : "#059669",
+                          }}
+                        />
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           </div>
 
@@ -256,34 +286,39 @@ export default function NetWorth() {
               <span style={{ color: "#cc3333" }}>{nw ? fmt(nw.total_liabilities) : "—"}</span>
             </div>
             <div style={{ padding: "4px 12px" }}>
-              {(nw?.breakdown.liabilities ?? []).map((l) => {
-                const pct =
-                  nw && nw.total_liabilities > 0
-                    ? (Math.abs(l.balance) / nw.total_liabilities) * 100
-                    : 0;
-                return (
-                  <div key={l.account_id} style={{ marginBottom: "6px" }}>
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        fontSize: "10px",
-                        marginBottom: "2px",
-                      }}
-                    >
-                      <span style={{ color: "#4a6a4a" }}>{l.name}</span>
-                      <span style={{ color: "#cc3333" }}>{fmt(Math.abs(l.balance))}</span>
-                    </div>
-                    <div style={{ height: "5px", background: "#080f08", border: "1px solid #0f1f0f" }}>
-                      <div style={{ height: "100%", width: `${pct}%`, background: "#cc3333" }} />
-                    </div>
-                  </div>
-                );
-              })}
-              {(!nw?.breakdown.liabilities || nw.breakdown.liabilities.length === 0) && (
+              {networth.isLoading ? (
+                <div style={{ padding: "12px 0", color: "#4a6a4a", fontSize: "10px", textAlign: "center" }}>
+                  FETCHING...
+                </div>
+              ) : (nw?.breakdown.liabilities ?? []).length === 0 ? (
                 <div style={{ padding: "12px 0", color: "#4a6a4a", fontSize: "10px", textAlign: "center" }}>
                   NO LIABILITIES
                 </div>
+              ) : (
+                (nw?.breakdown.liabilities ?? []).map((l) => {
+                  const pct =
+                    nw && nw.total_liabilities > 0
+                      ? (Math.abs(l.balance) / nw.total_liabilities) * 100
+                      : 0;
+                  return (
+                    <div key={l.account_id} style={{ marginBottom: "6px" }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          fontSize: "10px",
+                          marginBottom: "2px",
+                        }}
+                      >
+                        <span style={{ color: "#4a6a4a" }}>{l.name}</span>
+                        <span style={{ color: "#cc3333" }}>{fmt(Math.abs(l.balance))}</span>
+                      </div>
+                      <div style={{ height: "5px", background: "#080f08", border: "1px solid #0f1f0f" }}>
+                        <div style={{ height: "100%", width: `${pct}%`, background: "#cc3333" }} />
+                      </div>
+                    </div>
+                  );
+                })
               )}
             </div>
           </div>
@@ -323,23 +358,33 @@ export default function NetWorth() {
           SNAPSHOTS
         </div>
         <div style={{ padding: "4px 12px" }}>
-          {(history.data ?? []).slice(-5).reverse().map((s) => (
-            <div
-              key={s.id}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                fontSize: "9px",
-                padding: "3px 0",
-                borderBottom: "1px solid #080f08",
-              }}
-            >
-              <span style={{ color: "#4a6a4a" }}>
-                {new Date(s.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-              </span>
-              <span style={{ color: "#e8f0e8" }}>{fmt(s.net_worth)}</span>
+          {history.isLoading ? (
+            <div style={{ padding: "8px 0", color: "#4a6a4a", fontSize: "9px", textAlign: "center" }}>
+              FETCHING...
             </div>
-          ))}
+          ) : (history.data ?? []).length === 0 ? (
+            <div style={{ padding: "8px 0", color: "#4a6a4a", fontSize: "9px", textAlign: "center" }}>
+              NO SNAPSHOTS YET
+            </div>
+          ) : (
+            (history.data ?? []).slice(-5).reverse().map((s) => (
+              <div
+                key={s.id}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  fontSize: "9px",
+                  padding: "3px 0",
+                  borderBottom: "1px solid #080f08",
+                }}
+              >
+                <span style={{ color: "#4a6a4a" }}>
+                  {new Date(s.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                </span>
+                <span style={{ color: "#e8f0e8" }}>{fmt(s.net_worth)}</span>
+              </div>
+            ))
+          )}
         </div>
 
         <div style={{ padding: "8px 12px" }}>
@@ -359,6 +404,16 @@ export default function NetWorth() {
           >
             {snapshot.isPending ? "TAKING..." : "▶ TAKE SNAPSHOT NOW"}
           </button>
+          {snapshotMsg && (
+            <div style={{ fontSize: "9px", color: "#059669", textAlign: "center", marginTop: "4px" }}>
+              {snapshotMsg}
+            </div>
+          )}
+          {snapshot.isError && (
+            <div style={{ fontSize: "9px", color: "#cc3333", textAlign: "center", marginTop: "4px" }}>
+              ERROR: FAILED TO TAKE SNAPSHOT
+            </div>
+          )}
         </div>
       </div>
     </div>

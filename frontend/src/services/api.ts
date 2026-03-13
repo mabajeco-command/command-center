@@ -22,3 +22,139 @@ api.interceptors.response.use(
 );
 
 export default api;
+
+// ── Types ──────────────────────────────────────────────────────────
+
+export interface Account {
+  account_id: number;
+  name: string;
+  type: string;
+  balance: number;
+}
+
+export interface NetWorthCurrent {
+  total_assets: number;
+  total_liabilities: number;
+  net_worth: number;
+  breakdown: {
+    assets: Account[];
+    liabilities: Account[];
+  };
+}
+
+export interface NetWorthSnapshot {
+  id: number;
+  date: string;
+  total_assets: number;
+  total_liabilities: number;
+  net_worth: number;
+  created_at: string;
+}
+
+export interface Transaction {
+  id: number;
+  account_id: number;
+  amount: number;
+  date: string;
+  name: string;
+  merchant_name: string | null;
+  category: string | null;
+  subcategory: string | null;
+  pending: boolean;
+  notes: string | null;
+  tags: string | null;
+  created_at: string;
+}
+
+export interface TransactionPage {
+  items: Transaction[];
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
+}
+
+export interface TransactionSummary {
+  start_date: string;
+  end_date: string;
+  total_income: number;
+  total_spending: number;
+  net: number;
+  transaction_count: number;
+}
+
+export interface Goal {
+  id: number;
+  name: string;
+  description: string | null;
+  goal_type: string;
+  target_amount: number;
+  current_amount: number;
+  target_date: string | null;
+  status: string;
+  progress_pct: number;
+  created_at: string;
+  updated_at: string;
+}
+
+// ── API Functions ──────────────────────────────────────────────────
+
+// Net Worth
+export const getNetworthCurrent = () =>
+  api.get<NetWorthCurrent>("/networth/current").then((r) => r.data);
+
+export const getNetworthHistory = (period: "7d" | "30d" | "90d" | "1y" | "all") =>
+  api.get<NetWorthSnapshot[]>("/networth/history", { params: { period } }).then((r) => r.data);
+
+export const takeSnapshot = () =>
+  api.post<NetWorthSnapshot>("/networth/snapshot").then((r) => r.data);
+
+// Transactions
+export interface TransactionParams {
+  page?: number;
+  limit?: number;
+  account_id?: number;
+  category?: string;
+  start_date?: string;
+  end_date?: string;
+  search?: string;
+}
+
+export const getTransactions = (params?: TransactionParams) =>
+  api.get<TransactionPage>("/transactions", { params }).then((r) => r.data);
+
+export const getTransactionSummary = (start_date: string, end_date: string, account_id?: number) =>
+  api.get<TransactionSummary>("/transactions/summary", {
+    params: { start_date, end_date, ...(account_id ? { account_id } : {}) },
+  }).then((r) => r.data);
+
+export const updateTransaction = (id: number, data: { notes?: string; tags?: string; category?: string }) =>
+  api.patch<Transaction>(`/transactions/${id}`, data).then((r) => r.data);
+
+// Goals
+export const getGoals = (params?: { status?: string; goal_type?: string }) =>
+  api.get<Goal[]>("/goals", { params }).then((r) => r.data);
+
+export const createGoal = (data: {
+  name: string;
+  goal_type: string;
+  target_amount: number;
+  target_date?: string;
+  description?: string;
+}) => api.post<Goal>("/goals", data).then((r) => r.data);
+
+export const updateGoal = (id: number, data: Partial<Goal>) =>
+  api.patch<Goal>(`/goals/${id}`, data).then((r) => r.data);
+
+export const deleteGoal = (id: number) =>
+  api.delete(`/goals/${id}`);
+
+// Plaid
+export const getLinkToken = () =>
+  api.post<{ link_token: string }>("/plaid/link-token").then((r) => r.data);
+
+export const exchangeToken = (public_token: string, institution_id: string) =>
+  api.post("/plaid/exchange-token", { public_token, institution_id }).then((r) => r.data);
+
+export const syncAccounts = () =>
+  api.post<{ accounts_updated: number; transactions_added: number }>("/plaid/sync").then((r) => r.data);

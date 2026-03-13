@@ -1,14 +1,8 @@
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import api from "../services/api";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { syncAccounts } from "../services/api";
+import { useNetworthCurrent } from "../hooks/useNetworth";
 import ConnectAccount from "../components/ConnectAccount";
-
-interface NetWorthCurrent {
-  breakdown: {
-    assets: { account_id: number; name: string; type: string; balance: number }[];
-    liabilities: { account_id: number; name: string; type: string; balance: number }[];
-  };
-}
 
 type SettingsTab =
   | "accounts"
@@ -33,13 +27,10 @@ export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("accounts");
   const queryClient = useQueryClient();
 
-  const networth = useQuery<NetWorthCurrent>({
-    queryKey: ["networth", "current"],
-    queryFn: () => api.get("/networth/current").then((r) => r.data),
-  });
+  const networth = useNetworthCurrent();
 
   const sync = useMutation({
-    mutationFn: () => api.post("/plaid/sync").then((r) => r.data),
+    mutationFn: syncAccounts,
     onSuccess: () => {
       queryClient.invalidateQueries();
     },
