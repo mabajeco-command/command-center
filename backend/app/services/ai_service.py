@@ -12,6 +12,7 @@ from app.models.budget import Budget
 from app.models.goal import Goal
 from app.models.transaction import Transaction
 from app.services.networth_service import calculate_current_networth, ASSET_TYPES, LIABILITY_TYPES
+from app.services.recurring_service import detect_recurring, build_recurring_summary, _monthly_equivalent
 
 logger = logging.getLogger(__name__)
 
@@ -140,6 +141,20 @@ def build_financial_context(db: Session) -> dict:
             "projected": projected,
         })
 
+    # Recurring transactions
+    recurring_items = detect_recurring(db)
+    recurring_summary = build_recurring_summary(recurring_items)
+    recurring_list = []
+    for r in recurring_items:
+        recurring_list.append({
+            "name": r["name"],
+            "frequency": r["frequency"],
+            "monthly_cost": round(_monthly_equivalent(r), 2),
+            "is_income": r["is_income"],
+            "category": r["category"],
+            "next_expected": r["next_expected"],
+        })
+
     return {
         "net_worth": nw["net_worth"],
         "net_worth_change": round(nw_change, 2),
@@ -155,6 +170,8 @@ def build_financial_context(db: Session) -> dict:
         "goals": goals_list,
         "liabilities": liabilities,
         "budgets": budgets_list,
+        "recurring": recurring_list,
+        "recurring_summary": recurring_summary,
         "date": _dt.date.today().isoformat(),
     }
 
@@ -186,6 +203,22 @@ def _build_system_prompt(ctx: dict) -> str:
         for b in ctx.get("budgets", [])
     ) or "No budgets set."
 
+    recurring = ctx.get("recurring", [])
+    rs = ctx.get("recurring_summary", {})
+    recurring_expenses = [r for r in recurring if not r["is_income"]]
+    recurring_income = [r for r in recurring if r["is_income"]]
+    recurring_str = ""
+    if recurring_expenses or recurring_income:
+        lines = [f"- Total subscriptions/bills: ${rs.get('total_monthly_recurring_expenses', 0):,.2f}/mo"]
+        lines.append(f"- Total recurring income: ${rs.get('total_monthly_recurring_income', 0):,.2f}/mo")
+        for r in recurring_expenses[:8]:
+            lines.append(f"- {r['name']} ({r['frequency']}): ${r['monthly_cost']:,.2f}/mo [{r['category']}] — next: {r['next_expected']}")
+        for r in recurring_income[:4]:
+            lines.append(f"- {r['name']} ({r['frequency']}): +${r['monthly_cost']:,.2f}/mo — next: {r['next_expected']}")
+        recurring_str = "\n".join(lines)
+    else:
+        recurring_str = "No recurring transactions detected yet."
+
     return f"""You are a personal financial advisor for the Mabaje family's private finance dashboard.
 You have access to their complete financial picture. Be direct, specific, and actionable.
 Use their actual numbers. Never give generic advice.
@@ -215,6 +248,9 @@ Use their actual numbers. Never give generic advice.
 
 ### Monthly Budgets
 {budgets_str}
+
+### Recurring Monthly Costs
+{recurring_str}
 
 ## Instructions
 - Answer questions using only their actual data above

@@ -219,6 +219,45 @@ export const updateTransaction = (id: number, data: { notes?: string; tags?: str
 export const recategorizeTransactions = () =>
   api.post<{ updated: number; total: number }>("/transactions/recategorize").then((r) => r.data);
 
+// Recurring Transactions
+export interface RecurringItem {
+  name: string;
+  normalized_name: string;
+  frequency: "MONTHLY" | "WEEKLY" | "BIWEEKLY" | "ANNUAL";
+  confidence: "HIGH" | "MEDIUM" | "LOW";
+  avg_amount: number;
+  is_income: boolean;
+  last_date: string;
+  next_expected: string;
+  transaction_count: number;
+  category: string;
+  account_id: number;
+}
+
+export interface RecurringSummary {
+  total_monthly_recurring_expenses: number;
+  total_monthly_recurring_income: number;
+  monthly_net_recurring: number;
+  subscription_count: number;
+  bill_count: number;
+  income_count: number;
+}
+
+export interface RecurringResponse {
+  recurring: RecurringItem[];
+  summary: RecurringSummary;
+}
+
+export interface RecurringSummaryResponse extends RecurringSummary {
+  top_names: string[];
+}
+
+export const getRecurringTransactions = () =>
+  api.get<RecurringResponse>("/transactions/recurring").then((r) => r.data);
+
+export const getRecurringSummary = () =>
+  api.get<RecurringSummaryResponse>("/transactions/recurring/summary").then((r) => r.data);
+
 // Accounts
 export const getAccounts = () =>
   api.get<AccountDetail[]>("/accounts").then((r) => r.data);

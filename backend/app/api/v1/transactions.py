@@ -15,6 +15,7 @@ from app.schemas.transaction import (
     TransactionUpdate,
 )
 from app.services.categorization_service import categorize_transaction
+from app.services.recurring_service import detect_recurring, build_recurring_summary
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
@@ -102,6 +103,25 @@ def transaction_summary(
         net=income_abs - spending,
         transaction_count=count,
     )
+
+
+@router.get("/recurring")
+def get_recurring(db: Session = Depends(get_db)):
+    """Detect and return recurring transactions with summary."""
+    recurring = detect_recurring(db)
+    summary = build_recurring_summary(recurring)
+    return {"recurring": recurring, "summary": summary}
+
+
+@router.get("/recurring/summary")
+def get_recurring_summary(db: Session = Depends(get_db)):
+    """Lightweight recurring summary for dashboard widget."""
+    recurring = detect_recurring(db)
+    summary = build_recurring_summary(recurring)
+    # Include top subscription names for the widget
+    expenses = [r for r in recurring if not r["is_income"]]
+    top_names = [r["name"] for r in expenses[:5]]
+    return {**summary, "top_names": top_names}
 
 
 @router.get("/{transaction_id}", response_model=TransactionOut)

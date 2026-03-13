@@ -3,6 +3,8 @@ import {
   getTransactions,
   getTransactionSummary,
   updateTransaction,
+  getRecurringTransactions,
+  getRecurringSummary,
   type TransactionParams,
 } from "../services/api";
 
@@ -18,6 +20,20 @@ export function useTransactionSummary(start_date: string, end_date: string, acco
     queryKey: ["tx-summary", start_date, end_date, account_id],
     queryFn: () => getTransactionSummary(start_date, end_date, account_id),
     enabled: !!start_date && !!end_date,
+  });
+}
+
+export function useRecurringTransactions() {
+  return useQuery({
+    queryKey: ["recurring"],
+    queryFn: () => getRecurringTransactions(),
+  });
+}
+
+export function useRecurringSummary() {
+  return useQuery({
+    queryKey: ["recurring-summary"],
+    queryFn: () => getRecurringSummary(),
   });
 }
 

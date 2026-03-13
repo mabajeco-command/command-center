@@ -6,7 +6,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { useNetworthCurrent, useNetworthHistory } from "../hooks/useNetworth";
-import { useTransactions, useTransactionSummary } from "../hooks/useTransactions";
+import { useTransactions, useTransactionSummary, useRecurringSummary } from "../hooks/useTransactions";
 import { useGoals } from "../hooks/useGoals";
 import { useBudgetSummary } from "../hooks/useBudgets";
 import ConnectAccount from "../components/ConnectAccount";
@@ -28,6 +28,15 @@ const fmtDecimal = (n: number) =>
     currency: "USD",
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
+  }).format(n);
+
+const fmtCompact = (n: number) =>
+  new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+    notation: "compact",
   }).format(n);
 
 function getMonthRange() {
@@ -99,6 +108,7 @@ export default function Dashboard() {
   const cashFlow = useTransactionSummary(start_date, end_date);
   const goals = useGoals();
   const budgetSummary = useBudgetSummary();
+  const recurringSummary = useRecurringSummary();
 
   const nw = networth.data;
   const cf = cashFlow.data;
@@ -445,6 +455,43 @@ export default function Dashboard() {
 
         {/* Col 3: AI Advisor */}
         <div style={{ background: "#020502" }}>
+          {/* Recurring widget */}
+          {hasAccounts && recurringSummary.data && (recurringSummary.data.subscription_count + recurringSummary.data.bill_count) > 0 && (
+            <>
+              <div
+                style={{
+                  background: "#030803",
+                  borderBottom: "1px solid #080f08",
+                  padding: "5px 12px",
+                  fontSize: "9px",
+                  letterSpacing: "0.15em",
+                  color: "#d4a010",
+                  display: "flex",
+                  justifyContent: "space-between",
+                }}
+              >
+                <span>RECURRING</span>
+                <span style={{ color: "#7a6020" }}>
+                  {recurringSummary.data.subscription_count + recurringSummary.data.bill_count} items · {fmtCompact(recurringSummary.data.total_monthly_recurring_expenses)}/mo
+                </span>
+              </div>
+              <div
+                onClick={() => navigate("/transactions")}
+                style={{
+                  padding: "6px 12px 8px",
+                  borderBottom: "1px solid #080f08",
+                  cursor: "pointer",
+                  fontSize: "9px",
+                  color: "#4a6a4a",
+                  lineHeight: "1.6",
+                }}
+              >
+                {recurringSummary.data.top_names.slice(0, 4).join(" · ")}
+                {recurringSummary.data.top_names.length > 4 && ` · +${recurringSummary.data.top_names.length - 4} more`}
+              </div>
+            </>
+          )}
+
           <div
             style={{
               background: "#030803",
