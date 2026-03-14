@@ -27,13 +27,15 @@ import type {
 
 /* ── helpers ─────────────────────────────────────────────────── */
 
-const fmt = (n: number, decimals = 2) =>
-  n >= 1000
-    ? `$${n.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`
-    : `$${n.toFixed(decimals)}`;
+const fmt = (n: number | null | undefined, decimals = 2) => {
+  const v = n ?? 0;
+  return v >= 1000
+    ? `$${v.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`
+    : `$${v.toFixed(decimals)}`;
+};
 
-const pctColor = (v: number) => (v >= 0 ? "var(--green)" : "var(--red)");
-const pctArrow = (v: number) => (v >= 0 ? "▲" : "▼");
+const pctColor = (v: number | null | undefined) => ((v ?? 0) >= 0 ? "var(--green)" : "var(--red)");
+const pctArrow = (v: number | null | undefined) => ((v ?? 0) >= 0 ? "▲" : "▼");
 const timeAgo = (ts: number) => {
   const diff = Math.floor(Date.now() / 1000 - ts);
   if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
@@ -154,7 +156,7 @@ function IndicesBar({ indices }: { indices: { symbol: string; name: string; pric
             {fmt(idx.price)}
           </span>
           <span style={{ color: pctColor(idx.change_pct), fontSize: "11px", fontFamily: "monospace" }}>
-            {pctArrow(idx.change_pct)} {idx.change_pct >= 0 ? "+" : ""}{idx.change_pct?.toFixed(2)}%
+            {pctArrow(idx.change_pct)} {(idx.change_pct ?? 0) >= 0 ? "+" : ""}{idx.change_pct?.toFixed(2)}%
           </span>
           {i < indices.length - 1 && (
             <span style={{ color: "#0f1f0f", margin: "0 6px" }}>|</span>
@@ -299,8 +301,8 @@ function SearchModal({
                   {fmt(result.price)}
                 </div>
                 <div style={{ fontSize: "12px", color: pctColor(result.change_pct), fontFamily: "monospace" }}>
-                  {pctArrow(result.change_pct)} {result.change >= 0 ? "+" : ""}{fmt(result.change).replace("$", "$")}
-                  {" "}({result.change_pct >= 0 ? "+" : ""}{result.change_pct?.toFixed(2)}%)
+                  {pctArrow(result.change_pct)} {(result.change ?? 0) >= 0 ? "+" : ""}{fmt(result.change).replace("$", "$")}
+                  {" "}({(result.change_pct ?? 0) >= 0 ? "+" : ""}{(result.change_pct ?? 0).toFixed(2)}%)
                 </div>
               </div>
             </div>
