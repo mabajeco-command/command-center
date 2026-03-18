@@ -16,7 +16,7 @@ const fmt = (n: number) =>
 
 const ALL_CATEGORIES = [
   "INCOME", "HOUSING", "FOOD", "TRANSPORT", "SHOPPING", "SUBSCRIPTIONS",
-  "BILLS", "HEALTH", "TRAVEL", "INVESTMENT", "TRANSFER", "FEES", "OTHER",
+  "BILLS", "HEALTH", "TRAVEL", "INVESTMENT", "TRANSFER", "FEES", "GAMBLING", "OTHER",
 ] as const;
 
 const CATEGORY_COLORS: Record<string, { bg: string; border: string; text: string }> = {
@@ -32,6 +32,7 @@ const CATEGORY_COLORS: Record<string, { bg: string; border: string; text: string
   INVESTMENT:    { bg: "var(--bg-active)", border: "var(--border-active)", text: "var(--green)" },
   TRANSFER:      { bg: "var(--cat-neutral-bg)", border: "var(--border-brand)", text: "var(--text-muted)" },
   FEES:          { bg: "var(--cat-fees-bg)", border: "var(--cat-fees-border)", text: "var(--red)" },
+  GAMBLING:      { bg: "#dc262611", border: "#dc262644", text: "#dc2626" },
   OTHER:         { bg: "var(--cat-neutral-bg)", border: "var(--border-brand)", text: "var(--text-muted)" },
 };
 
@@ -105,7 +106,7 @@ export default function Transactions() {
       ? items.filter((t) => t.amount <= 0)
       : items;
 
-  const activeCategories = [...ALL_CATEGORIES];
+  const activeCategories = ALL_CATEGORIES.filter((c) => c !== "INCOME");
 
   const selected = filteredItems.find((t) => t.id === selectedId);
 

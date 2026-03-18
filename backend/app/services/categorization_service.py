@@ -36,7 +36,8 @@ PLAID_CATEGORY_MAP = {
     # Entertainment
     "ENTERTAINMENT": "SHOPPING",
     "ENTERTAINMENT_SPORTING_EVENTS": "SHOPPING",
-    "ENTERTAINMENT_CASINOS_AND_GAMBLING": "OTHER",
+    "ENTERTAINMENT_CASINOS_AND_GAMBLING": "GAMBLING",
+    "GAMBLING": "GAMBLING",
     # Health
     "MEDICAL": "HEALTH",
     "MEDICAL_PHARMACIES_AND_SUPPLEMENTS": "HEALTH",
@@ -97,6 +98,13 @@ CATEGORY_RULES = [
       "sprint", "xfinity", "comcast", "spectrum", "insurance", "geico",
       "progressive", "allstate", "statefarm", "phone bill", "cell",
       "internet", "cable", "bill payment", "bill pay"], "BILLS"),
+    # Gambling
+    (["prizepicks", "draftkings", "fanduel", "betmgm", "caesars",
+      "pointsbet", "barstool", "bet365", "bovada", "betonline",
+      "wynnbet", "betrivers", "unibet", "superbook", "fanatics betting",
+      "espnbet", "hardrock bet", "sportsbetting", "sportsbook",
+      "casino", "poker", "lottery", "powerball", "mega millions",
+      "scratch ticket", "horse racing", "parlay", "futures bet"], "GAMBLING"),
     # Fees
     (["fee", "interest charge", "late payment", "penalty", "overdraft"], "FEES"),
 ]
