@@ -16,7 +16,7 @@ const fmt = (n: number) =>
 
 const ALL_CATEGORIES = [
   "INCOME", "HOUSING", "FOOD", "TRANSPORT", "SHOPPING", "SUBSCRIPTIONS",
-  "HEALTH", "TRAVEL", "INVESTMENT", "TRANSFER", "FEES", "OTHER",
+  "BILLS", "HEALTH", "TRAVEL", "INVESTMENT", "TRANSFER", "FEES", "OTHER",
 ] as const;
 
 const CATEGORY_COLORS: Record<string, { bg: string; border: string; text: string }> = {
@@ -26,6 +26,7 @@ const CATEGORY_COLORS: Record<string, { bg: string; border: string; text: string
   TRANSPORT:     { bg: "var(--cat-transport-bg)", border: "var(--cat-transport-border)", text: "var(--blue)" },
   SHOPPING:      { bg: "var(--cat-housing-bg)", border: "var(--cat-housing-border)", text: "var(--cat-shopping-text)" },
   SUBSCRIPTIONS: { bg: "var(--bg-amber)", border: "var(--border-amber)", text: "var(--amber)" },
+  BILLS:         { bg: "#7c3aed11", border: "#7c3aed44", text: "#7c3aed" },
   HEALTH:        { bg: "var(--cat-health-bg)", border: "var(--cat-health-border)", text: "var(--cat-health-text)" },
   TRAVEL:        { bg: "var(--cat-travel-bg)", border: "var(--cat-travel-border)", text: "var(--cat-travel-text)" },
   INVESTMENT:    { bg: "var(--bg-active)", border: "var(--border-active)", text: "var(--green)" },
@@ -336,6 +337,31 @@ export default function Transactions() {
             )}
           </div>
 
+          {categoryFilter && (
+            <div
+              style={{
+                padding: "6px 16px",
+                borderBottom: "1px solid var(--border-default)",
+                background: "var(--bg-page)",
+                display: "flex",
+                justifyContent: "space-between",
+                fontSize: "11px",
+                letterSpacing: "0.08em",
+              }}
+            >
+              <span style={{ color: "var(--text-muted)" }}>
+                {categoryFilter} — {filteredItems.length} TRANSACTION{filteredItems.length !== 1 ? "S" : ""}
+              </span>
+              <span
+                style={{
+                  color: filteredItems.reduce((s, t) => s + t.amount, 0) > 0 ? "var(--red)" : "var(--green)",
+                }}
+              >
+                TOTAL: {fmt(Math.abs(filteredItems.reduce((s, t) => s + t.amount, 0)))}
+              </span>
+            </div>
+          )}
+
           <div style={{ display: "flex" }}>
             {/* Transaction table */}
             <div style={{ flex: 1, borderRight: "1px solid var(--border-default)" }}>
@@ -640,49 +666,46 @@ export default function Transactions() {
             </div>
           </div>
 
-          {/* Footer bar */}
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              padding: "5px 16px",
-              borderTop: "1px solid var(--border-default)",
-              background: "var(--bg-panel)",
-              fontSize: "11px",
-              color: "var(--text-muted)",
-              letterSpacing: "0.08em",
-            }}
-          >
-            <span>
-              {summary.isLoading
-                ? "FETCHING..."
-                : summary.isError
-                ? "ERROR"
-                : summary.data
-                ? `${summary.data.transaction_count} TRANSACTIONS`
-                : "—"}
-            </span>
-            <div style={{ display: "flex", gap: "16px" }}>
-              <span>
-                IN:{" "}
-                <span style={{ color: "var(--green)" }}>
-                  {summary.data ? fmt(summary.data.total_income) : "—"}
+          {/* Footer bar — calculated from filtered view */}
+          {(() => {
+            const hasFilter = !!(selectedAccountId || categoryFilter || search || filter !== "all");
+            const totalOut = filteredItems.filter((t) => t.amount > 0).reduce((s, t) => s + t.amount, 0);
+            const totalIn = filteredItems.filter((t) => t.amount <= 0).reduce((s, t) => s + Math.abs(t.amount), 0);
+            const net = totalIn - totalOut;
+            return (
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  padding: "5px 16px",
+                  borderTop: "1px solid var(--border-default)",
+                  background: "var(--bg-panel)",
+                  fontSize: "11px",
+                  color: "var(--text-muted)",
+                  letterSpacing: "0.08em",
+                }}
+              >
+                <span>
+                  {filteredItems.length} TRANSACTION{filteredItems.length !== 1 ? "S" : ""}
+                  {hasFilter ? " (FILTERED)" : ""}
                 </span>
-              </span>
-              <span>
-                OUT:{" "}
-                <span style={{ color: "var(--red)" }}>
-                  {summary.data ? fmt(summary.data.total_spending) : "—"}
-                </span>
-              </span>
-              <span>
-                NET:{" "}
-                <span style={{ color: summary.data && summary.data.net >= 0 ? "var(--green)" : "var(--red)" }}>
-                  {summary.data ? fmt(summary.data.net) : "—"}
-                </span>
-              </span>
-            </div>
-          </div>
+                <div style={{ display: "flex", gap: "16px" }}>
+                  <span>
+                    IN:{" "}
+                    <span style={{ color: "var(--green)" }}>{fmt(totalIn)}</span>
+                  </span>
+                  <span>
+                    OUT:{" "}
+                    <span style={{ color: "var(--red)" }}>{fmt(totalOut)}</span>
+                  </span>
+                  <span>
+                    NET:{" "}
+                    <span style={{ color: net >= 0 ? "var(--green)" : "var(--red)" }}>{fmt(net)}</span>
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
         </>
       ) : (
         /* ── RECURRING TAB ─────────────────────────────────────── */

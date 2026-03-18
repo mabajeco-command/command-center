@@ -5,7 +5,7 @@ CATEGORY_RULES = [
     # Income
     (["payroll", "direct deposit", "salary", "wage"], "INCOME"),
     # Housing
-    (["rent", "mortgage", "utilities", "electric", "water", "gas bill", "internet", "comcast", "at&t"], "HOUSING"),
+    (["rent", "mortgage"], "HOUSING"),
     # Food
     (["restaurant", "cafe", "coffee", "starbucks", "mcdonald", "chipotle", "doordash",
       "ubereats", "grubhub", "whole foods", "trader joe", "kroger", "grocery", "food"], "FOOD"),
@@ -28,6 +28,12 @@ CATEGORY_RULES = [
       "investment", "etf", "dividend"], "INVESTMENT"),
     # Transfer
     (["transfer", "zelle", "venmo", "cashapp", "paypal", "payment"], "TRANSFER"),
+    # Bills
+    (["utility", "utilities", "electric", "electricity", "water", "gas",
+      "power", "sewage", "trash", "waste", "verizon", "att", "t-mobile",
+      "sprint", "xfinity", "comcast", "spectrum", "insurance", "geico",
+      "progressive", "allstate", "statefarm", "phone bill", "cell",
+      "internet", "cable", "bill payment", "bill pay"], "BILLS"),
     # Fees
     (["fee", "interest charge", "late payment", "penalty", "overdraft"], "FEES"),
 ]
