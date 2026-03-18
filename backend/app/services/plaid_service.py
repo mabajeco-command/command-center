@@ -28,7 +28,7 @@ def _get_client() -> plaid_api.PlaidApi:
         host=PLAID_ENV_URLS.get(settings.PLAID_ENV, plaid.Environment.Sandbox),
         api_key={
             "clientId": settings.PLAID_CLIENT_ID,
-            "secret": settings.PLAID_SANDBOX_SECRET,
+            "secret": settings.PLAID_PRODUCTION_SECRET if settings.PLAID_ENV == "production" else settings.PLAID_SANDBOX_SECRET,
         },
     )
     api_client = plaid.ApiClient(configuration)

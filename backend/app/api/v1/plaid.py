@@ -83,7 +83,11 @@ def exchange_token(body: ExchangeTokenRequest, db: Session = Depends(get_db)):
         db.flush()  # get institution.id
 
     # ── Fetch and persist accounts ────────────────────────────────
-    plaid_accounts = plaid_service.fetch_accounts(access_token)
+    try:
+        plaid_accounts = plaid_service.fetch_accounts(access_token)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Failed to fetch accounts: {e}")
+
     linked = 0
 
     for acct in plaid_accounts:
@@ -116,7 +120,11 @@ def exchange_token(body: ExchangeTokenRequest, db: Session = Depends(get_db)):
             )
             linked += 1
 
-    db.commit()
+    try:
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Database error: {e}")
 
     # ── Fetch initial transactions (90 days) ────────────────────────
     try:
