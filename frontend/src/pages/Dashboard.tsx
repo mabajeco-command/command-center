@@ -5,7 +5,7 @@ import {
   YAxis,
   ResponsiveContainer,
 } from "recharts";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNetworthCurrent, useNetworthHistory, useWealthScore } from "../hooks/useNetworth";
 import { useTransactions, useTransactionSummary, useRecurringSummary, useUpcomingPayments } from "../hooks/useTransactions";
 import { useGoals } from "../hooks/useGoals";
@@ -13,7 +13,8 @@ import { useBudgetSummary } from "../hooks/useBudgets";
 import { useWeeklyDigest, useMarkDigestRead, useDismissDigest } from "../hooks/useDigest";
 import ConnectAccount from "../components/ConnectAccount";
 import { useNavigate } from "react-router-dom";
-import type { WeeklyDigest } from "../services/api";
+import type { WeeklyDigest, AIInsight } from "../services/api";
+import { getAIInsights } from "../services/api";
 
 // ── Helpers ────────────────────────────────────────────────────────
 
@@ -120,6 +121,8 @@ export default function Dashboard() {
   const dismissMutation = useDismissDigest();
   const [scoreExpanded, setScoreExpanded] = useState(false);
   const [digestModalOpen, setDigestModalOpen] = useState(false);
+  const [aiInsights, setAiInsights] = useState<AIInsight[]>([]);
+  const [insightsLoading, setInsightsLoading] = useState(false);
 
   const nw = networth.data;
   const cf = cashFlow.data;
@@ -139,6 +142,16 @@ export default function Dashboard() {
   const activeGoals = (goals.data ?? []).filter((g) => g.status === "active");
 
   const hasAccounts = nw && (nw.breakdown.assets.length > 0 || nw.breakdown.liabilities.length > 0);
+
+  // Fetch live AI insights when accounts are connected
+  useEffect(() => {
+    if (!hasAccounts) return;
+    setInsightsLoading(true);
+    getAIInsights()
+      .then((data) => setAiInsights(data.insights))
+      .catch(() => setAiInsights([]))
+      .finally(() => setInsightsLoading(false));
+  }, [hasAccounts]);
 
   // Empty state: no accounts
   if (networth.isSuccess && !hasAccounts) {
@@ -668,37 +681,39 @@ export default function Dashboard() {
             }}
           >
             <span>AI ADVISOR // INSIGHTS</span>
-            <span style={{ color: "var(--amber-dark)" }}>{hasAccounts ? "3 NEW" : "—"}</span>
+            <span style={{ color: "var(--amber-dark)" }}>
+              {hasAccounts && aiInsights.length > 0 ? `${aiInsights.length} NEW` : "—"}
+            </span>
           </div>
           <div style={{ padding: "0 12px" }}>
-            {hasAccounts ? (
+            {insightsLoading ? (
+              <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
+                GENERATING INSIGHTS...
+              </div>
+            ) : hasAccounts && aiInsights.length > 0 ? (
               <>
-                <InsightRow
-                  tag="[!]"
-                  tagColor="var(--amber)"
-                  text="Monthly spending up 12% vs prior period. Subscription costs driving increase."
-                />
-                <InsightRow
-                  tag="[+]"
-                  tagColor="var(--green)"
-                  text="Emergency fund on track — projected to hit target by Q3."
-                />
-                <InsightRow
-                  tag="[?]"
-                  tagColor="var(--blue)"
-                  text="Consider consolidating checking accounts to reduce fee exposure."
-                />
-                <InsightRow
-                  tag="[↑]"
-                  tagColor="var(--green)"
-                  text="Net worth grew 3.2% this month. Strongest growth in savings category."
-                />
-                <InsightRow
-                  tag="[!]"
-                  tagColor="var(--amber)"
-                  text="Credit card balance approaching 30% utilization threshold."
-                />
+                {aiInsights.map((insight, i) => {
+                  const tagMap: Record<string, { symbol: string; color: string }> = {
+                    ALERT: { symbol: "[!]", color: "var(--amber)" },
+                    WARN: { symbol: "[!]", color: "var(--amber)" },
+                    GOOD: { symbol: "[+]", color: "var(--green)" },
+                    INFO: { symbol: "[?]", color: "var(--blue)" },
+                  };
+                  const t = tagMap[insight.tag] || tagMap.INFO;
+                  return (
+                    <InsightRow
+                      key={insight.id || i}
+                      tag={t.symbol}
+                      tagColor={t.color}
+                      text={insight.subtitle}
+                    />
+                  );
+                })}
               </>
+            ) : hasAccounts ? (
+              <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
+                NO INSIGHTS AVAILABLE — CHECK BACK LATER
+              </div>
             ) : (
               <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
                 CONNECT AN ACCOUNT TO GET PERSONALIZED INSIGHTS
