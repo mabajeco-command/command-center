@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   LineChart,
   Line,
@@ -81,6 +82,10 @@ const ts = () =>
   });
 
 export default function AIAdvisor() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialQuestion = searchParams.get("q");
+  const sentInitialRef = useRef(false);
+
   const [activeTab, setActiveTab] = useState<TabType>("insights");
   const [selectedInsight, setSelectedInsight] = useState<AIInsight | null>(null);
   const [selectedInsightIdx, setSelectedInsightIdx] = useState<number | null>(null);
@@ -127,6 +132,19 @@ export default function AIAdvisor() {
   useEffect(() => {
     loadInsights();
   }, []);
+
+  // Auto-send question from Dashboard "ASK ADVISOR" input
+  useEffect(() => {
+    if (initialQuestion && !sentInitialRef.current) {
+      sentInitialRef.current = true;
+      setActiveTab("insights");
+      // Clear the URL param so refreshing doesn't re-send
+      searchParams.delete("q");
+      setSearchParams(searchParams, { replace: true });
+      // Slight delay to let the component fully mount
+      setTimeout(() => handleSend(initialQuestion), 300);
+    }
+  }, [initialQuestion]);
 
   const loadInsights = async () => {
     setInsightsLoading(true);

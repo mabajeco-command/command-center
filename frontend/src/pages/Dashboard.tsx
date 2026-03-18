@@ -104,6 +104,7 @@ function SectionError({ label }: { label: string }) {
 export default function Dashboard() {
   const { start_date, end_date } = getMonthRange();
   const navigate = useNavigate();
+  const [advisorQ, setAdvisorQ] = useState("");
 
   const networth = useNetworthCurrent();
   const history = useNetworthHistory("30d");
@@ -708,6 +709,14 @@ export default function Dashboard() {
             <input
               type="text"
               placeholder="ASK ADVISOR..."
+              value={advisorQ}
+              onChange={(e) => setAdvisorQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && advisorQ.trim()) {
+                  navigate(`/advisor?q=${encodeURIComponent(advisorQ.trim())}`);
+                  setAdvisorQ("");
+                }
+              }}
               style={{
                 width: "100%",
                 background: "var(--bg-ai-head)",
