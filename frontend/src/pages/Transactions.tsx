@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTransactions, useTransactionSummary, useUpdateTransaction, useRecurringTransactions } from "../hooks/useTransactions";
 import { useNetworthCurrent } from "../hooks/useNetworth";
 import { useNavigate } from "react-router-dom";
 import type { Transaction, RecurringItem } from "../services/api";
+import { getAccounts } from "../services/api";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -67,11 +69,17 @@ export default function Transactions() {
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [editNotes, setEditNotes] = useState("");
   const [editTags, setEditTags] = useState("");
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
   const navigate = useNavigate();
+
+  const { data: accounts = [] } = useQuery({
+    queryKey: ["accounts"],
+    queryFn: getAccounts,
+  });
   const { start_date, end_date } = getMonthRange();
 
   const networth = useNetworthCurrent();
@@ -82,6 +90,7 @@ export default function Transactions() {
     limit: 20,
     ...(search ? { search } : {}),
     ...(categoryFilter ? { category: categoryFilter } : {}),
+    ...(selectedAccountId ? { account_id: selectedAccountId } : {}),
   });
 
   const summary = useTransactionSummary(start_date, end_date);
@@ -227,6 +236,52 @@ export default function Transactions() {
                 letterSpacing: "0.05em",
               }}
             />
+            <select
+              value={selectedAccountId ?? ""}
+              onChange={(e) => {
+                setSelectedAccountId(e.target.value ? Number(e.target.value) : null);
+                setPage(1);
+              }}
+              style={{
+                background: "var(--bg-page)",
+                border: "1px solid var(--border-default)",
+                color: selectedAccountId ? "var(--text-primary)" : "var(--text-muted)",
+                fontSize: "12px",
+                padding: "4px 8px",
+                letterSpacing: "0.05em",
+                minWidth: "160px",
+                cursor: "pointer",
+                outline: "none",
+              }}
+            >
+              <option value="">ALL ACCOUNTS</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name.toUpperCase()}
+                </option>
+              ))}
+            </select>
+
+            {selectedAccountId && (
+              <button
+                onClick={() => {
+                  setSelectedAccountId(null);
+                  setPage(1);
+                }}
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: "var(--red)",
+                  cursor: "pointer",
+                  fontSize: "11px",
+                  letterSpacing: "0.05em",
+                  fontFamily: "'Courier New', monospace",
+                }}
+              >
+                × CLEAR
+              </button>
+            )}
+
             {(["all", "income", "expenses"] as const).map((f) => (
               <button
                 key={f}
