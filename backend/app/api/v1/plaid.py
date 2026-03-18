@@ -149,6 +149,7 @@ def exchange_token(body: ExchangeTokenRequest, db: Session = Depends(get_db)):
                 .first()
             )
             if not existing_tx:
+                plaid_cat = t.get("personal_finance_category") or t["category"]
                 db.add(
                     Transaction(
                         account_id=db_account_id,
@@ -157,8 +158,13 @@ def exchange_token(body: ExchangeTokenRequest, db: Session = Depends(get_db)):
                         date=t["date"],
                         name=t["name"],
                         merchant_name=t["merchant_name"],
-                        category=categorize_transaction(t["name"], t["category"]),
-                        plaid_category=t["category"],
+                        category=categorize_transaction(
+                            t["name"],
+                            plaid_category=plaid_cat,
+                            merchant_name=t["merchant_name"],
+                            db=db,
+                        ),
+                        plaid_category=plaid_cat,
                         subcategory=t["subcategory"],
                         pending=t["pending"],
                     )
@@ -244,6 +250,7 @@ def sync_accounts(db: Session = Depends(get_db)):
                 existing.amount = t["amount"]
                 existing.pending = t["pending"]
             else:
+                plaid_cat = t.get("personal_finance_category") or t["category"]
                 db.add(
                     Transaction(
                         account_id=db_account_id,
@@ -252,8 +259,13 @@ def sync_accounts(db: Session = Depends(get_db)):
                         date=t["date"],
                         name=t["name"],
                         merchant_name=t["merchant_name"],
-                        category=categorize_transaction(t["name"], t["category"]),
-                        plaid_category=t["category"],
+                        category=categorize_transaction(
+                            t["name"],
+                            plaid_category=plaid_cat,
+                            merchant_name=t["merchant_name"],
+                            db=db,
+                        ),
+                        plaid_category=plaid_cat,
                         subcategory=t["subcategory"],
                         pending=t["pending"],
                     )

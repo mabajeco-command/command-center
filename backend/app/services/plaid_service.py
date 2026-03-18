@@ -114,6 +114,12 @@ def fetch_transactions(
         response = client.transactions_get(request)
         transactions.extend(response["transactions"])
 
+    def _extract_personal_finance_cat(t):
+        pfc = t.get("personal_finance_category")
+        if pfc:
+            return pfc.get("detailed") or pfc.get("primary")
+        return None
+
     return [
         {
             "transaction_id": t["transaction_id"],
@@ -126,6 +132,7 @@ def fetch_transactions(
             "subcategory": t["category"][1]
             if t.get("category") and len(t["category"]) > 1
             else None,
+            "personal_finance_category": _extract_personal_finance_cat(t),
             "pending": t["pending"],
         }
         for t in transactions

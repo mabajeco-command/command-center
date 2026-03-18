@@ -1,6 +1,7 @@
 import calendar as _cal
 import datetime as _dt
 import math
+from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -9,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.account import Account
+from app.models.merchant_category_memory import MerchantCategoryMemory
 from app.models.transaction import Transaction
 from app.schemas.transaction import (
     TransactionOut,
@@ -379,8 +381,35 @@ def update_transaction(
         raise HTTPException(status_code=404, detail="Transaction not found")
 
     updates = body.model_dump(exclude_unset=True)
+    new_category = updates.get("category")
+
     for field, value in updates.items():
         setattr(txn, field, value)
+
+    # Update merchant memory when category is manually changed
+    if new_category and txn.merchant_name:
+        merchant_key = txn.merchant_name.lower().strip()
+        memory = (
+            db.query(MerchantCategoryMemory)
+            .filter(MerchantCategoryMemory.merchant_name == merchant_key)
+            .first()
+        )
+        if memory:
+            memory.category = new_category
+            memory.override_count += 1
+            memory.last_updated = datetime.utcnow()
+        else:
+            db.add(MerchantCategoryMemory(
+                merchant_name=merchant_key,
+                category=new_category,
+            ))
+
+        # Retroactively fix uncategorized transactions from same merchant
+        db.query(Transaction).filter(
+            Transaction.merchant_name == txn.merchant_name,
+            Transaction.id != transaction_id,
+            Transaction.category == "OTHER",
+        ).update({"category": new_category})
 
     db.commit()
     db.refresh(txn)
@@ -389,13 +418,54 @@ def update_transaction(
 
 @router.post("/recategorize")
 def recategorize_all(db: Session = Depends(get_db)):
-    """Re-run auto-categorization on all existing transactions."""
+    """Re-run auto-categorization on all transactions using full priority chain."""
     transactions = db.query(Transaction).all()
     updated = 0
     for tx in transactions:
-        new_cat = categorize_transaction(tx.name, tx.plaid_category)
+        new_cat = categorize_transaction(
+            tx.name,
+            plaid_category=tx.plaid_category,
+            merchant_name=tx.merchant_name,
+            db=db,
+        )
         if new_cat != tx.category:
             tx.category = new_cat
             updated += 1
     db.commit()
     return {"updated": updated, "total": len(transactions)}
+
+
+@router.get("/merchant-memory")
+def list_merchant_memory(db: Session = Depends(get_db)):
+    """Return all learned merchant→category mappings."""
+    mappings = (
+        db.query(MerchantCategoryMemory)
+        .order_by(MerchantCategoryMemory.last_updated.desc())
+        .all()
+    )
+    return {
+        "mappings": [
+            {
+                "merchant": m.merchant_name,
+                "category": m.category,
+                "override_count": m.override_count,
+                "last_updated": m.last_updated.isoformat() if m.last_updated else None,
+            }
+            for m in mappings
+        ]
+    }
+
+
+@router.delete("/merchant-memory/{merchant}")
+def delete_merchant_memory(merchant: str, db: Session = Depends(get_db)):
+    """Remove a learned merchant→category mapping."""
+    memory = (
+        db.query(MerchantCategoryMemory)
+        .filter(MerchantCategoryMemory.merchant_name == merchant.lower().strip())
+        .first()
+    )
+    if not memory:
+        raise HTTPException(status_code=404, detail="Merchant mapping not found")
+    db.delete(memory)
+    db.commit()
+    return {"deleted": merchant}
