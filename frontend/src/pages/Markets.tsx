@@ -43,15 +43,32 @@ const timeAgo = (ts: number) => {
   return `${Math.floor(diff / 86400)}d ago`;
 };
 
-const isMarketOpen = () => {
+// 2026 US market holidays (month-day)
+const MARKET_HOLIDAYS_2026 = new Set([
+  "01-01", "01-19", "02-16", "04-03", "05-25", "06-19",
+  "07-03", "09-07", "11-26", "12-25",
+]);
+
+const getMarketStatus = () => {
   const now = new Date();
   const et = new Date(now.toLocaleString("en-US", { timeZone: "America/New_York" }));
   const day = et.getDay();
   const h = et.getHours();
   const m = et.getMinutes();
   const mins = h * 60 + m;
-  return day >= 1 && day <= 5 && mins >= 570 && mins <= 960; // 9:30-16:00
+  const mmdd = `${String(et.getMonth() + 1).padStart(2, "0")}-${String(et.getDate()).padStart(2, "0")}`;
+  const isHoliday = MARKET_HOLIDAYS_2026.has(mmdd);
+  const isOpen = !isHoliday && day >= 1 && day <= 5 && mins >= 570 && mins <= 960;
+
+  let nextOpen = "Mon 9:30 AM ET";
+  if (day >= 1 && day <= 4) nextOpen = "Tomorrow 9:30 AM ET";
+  else if (day === 5 && mins > 960) nextOpen = "Mon 9:30 AM ET";
+  else if (day === 0) nextOpen = "Tomorrow 9:30 AM ET";
+
+  return { isOpen, nextOpen, isHoliday };
 };
+
+const isMarketOpen = () => getMarketStatus().isOpen;
 
 const nowStamp = () =>
   new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
@@ -88,7 +105,6 @@ function Sparkline({ data, width = 80, height = 28 }: { data: number[]; width?: 
 
 function NewsTicker({ headlines }: { headlines: { headline: string; url: string }[] }) {
   if (!headlines.length) return null;
-  // Duplicate for seamless loop
   const items = [...headlines, ...headlines];
   return (
     <div
@@ -98,7 +114,7 @@ function NewsTicker({ headlines }: { headlines: { headline: string; url: string 
         borderBottom: "1px solid #0f1f0f",
         overflow: "hidden",
         whiteSpace: "nowrap",
-        padding: "6px 0",
+        padding: "10px 0",
       }}
     >
       <div
@@ -108,8 +124,8 @@ function NewsTicker({ headlines }: { headlines: { headline: string; url: string 
         }}
       >
         {items.map((h, i) => (
-          <span key={i} style={{ marginRight: "32px" }}>
-            <span style={{ color: "#059669", marginRight: "6px" }}>●</span>
+          <span key={i} style={{ marginRight: "60px" }}>
+            <span style={{ color: "#059669", marginRight: "8px", fontSize: "16px" }}>●</span>
             <a
               href={h.url}
               target="_blank"
@@ -117,13 +133,15 @@ function NewsTicker({ headlines }: { headlines: { headline: string; url: string 
               style={{
                 color: "#ffffff",
                 textDecoration: "none",
-                fontSize: "11px",
+                fontSize: "13px",
+                fontWeight: 800,
                 letterSpacing: "0.04em",
+                fontFamily: "'Courier New', monospace",
               }}
             >
               {h.headline}
             </a>
-            <span style={{ color: "#1a2a1a", margin: "0 16px" }}>·</span>
+            <span style={{ color: "#059669", margin: "0 60px 0 0", fontSize: "16px" }}>·</span>
           </span>
         ))}
       </div>
@@ -404,17 +422,24 @@ export default function Markets() {
   }, [selectedSymbol]);
 
   const detail = detailQ.data;
-  const marketOpen = isMarketOpen();
+  const marketStatus = getMarketStatus();
+  const marketOpen = marketStatus.isOpen;
 
   const chartData = useMemo(() => {
     if (!detail?.candles?.closes) return [];
-    return detail.candles.closes.map((c, i) => ({
-      price: c,
-      volume: detail.candles.volumes?.[i] || 0,
-      time: detail.candles.timestamps?.[i]
-        ? new Date(detail.candles.timestamps[i] * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" })
-        : "",
-    }));
+    return detail.candles.closes.map((c, i) => {
+      const prev = i > 0 ? detail.candles.closes[i - 1] : c;
+      const isUp = c >= prev;
+      return {
+        price: c,
+        volume: detail.candles.volumes?.[i] || 0,
+        volUp: isUp ? (detail.candles.volumes?.[i] || 0) : 0,
+        volDown: !isUp ? (detail.candles.volumes?.[i] || 0) : 0,
+        time: detail.candles.timestamps?.[i]
+          ? new Date(detail.candles.timestamps[i] * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" })
+          : "",
+      };
+    });
   }, [detail]);
 
   const chartColor = useMemo(() => {
@@ -445,12 +470,22 @@ export default function Markets() {
 
   return (
     <div style={{ minHeight: "100vh", background: "var(--bg-page)" }}>
-      {/* Ticker animation CSS */}
+      {/* Ticker + flash animation CSS */}
       <style>{`
         @keyframes ticker-scroll {
           0% { transform: translateX(0); }
           100% { transform: translateX(-50%); }
         }
+        @keyframes flash-green {
+          0% { background-color: rgba(5, 150, 105, 0.3); }
+          100% { background-color: transparent; }
+        }
+        @keyframes flash-red {
+          0% { background-color: rgba(204, 51, 51, 0.3); }
+          100% { background-color: transparent; }
+        }
+        .price-flash-green { animation: flash-green 600ms ease-out; }
+        .price-flash-red { animation: flash-red 600ms ease-out; }
       `}</style>
 
       {/* News Ticker */}
@@ -465,31 +500,40 @@ export default function Markets() {
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
-          padding: "6px 20px",
+          padding: "8px 20px",
           borderBottom: "1px solid var(--border-subtle)",
+          background: "#030303",
         }}
       >
-        <span style={{ fontSize: "10px", letterSpacing: "0.1em", color: "var(--text-muted)" }}>
-          MARKETS
-        </span>
-        <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
-          {!marketOpen && (
-            <span
-              style={{
-                fontSize: "9px",
-                letterSpacing: "0.1em",
-                color: "#cc3333",
-                border: "1px solid #cc333344",
-                padding: "2px 8px",
-              }}
-            >
-              MARKET CLOSED
-            </span>
-          )}
+        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          <span
+            style={{
+              display: "inline-block",
+              width: "8px",
+              height: "8px",
+              borderRadius: "50%",
+              background: marketOpen ? "#059669" : "#cc3333",
+              boxShadow: marketOpen ? "0 0 6px #05966966" : "0 0 6px #cc333366",
+            }}
+          />
+          <span
+            style={{
+              fontSize: "11px",
+              fontWeight: 700,
+              letterSpacing: "0.1em",
+              color: marketOpen ? "#059669" : "#cc3333",
+              fontFamily: "monospace",
+            }}
+          >
+            {marketOpen ? "MARKET OPEN" : "MARKET CLOSED"}
+          </span>
           <span style={{ fontSize: "10px", color: "var(--text-muted)", fontFamily: "monospace" }}>
-            LAST UPDATED {lastUpdated}
+            {marketOpen ? "9:30 AM – 4:00 PM ET" : `Opens ${marketStatus.nextOpen}`}
           </span>
         </div>
+        <span style={{ fontSize: "10px", color: "var(--text-muted)", fontFamily: "monospace" }}>
+          {marketOpen ? "LAST UPDATED" : "AS OF CLOSE"} {lastUpdated}
+        </span>
       </div>
 
       {/* Main Content */}
@@ -628,6 +672,60 @@ export default function Markets() {
                 </div>
               </div>
 
+              {/* Day Range Bar */}
+              {detail.quote.high != null && detail.quote.low != null && detail.quote.high > detail.quote.low && (
+                <div style={{ padding: "12px 24px", borderBottom: "1px solid var(--border-subtle)" }}>
+                  <div style={{ fontSize: "9px", letterSpacing: "0.1em", color: "var(--text-muted)", marginBottom: "8px" }}>
+                    DAY RANGE
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                    <span style={{ fontSize: "11px", fontFamily: "monospace", color: "var(--text-muted)", minWidth: "60px" }}>
+                      {fmt(detail.quote.low)}
+                    </span>
+                    <div style={{ flex: 1, position: "relative", height: "6px" }}>
+                      <div
+                        style={{
+                          position: "absolute",
+                          top: "50%",
+                          left: 0,
+                          right: 0,
+                          height: "2px",
+                          background: "#1a2a1a",
+                          transform: "translateY(-50%)",
+                        }}
+                      />
+                      <div
+                        style={{
+                          position: "absolute",
+                          top: "50%",
+                          left: `${Math.max(0, Math.min(100, ((detail.quote.price - detail.quote.low) / (detail.quote.high - detail.quote.low)) * 100))}%`,
+                          width: "8px",
+                          height: "8px",
+                          borderRadius: "50%",
+                          background: detail.quote.change >= 0 ? "#059669" : "#cc3333",
+                          transform: "translate(-50%, -50%)",
+                          boxShadow: `0 0 4px ${detail.quote.change >= 0 ? "#05966966" : "#cc333366"}`,
+                        }}
+                      />
+                    </div>
+                    <span style={{ fontSize: "11px", fontFamily: "monospace", color: "var(--text-muted)", minWidth: "60px", textAlign: "right" }}>
+                      {fmt(detail.quote.high)}
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      textAlign: "center",
+                      fontSize: "10px",
+                      fontFamily: "monospace",
+                      color: "var(--text-primary)",
+                      marginTop: "4px",
+                    }}
+                  >
+                    Current: {fmt(detail.quote.price)}
+                  </div>
+                </div>
+              )}
+
               {/* 30-Day Chart */}
               {chartData.length > 0 && (
                 <div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border-subtle)" }}>
@@ -670,10 +768,14 @@ export default function Markets() {
                     </LineChart>
                   </ResponsiveContainer>
 
-                  {/* Volume bars */}
+                  {/* Volume bars — green on up days, red on down days */}
+                  <div style={{ fontSize: "9px", letterSpacing: "0.1em", color: "var(--text-muted)", margin: "8px 0 4px" }}>
+                    VOLUME
+                  </div>
                   <ResponsiveContainer width="100%" height={40}>
                     <BarChart data={chartData}>
-                      <Bar dataKey="volume" fill={chartColor} opacity={0.3} />
+                      <Bar dataKey="volUp" fill="#059669" opacity={0.4} stackId="vol" />
+                      <Bar dataKey="volDown" fill="#cc3333" opacity={0.4} stackId="vol" />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -861,12 +963,26 @@ function WatchlistRow({
   onRemove: () => void;
 }) {
   const [hovered, setHovered] = useState(false);
+  const [flashClass, setFlashClass] = useState("");
+  const prevPriceRef = useRef(item.price);
+
+  useEffect(() => {
+    const prev = prevPriceRef.current;
+    if (prev != null && item.price != null && item.price !== prev) {
+      setFlashClass(item.price > prev ? "price-flash-green" : "price-flash-red");
+      const timer = setTimeout(() => setFlashClass(""), 600);
+      prevPriceRef.current = item.price;
+      return () => clearTimeout(timer);
+    }
+    prevPriceRef.current = item.price;
+  }, [item.price]);
 
   return (
     <div
       onClick={onClick}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
+      className={flashClass}
       style={{
         display: "flex",
         alignItems: "center",
