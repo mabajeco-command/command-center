@@ -1,6 +1,9 @@
-import { useState } from "react";
-import { useCalendar, useCalendarMonth, useUpcomingPayments } from "../hooks/useTransactions";
-import type { CalendarMonth, UpcomingPayment } from "../services/api";
+import { useState, useMemo } from "react";
+import {
+  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend,
+} from "recharts";
+import { useCalendar, useCalendarMonth, useUpcomingPayments, useSpendingTrends } from "../hooks/useTransactions";
+import type { CalendarMonth, UpcomingPayment, TrendMonth } from "../services/api";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -23,7 +26,13 @@ const MONTH_NAMES = [
   "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
 ];
 
-type Tab = "monthly" | "upcoming";
+type Tab = "monthly" | "upcoming" | "trends";
+
+const TAB_LABELS: Record<Tab, string> = {
+  monthly: "MONTHLY P&L",
+  upcoming: "UPCOMING PAYMENTS",
+  trends: "TRENDS",
+};
 
 export default function Calendar() {
   const [tab, setTab] = useState<Tab>("monthly");
@@ -40,7 +49,7 @@ export default function Calendar() {
           gap: "0",
         }}
       >
-        {(["monthly", "upcoming"] as Tab[]).map((t) => (
+        {(["monthly", "upcoming", "trends"] as Tab[]).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -55,12 +64,12 @@ export default function Calendar() {
               cursor: "pointer",
             }}
           >
-            {t === "monthly" ? "MONTHLY P&L" : "UPCOMING PAYMENTS"}
+            {TAB_LABELS[t]}
           </button>
         ))}
       </div>
 
-      {tab === "monthly" ? <MonthlyPL /> : <UpcomingPaymentsTab />}
+      {tab === "monthly" ? <MonthlyPL /> : tab === "upcoming" ? <UpcomingPaymentsTab /> : <TrendsTab />}
     </div>
   );
 }
@@ -255,6 +264,380 @@ function UpcomingPaymentsTab() {
           TOTAL EXPECTED IN  {fmtDecimal(totalIncome)}
         </div>
       </div>
+    </div>
+  );
+}
+
+// ── TRENDS TAB ────────────────────────────────────────────────────
+
+function TrendsTab() {
+  const [period, setPeriod] = useState(6);
+  const trends = useSpendingTrends(period);
+
+  const data = trends.data;
+  const months = data?.months ?? [];
+  const allCats = data?.all_categories ?? [];
+
+  // Generate insights
+  const insights = useMemo(() => {
+    if (!months || months.length < 2) return [];
+    const result: { icon: string; text: string; color: string }[] = [];
+    const last = months[months.length - 1];
+    const prev = months[months.length - 2];
+
+    // Category averages
+    const catAvg: Record<string, number> = {};
+    const catValues: Record<string, number[]> = {};
+    for (const cat of allCats) {
+      const vals = months.map((m) => m.by_category[cat] || 0);
+      catAvg[cat] = vals.reduce((a, b) => a + b, 0) / vals.length;
+      catValues[cat] = vals;
+    }
+
+    // Biggest spike last month vs average
+    let biggestSpikeCat = "";
+    let biggestSpikePct = 0;
+    for (const cat of allCats) {
+      const lastVal = last.by_category[cat] || 0;
+      const avg = catAvg[cat];
+      if (avg > 0 && lastVal > avg) {
+        const pct = ((lastVal - avg) / avg) * 100;
+        if (pct > biggestSpikePct) {
+          biggestSpikePct = pct;
+          biggestSpikeCat = cat;
+        }
+      }
+    }
+    if (biggestSpikeCat && biggestSpikePct > 20) {
+      result.push({
+        icon: "▲",
+        text: `${biggestSpikeCat} up ${Math.round(biggestSpikePct)}% in ${last.month_short} vs average`,
+        color: "var(--red)",
+      });
+    }
+
+    // Biggest drop
+    let biggestDropCat = "";
+    let biggestDropPct = 0;
+    for (const cat of allCats) {
+      const lastVal = last.by_category[cat] || 0;
+      const avg = catAvg[cat];
+      if (avg > 0 && lastVal < avg) {
+        const pct = ((avg - lastVal) / avg) * 100;
+        if (pct > biggestDropPct) {
+          biggestDropPct = pct;
+          biggestDropCat = cat;
+        }
+      }
+    }
+    if (biggestDropCat && biggestDropPct > 20) {
+      result.push({
+        icon: "▼",
+        text: `${biggestDropCat} down ${Math.round(biggestDropPct)}% in ${last.month_short} — best in ${months.length} months`,
+        color: "var(--green)",
+      });
+    }
+
+    // Most consistent category (lowest coefficient of variation)
+    let mostConsistent = "";
+    let lowestCV = Infinity;
+    for (const cat of allCats) {
+      const vals = catValues[cat];
+      const avg = catAvg[cat];
+      if (avg < 50) continue; // skip tiny categories
+      const variance = vals.reduce((s, v) => s + (v - avg) ** 2, 0) / vals.length;
+      const cv = Math.sqrt(variance) / avg;
+      if (cv < lowestCV) {
+        lowestCV = cv;
+        mostConsistent = cat;
+      }
+    }
+    if (mostConsistent && lowestCV < 0.4) {
+      const vals = catValues[mostConsistent];
+      const min = Math.round(Math.min(...vals));
+      const max = Math.round(Math.max(...vals));
+      result.push({
+        icon: "→",
+        text: `${mostConsistent} consistent — ${fmt(min)} to ${fmt(max)} every month`,
+        color: "var(--amber)",
+      });
+    }
+
+    // Overall spending trend
+    if (last.total_spending < prev.total_spending) {
+      const drop = Math.round(((prev.total_spending - last.total_spending) / prev.total_spending) * 100);
+      if (drop > 5) {
+        result.push({
+          icon: "▼",
+          text: `Total spending down ${drop}% month-over-month`,
+          color: "var(--green)",
+        });
+      }
+    }
+
+    return result.slice(0, 4);
+  }, [months, allCats]);
+
+  if (trends.isLoading) {
+    return (
+      <div style={{ padding: "60px 0", textAlign: "center", color: "var(--text-muted)", fontSize: "11px" }}>
+        LOADING SPENDING TRENDS...
+      </div>
+    );
+  }
+
+  if (trends.isError) {
+    return (
+      <div style={{ padding: "60px 0", textAlign: "center", color: "var(--red)", fontSize: "11px" }}>
+        ERROR LOADING TRENDS
+      </div>
+    );
+  }
+
+  if (months.length < 2) {
+    return (
+      <div style={{ padding: "60px 0", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
+        NEED AT LEAST 2 MONTHS OF DATA FOR TRENDS
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {/* Header + period selector */}
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          padding: "10px 16px",
+          borderBottom: "1px solid var(--border-default)",
+          background: "var(--bg-panel)",
+        }}
+      >
+        <span style={{ fontSize: "12px", letterSpacing: "0.12em", color: "var(--text-muted)" }}>
+          SPENDING TRENDS — {data?.period?.toUpperCase()}
+        </span>
+        <div style={{ display: "flex", gap: "4px" }}>
+          {[3, 6, 12].map((p) => (
+            <button
+              key={p}
+              onClick={() => setPeriod(p)}
+              style={{
+                background: period === p ? "var(--bg-active)" : "transparent",
+                border: period === p ? "1px solid var(--border-active)" : "1px solid var(--border-default)",
+                color: period === p ? "var(--text-primary)" : "var(--text-muted)",
+                fontSize: "11px",
+                padding: "3px 10px",
+                cursor: "pointer",
+                letterSpacing: "0.08em",
+              }}
+            >
+              {p} MONTHS
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Monthly overview header */}
+      <div style={{ padding: "6px 16px", borderBottom: "1px solid var(--border-subtle)" }}>
+        <span style={{ fontSize: "11px", letterSpacing: "0.12em", color: "var(--text-muted)" }}>
+          MONTHLY OVERVIEW
+        </span>
+      </div>
+
+      {/* Summary row */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: `100px repeat(${months.length}, 1fr)`,
+          padding: "6px 16px",
+          borderBottom: "1px solid var(--border-subtle)",
+          fontSize: "11px",
+          letterSpacing: "0.06em",
+        }}
+      >
+        <span style={{ color: "var(--text-muted)" }}></span>
+        {months.map((m) => (
+          <span key={m.month} style={{ color: "var(--text-muted)", textAlign: "right" }}>
+            {m.month_short}
+          </span>
+        ))}
+      </div>
+      {/* Income row */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: `100px repeat(${months.length}, 1fr)`,
+          padding: "4px 16px",
+          fontSize: "11px",
+        }}
+      >
+        <span style={{ color: "var(--text-muted)", letterSpacing: "0.08em" }}>INCOME</span>
+        {months.map((m) => (
+          <span key={m.month} style={{ color: "var(--green)", textAlign: "right", fontFamily: "monospace" }}>
+            {fmt(m.total_income)}
+          </span>
+        ))}
+      </div>
+      {/* Spending row */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: `100px repeat(${months.length}, 1fr)`,
+          padding: "4px 16px",
+          fontSize: "11px",
+        }}
+      >
+        <span style={{ color: "var(--text-muted)", letterSpacing: "0.08em" }}>SPENT</span>
+        {months.map((m) => (
+          <span key={m.month} style={{ color: "var(--red)", textAlign: "right", fontFamily: "monospace" }}>
+            {fmt(m.total_spending)}
+          </span>
+        ))}
+      </div>
+      {/* Net row */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: `100px repeat(${months.length}, 1fr)`,
+          padding: "4px 16px",
+          borderBottom: "1px solid var(--border-default)",
+          fontSize: "11px",
+        }}
+      >
+        <span style={{ color: "var(--text-muted)", letterSpacing: "0.08em" }}>NET</span>
+        {months.map((m) => (
+          <span
+            key={m.month}
+            style={{
+              color: m.net >= 0 ? "var(--green)" : "var(--red)",
+              textAlign: "right",
+              fontFamily: "monospace",
+            }}
+          >
+            {m.net >= 0 ? "+" : ""}{fmt(m.net)}
+          </span>
+        ))}
+      </div>
+
+      {/* Grouped bar chart */}
+      <div style={{ padding: "16px", borderBottom: "1px solid var(--border-default)" }}>
+        <ResponsiveContainer width="100%" height={200}>
+          <BarChart data={months}>
+            <XAxis dataKey="month_short" stroke="#4a6a4a" tick={{ fontSize: 10 }} />
+            <YAxis stroke="#4a6a4a" tick={{ fontSize: 9 }} tickFormatter={(v: number) => `$${(v / 1000).toFixed(0)}K`} />
+            <Tooltip
+              contentStyle={{ backgroundColor: "#0a0a0a", border: "1px solid #0f1f0f", fontSize: "11px" }}
+              formatter={(value: number) => [`$${value.toLocaleString()}`, ""]}
+            />
+            <Legend wrapperStyle={{ fontSize: "10px" }} />
+            <Bar dataKey="total_income" fill="#059669" name="Income" />
+            <Bar dataKey="total_spending" fill="#cc3333" name="Spending" />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+
+      {/* Category breakdown table */}
+      <div style={{ padding: "6px 16px", borderBottom: "1px solid var(--border-subtle)" }}>
+        <span style={{ fontSize: "11px", letterSpacing: "0.12em", color: "var(--text-muted)" }}>
+          CATEGORY BREAKDOWN
+        </span>
+      </div>
+
+      {/* Category header */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: `120px repeat(${months.length}, 1fr) 80px`,
+          padding: "5px 16px",
+          borderBottom: "1px solid var(--border-subtle)",
+          fontSize: "11px",
+          letterSpacing: "0.06em",
+          color: "var(--text-ghost)",
+        }}
+      >
+        <span>CATEGORY</span>
+        {months.map((m) => (
+          <span key={m.month} style={{ textAlign: "right" }}>{m.month_short}</span>
+        ))}
+        <span style={{ textAlign: "right" }}>AVG</span>
+      </div>
+
+      {/* Category rows */}
+      {allCats
+        .filter((cat) => {
+          const total = months.reduce((s, m) => s + (m.by_category[cat] || 0), 0);
+          return total > 0;
+        })
+        .sort((a, b) => {
+          const totalA = months.reduce((s, m) => s + (m.by_category[a] || 0), 0);
+          const totalB = months.reduce((s, m) => s + (m.by_category[b] || 0), 0);
+          return totalB - totalA;
+        })
+        .map((cat) => {
+          const values = months.map((m) => m.by_category[cat] || 0);
+          const avg = values.reduce((a, b) => a + b, 0) / values.length;
+          return (
+            <div
+              key={cat}
+              style={{
+                display: "grid",
+                gridTemplateColumns: `120px repeat(${months.length}, 1fr) 80px`,
+                padding: "5px 16px",
+                borderBottom: "1px solid var(--border-subtle)",
+                fontSize: "11px",
+                alignItems: "center",
+              }}
+            >
+              <span style={{ color: "var(--text-primary)", letterSpacing: "0.06em" }}>{cat}</span>
+              {values.map((v, i) => (
+                <span
+                  key={i}
+                  style={{
+                    textAlign: "right",
+                    fontFamily: "monospace",
+                    color: v === 0 ? "var(--text-ghost)" : "var(--text-muted)",
+                  }}
+                >
+                  {v === 0 ? "—" : fmt(v)}
+                </span>
+              ))}
+              <span
+                style={{
+                  textAlign: "right",
+                  fontFamily: "monospace",
+                  color: "var(--text-primary)",
+                  fontWeight: 600,
+                }}
+              >
+                {fmt(avg)}
+              </span>
+            </div>
+          );
+        })}
+
+      {/* Insights */}
+      {insights.length > 0 && (
+        <div style={{ padding: "12px 16px", borderTop: "1px solid var(--border-default)" }}>
+          <div style={{ fontSize: "11px", letterSpacing: "0.12em", color: "var(--text-muted)", marginBottom: "8px" }}>
+            INSIGHTS
+          </div>
+          {insights.map((ins, i) => (
+            <div
+              key={i}
+              style={{
+                padding: "6px 0",
+                fontSize: "12px",
+                color: ins.color,
+                borderBottom: i < insights.length - 1 ? "1px solid var(--border-subtle)" : "none",
+              }}
+            >
+              {ins.icon} {ins.text}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

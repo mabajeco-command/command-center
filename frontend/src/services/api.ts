@@ -389,6 +389,28 @@ export interface UpcomingResponse {
 export const getUpcomingPayments = () =>
   api.get<UpcomingResponse>("/transactions/upcoming").then((r) => r.data);
 
+// Spending Trends
+export interface TrendMonth {
+  month: string;
+  month_short: string;
+  year: number;
+  month_num: number;
+  total_spending: number;
+  total_income: number;
+  net: number;
+  by_category: Record<string, number>;
+  mom_change_pct?: number;
+}
+
+export interface TrendsResponse {
+  months: TrendMonth[];
+  all_categories: string[];
+  period: string;
+}
+
+export const getSpendingTrends = (months = 6) =>
+  api.get<TrendsResponse>("/transactions/trends", { params: { months } }).then((r) => r.data);
+
 // Accounts
 export const getAccounts = () =>
   api.get<AccountDetail[]>("/accounts").then((r) => r.data);

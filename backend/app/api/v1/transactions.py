@@ -7,6 +7,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import case, extract, func, or_
 from sqlalchemy.orm import Session
+from thefuzz import fuzz
 
 from app.core.database import get_db
 from app.models.account import Account
@@ -48,13 +49,63 @@ def list_transactions(
     if end_date is not None:
         query = query.filter(Transaction.date <= end_date)
     if search:
-        pattern = f"%{search}%"
-        query = query.filter(
+        search_stripped = search.strip()
+
+        # Try amount search first (e.g. "163" or "$163.50")
+        try:
+            amount_val = float(search_stripped.replace("$", "").replace(",", ""))
+            amount_matches = query.filter(
+                func.abs(Transaction.amount).between(amount_val - 0.01, amount_val + 0.01)
+            )
+            amt_count = amount_matches.count()
+            if amt_count > 0:
+                total = amt_count
+                pages = math.ceil(total / limit) if total > 0 else 1
+                items = (
+                    amount_matches.order_by(Transaction.date.desc(), Transaction.id.desc())
+                    .offset((page - 1) * limit)
+                    .limit(limit)
+                    .all()
+                )
+                return TransactionPage(
+                    items=items, total=total, page=page, limit=limit, pages=pages
+                )
+        except ValueError:
+            pass
+
+        # Exact contains match (fast path)
+        pattern = f"%{search_stripped}%"
+        exact_query = query.filter(
             or_(
                 Transaction.name.ilike(pattern),
                 Transaction.merchant_name.ilike(pattern),
+                Transaction.category.ilike(pattern),
             )
         )
+        exact_count = exact_query.count()
+
+        if exact_count > 0:
+            query = exact_query
+        else:
+            # Fuzzy fallback — score all transactions
+            search_lower = search_stripped.lower()
+            all_txns = query.all()
+            fuzzy_matches = []
+            for tx in all_txns:
+                name_score = fuzz.partial_ratio(search_lower, (tx.name or "").lower())
+                merchant_score = fuzz.partial_ratio(search_lower, (tx.merchant_name or "").lower())
+                best = max(name_score, merchant_score)
+                if best >= 65:
+                    fuzzy_matches.append((tx, best))
+            fuzzy_matches.sort(key=lambda x: x[1], reverse=True)
+            items = [tx for tx, _ in fuzzy_matches]
+            total = len(items)
+            pages = math.ceil(total / limit) if total > 0 else 1
+            start_idx = (page - 1) * limit
+            items = items[start_idx : start_idx + limit]
+            return TransactionPage(
+                items=items, total=total, page=page, limit=limit, pages=pages
+            )
 
     total = query.count()
     pages = math.ceil(total / limit) if total > 0 else 1
@@ -359,6 +410,67 @@ def get_calendar_month(year: int, month: int, db: Session = Depends(get_db)):
         "categories": categories,
         "top_expenses": [tx_to_dict(t) for t in top_expenses],
         "top_income": [tx_to_dict(t) for t in top_income],
+    }
+
+
+@router.get("/trends")
+def get_spending_trends(
+    months: int = Query(6, ge=2, le=24),
+    db: Session = Depends(get_db),
+):
+    """Month-by-month spending breakdown by category for the last N months."""
+    from dateutil.relativedelta import relativedelta
+
+    today = _dt.date.today()
+    result = []
+
+    for i in range(months - 1, -1, -1):
+        month_start = (today - relativedelta(months=i)).replace(day=1)
+        month_end = (month_start + relativedelta(months=1)) - _dt.timedelta(days=1)
+
+        txs = db.query(Transaction).filter(
+            Transaction.date >= month_start,
+            Transaction.date <= month_end,
+            Transaction.pending == False,  # noqa: E712
+        ).all()
+
+        by_category: dict[str, float] = {}
+        total_income = 0.0
+        total_spending = 0.0
+
+        for tx in txs:
+            if tx.amount < 0:
+                # Income (negative in Plaid)
+                total_income += abs(float(tx.amount))
+            else:
+                cat = tx.category or "OTHER"
+                by_category[cat] = by_category.get(cat, 0) + float(tx.amount)
+                total_spending += float(tx.amount)
+
+        entry: dict = {
+            "month": month_start.strftime("%b %Y"),
+            "month_short": month_start.strftime("%b"),
+            "year": month_start.year,
+            "month_num": month_start.month,
+            "total_spending": round(total_spending, 2),
+            "total_income": round(total_income, 2),
+            "net": round(total_income - total_spending, 2),
+            "by_category": {k: round(v, 2) for k, v in by_category.items()},
+        }
+        result.append(entry)
+
+    # Month-over-month change
+    for i in range(1, len(result)):
+        prev = result[i - 1]["total_spending"]
+        curr = result[i]["total_spending"]
+        result[i]["mom_change_pct"] = round(((curr - prev) / prev) * 100, 1) if prev > 0 else 0
+
+    all_categories = sorted({cat for m in result for cat in m["by_category"]})
+
+    return {
+        "months": result,
+        "all_categories": all_categories,
+        "period": f"Last {months} months",
     }
 
 

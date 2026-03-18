@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTransactions, useTransactionSummary, useUpdateTransaction, useRecurringTransactions } from "../hooks/useTransactions";
 import { useNetworthCurrent } from "../hooks/useNetworth";
@@ -65,12 +65,42 @@ function formatShortDate(dateStr: string) {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+function highlightMatch(text: string, query: string) {
+  if (!query || !text) return text;
+  try {
+    const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(`(${escaped})`, "gi");
+    const parts = text.split(regex);
+    return parts.map((part, i) =>
+      regex.test(part) ? (
+        <mark key={i} style={{ backgroundColor: "#059669", color: "#000", padding: "0 2px" }}>
+          {part}
+        </mark>
+      ) : (
+        part
+      )
+    );
+  } catch {
+    return text;
+  }
+}
+
 export default function Transactions() {
   const [tab, setTab] = useState<"transactions" | "recurring">("transactions");
   const [filter, setFilter] = useState<"all" | "income" | "expenses">("all");
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+
+  // Debounce search by 300ms
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSearch(searchInput);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
   const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [editNotes, setEditNotes] = useState("");
@@ -223,11 +253,8 @@ export default function Transactions() {
             <input
               type="text"
               placeholder="SEARCH..."
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
               style={{
                 background: "var(--bg-page)",
                 border: "1px solid var(--border-default)",
@@ -424,7 +451,7 @@ export default function Transactions() {
                       })}
                     </span>
                     <span style={{ fontSize: "11px", color: "var(--text-primary)" }}>
-                      {t.merchant_name || t.name}
+                      {search ? highlightMatch(t.merchant_name || t.name, search) : (t.merchant_name || t.name)}
                     </span>
                     <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
                       #{t.account_id}
@@ -468,8 +495,19 @@ export default function Transactions() {
               })}
 
               {!transactions.isLoading && !transactions.isError && filteredItems.length === 0 && (
-                <div style={{ padding: "40px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
-                  NO TRANSACTIONS FOUND
+                <div style={{ padding: "40px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px", fontFamily: "'Courier New', monospace" }}>
+                  {search
+                    ? `NO TRANSACTIONS FOUND FOR "${search.toUpperCase()}"`
+                    : "NO TRANSACTIONS FOUND"}
+                </div>
+              )}
+
+              {/* Fuzzy match indicator */}
+              {search && filteredItems.length > 0 && filteredItems.length < 10 && (
+                <div style={{ padding: "4px 16px", textAlign: "right" }}>
+                  <span style={{ color: "#4a6a4a", fontSize: "11px", letterSpacing: "0.08em" }}>
+                    FUZZY MATCH
+                  </span>
                 </div>
               )}
 

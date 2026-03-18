@@ -8,6 +8,7 @@ import {
   getCalendar,
   getCalendarMonth,
   getUpcomingPayments,
+  getSpendingTrends,
   type TransactionParams,
 } from "../services/api";
 
@@ -59,6 +60,13 @@ export function useUpcomingPayments() {
   return useQuery({
     queryKey: ["upcoming-payments"],
     queryFn: () => getUpcomingPayments(),
+  });
+}
+
+export function useSpendingTrends(months = 6) {
+  return useQuery({
+    queryKey: ["spending-trends", months],
+    queryFn: () => getSpendingTrends(months),
   });
 }
 

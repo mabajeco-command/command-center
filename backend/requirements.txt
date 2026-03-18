@@ -10,3 +10,5 @@ httpx
 anthropic
 apscheduler==3.10.4
 finnhub-python
+thefuzz
+python-Levenshtein
