@@ -17,6 +17,14 @@ from plaid.model.investments_holdings_get_request import InvestmentsHoldingsGetR
 
 from app.core.config import settings
 
+
+def _enum_to_str(val, default=None):
+    """Convert a Plaid SDK enum to its string value."""
+    if val is None:
+        return default
+    return val.value if hasattr(val, "value") else str(val)
+
+
 PLAID_ENV_URLS = {
     "sandbox": plaid.Environment.Sandbox,
     "production": plaid.Environment.Production,
@@ -70,8 +78,8 @@ def fetch_accounts(access_token: str) -> list[dict]:
             "account_id": a["account_id"],
             "name": a["name"],
             "official_name": a.get("official_name"),
-            "type": a["type"],
-            "subtype": str(a.get("subtype", "")) or None,
+            "type": _enum_to_str(a["type"]),
+            "subtype": _enum_to_str(a.get("subtype")),
             "current_balance": a["balances"]["current"],
             "available_balance": a["balances"].get("available"),
             "currency": a["balances"].get("iso_currency_code", "USD"),
@@ -136,7 +144,7 @@ def fetch_investment_holdings(access_token: str) -> dict:
             "security_id": s["security_id"],
             "ticker": s.get("ticker_symbol"),
             "name": s.get("name", "Unknown"),
-            "type": s.get("type", "other"),
+            "type": _enum_to_str(s.get("type"), "other"),
         }
 
     holdings = []
