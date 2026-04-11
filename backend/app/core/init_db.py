@@ -72,11 +72,22 @@ def _migrate_manual_accounts() -> None:
             conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_accounts_plaid_account_id ON accounts(plaid_account_id)"))
 
 
+def _migrate_manually_categorized() -> None:
+    """Add manually_categorized column to transactions table if missing."""
+    inspector = inspect(engine)
+    if "transactions" in inspector.get_table_names():
+        columns = [c["name"] for c in inspector.get_columns("transactions")]
+        if "manually_categorized" not in columns:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE transactions ADD COLUMN manually_categorized BOOLEAN DEFAULT 0"))
+
+
 def init_db() -> None:
     """Create all tables in the database."""
     Base.metadata.create_all(bind=engine)
     _migrate_plaid_category()
     _migrate_manual_accounts()
+    _migrate_manually_categorized()
 
 
 if __name__ == "__main__":

@@ -498,6 +498,10 @@ def update_transaction(
     for field, value in updates.items():
         setattr(txn, field, value)
 
+    # Mark as manually categorized when user changes category
+    if new_category:
+        txn.manually_categorized = True
+
     # Update merchant memory when category is manually changed
     if new_category and txn.merchant_name:
         merchant_key = txn.merchant_name.lower().strip()
@@ -533,7 +537,11 @@ def recategorize_all(db: Session = Depends(get_db)):
     """Re-run auto-categorization on all transactions using full priority chain."""
     transactions = db.query(Transaction).all()
     updated = 0
+    skipped = 0
     for tx in transactions:
+        if tx.manually_categorized:
+            skipped += 1
+            continue
         new_cat = categorize_transaction(
             tx.name,
             plaid_category=tx.plaid_category,
@@ -544,7 +552,7 @@ def recategorize_all(db: Session = Depends(get_db)):
             tx.category = new_cat
             updated += 1
     db.commit()
-    return {"updated": updated, "total": len(transactions)}
+    return {"updated": updated, "skipped_manual": skipped, "total": len(transactions)}
 
 
 @router.get("/merchant-memory")

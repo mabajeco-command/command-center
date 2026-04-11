@@ -39,4 +39,5 @@ app.include_router(api_router, prefix="/api/v1")
 
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "app": "mabajeco-command"}
+    from app.core.config import settings
+    return {"status": "ok", "app": "mabajeco-command", "plaid_env": settings.PLAID_ENV}

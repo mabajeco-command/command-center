@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState, useEffect } from "react";
 
 export default function Footer() {
   const syncTime = useMemo(() => {
@@ -8,6 +8,14 @@ export default function Footer() {
       second: "2-digit",
       hour12: false,
     });
+  }, []);
+
+  const [plaidEnv, setPlaidEnv] = useState("...");
+  useEffect(() => {
+    fetch(window.location.hostname.includes("ngrok") ? "/health" : "http://localhost:8101/health")
+      .then((r) => r.json())
+      .then((d) => setPlaidEnv((d.plaid_env || "unknown").toUpperCase()))
+      .catch(() => setPlaidEnv("OFFLINE"));
   }, []);
 
   const itemStyle = { marginRight: "16px" };
@@ -30,7 +38,7 @@ export default function Footer() {
         LAST SYNC: <span style={highlight}>{syncTime}</span>
       </span>
       <span style={itemStyle}>
-        PLAID: <span style={highlight}>CONNECTED</span> // SANDBOX
+        PLAID: <span style={highlight}>CONNECTED</span> // {plaidEnv}
       </span>
       <span style={itemStyle}>
         DB: <span style={highlight}>mabajeco.db</span>

@@ -24,6 +24,7 @@ class Transaction(Base):
     pending: Mapped[bool] = mapped_column(Boolean, default=False)
     notes: Mapped[Optional[str]] = mapped_column(Text)
     tags: Mapped[Optional[str]] = mapped_column(Text)  # stored as comma-separated or JSON
+    manually_categorized: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
 
     account: Mapped["Account"] = relationship(back_populates="transactions")  # noqa: F821

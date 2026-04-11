@@ -1,6 +1,6 @@
 from datetime import date, timedelta, datetime
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -42,11 +42,14 @@ class SyncResponse(BaseModel):
 
 
 @router.post("/link-token", response_model=LinkTokenResponse)
-def create_link_token():
+def create_link_token(request: Request):
     """Generate a Plaid Link token for the frontend to open the Link UI."""
     try:
-        # Single-user family dashboard — use a fixed user ID
-        link_token = plaid_service.create_link_token(user_id="mabaje-family")
+        origin = request.headers.get("origin") or request.headers.get("referer", "")
+        redirect_uri = origin.rstrip("/") if "ngrok" in origin else None
+        link_token = plaid_service.create_link_token(
+            user_id="mabaje-family", redirect_uri=redirect_uri
+        )
         return LinkTokenResponse(link_token=link_token)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Plaid error: {e}")

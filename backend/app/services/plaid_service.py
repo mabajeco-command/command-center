@@ -46,15 +46,18 @@ def _get_client() -> plaid_api.PlaidApi:
 client = _get_client()
 
 
-def create_link_token(user_id: str) -> str:
+def create_link_token(user_id: str, redirect_uri: str | None = None) -> str:
     """Generate a Plaid Link token for the frontend UI."""
-    request = LinkTokenCreateRequest(
+    params = dict(
         user=LinkTokenCreateRequestUser(client_user_id=user_id),
         client_name="Mabaje Command Center",
         products=[Products("transactions"), Products("investments")],
         country_codes=[CountryCode("US")],
         language="en",
     )
+    if redirect_uri:
+        params["redirect_uri"] = redirect_uri
+    request = LinkTokenCreateRequest(**params)
     response = client.link_token_create(request)
     return response["link_token"]
 

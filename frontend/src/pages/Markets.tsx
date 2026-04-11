@@ -19,10 +19,12 @@ import {
   useSymbolLookup,
   useAIStockAnalysis,
 } from "../hooks/useMarkets";
+import { useHoldings, useAllocation } from "../hooks/useInvestments";
 import type {
   WatchlistItemData,
   AIStockAnalysis,
   SymbolLookupResult,
+  AllocationEntry,
 } from "../services/api";
 
 /* ── helpers ─────────────────────────────────────────────────── */
@@ -391,6 +393,7 @@ export default function Markets() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(nowStamp());
   const [analysis, setAnalysis] = useState<AIStockAnalysis | null>(null);
+  const [showAllocation, setShowAllocation] = useState(false);
 
   const newsQ = useMarketNews();
   const indicesQ = useIndices();
@@ -399,6 +402,15 @@ export default function Markets() {
   const addMut = useAddToWatchlist();
   const removeMut = useRemoveFromWatchlist();
   const aiMut = useAIStockAnalysis();
+  const holdingsQ = useHoldings();
+  const allocationQ = useAllocation();
+
+  const holdings = holdingsQ.data?.holdings || [];
+  const sortedHoldings = [...holdings].sort((a, b) => b.value - a.value);
+  const totalValue = holdingsQ.data?.total_portfolio_value || 0;
+  const totalGainLoss = holdingsQ.data?.total_gain_loss || 0;
+  const totalGainLossPct = holdingsQ.data?.total_gain_loss_pct || 0;
+  const allocation = allocationQ.data?.allocation || {};
 
   const headlines = newsQ.data?.headlines || [];
   const indices = indicesQ.data?.indices || [];
@@ -598,6 +610,205 @@ export default function Markets() {
               onRemove={() => handleRemove(item.symbol)}
             />
           ))}
+
+          {/* ── MY PORTFOLIO ────────────────────────────────── */}
+          {sortedHoldings.length > 0 ? (
+            <div>
+              <div
+                style={{
+                  padding: "10px 12px 6px",
+                  color: "#4a6a4a",
+                  fontSize: "11px",
+                  fontWeight: 800,
+                  letterSpacing: "0.1em",
+                  borderTop: "1px solid #0f1f0f",
+                  marginTop: "8px",
+                }}
+              >
+                MY PORTFOLIO
+              </div>
+
+              {/* Summary row */}
+              <div style={{ padding: "6px 12px 10px", borderBottom: "1px solid #0f1f0f" }}>
+                <div style={{ color: "#e8f0e8", fontWeight: 800, fontSize: "13px" }}>
+                  ${totalValue.toLocaleString()}
+                </div>
+                <div
+                  style={{
+                    color: totalGainLoss >= 0 ? "#059669" : "#cc3333",
+                    fontSize: "11px",
+                  }}
+                >
+                  {totalGainLoss >= 0 ? "▲" : "▼"} {totalGainLoss >= 0 ? "+" : ""}${Math.abs(totalGainLoss).toLocaleString()}{" "}
+                  ({totalGainLossPct >= 0 ? "+" : ""}{totalGainLossPct.toFixed(1)}%)
+                </div>
+              </div>
+
+              {/* Holdings list (top 5 by value) */}
+              {sortedHoldings.slice(0, 5).map((h) => (
+                <div
+                  key={h.ticker || h.name}
+                  onClick={() => h.ticker && setSelectedSymbol(h.ticker)}
+                  style={{
+                    padding: "8px 12px",
+                    cursor: h.ticker ? "pointer" : "default",
+                    borderBottom: "1px solid #050505",
+                    backgroundColor:
+                      h.ticker && selectedSymbol === h.ticker ? "#059669" : "transparent",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                >
+                  <div>
+                    <span
+                      style={{
+                        color:
+                          h.ticker && selectedSymbol === h.ticker ? "#fff" : "#e8f0e8",
+                        fontWeight: 800,
+                        fontSize: "12px",
+                      }}
+                    >
+                      {h.ticker || h.name}
+                    </span>
+                    <span
+                      style={{
+                        color:
+                          h.ticker && selectedSymbol === h.ticker ? "#d4f4e8" : "#4a6a4a",
+                        fontSize: "11px",
+                        marginLeft: "6px",
+                      }}
+                    >
+                      {h.quantity.toFixed(1)}sh
+                    </span>
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <div
+                      style={{
+                        color:
+                          h.ticker && selectedSymbol === h.ticker ? "#fff" : "#e8f0e8",
+                        fontSize: "12px",
+                      }}
+                    >
+                      ${h.value.toLocaleString()}
+                    </div>
+                    <div
+                      style={{
+                        color:
+                          h.ticker && selectedSymbol === h.ticker
+                            ? "#d4f4e8"
+                            : (h.gain_loss_pct ?? 0) >= 0
+                            ? "#059669"
+                            : "#cc3333",
+                        fontSize: "11px",
+                      }}
+                    >
+                      {(h.gain_loss_pct ?? 0) >= 0 ? "▲" : "▼"} {Math.abs(h.gain_loss_pct ?? 0).toFixed(1)}%
+                    </div>
+                  </div>
+                </div>
+              ))}
+
+              {/* View full allocation toggle */}
+              <div
+                onClick={() => setShowAllocation(!showAllocation)}
+                style={{
+                  padding: "8px 12px",
+                  color: "#4a6a4a",
+                  fontSize: "11px",
+                  cursor: "pointer",
+                  letterSpacing: "0.05em",
+                  borderTop: "1px solid #0f1f0f",
+                }}
+              >
+                {showAllocation ? "HIDE ALLOCATION ↑" : "VIEW FULL ALLOCATION →"}
+              </div>
+
+              {/* Allocation breakdown */}
+              {showAllocation && Object.keys(allocation).length > 0 && (
+                <div style={{ padding: "8px 12px 12px", borderTop: "1px solid #0a1a0a" }}>
+                  <div
+                    style={{
+                      fontSize: "10px",
+                      letterSpacing: "0.1em",
+                      color: "#4a6a4a",
+                      marginBottom: "8px",
+                      fontWeight: 700,
+                    }}
+                  >
+                    ASSET ALLOCATION
+                  </div>
+                  {Object.entries(allocation).map(([name, entry]: [string, AllocationEntry]) => {
+                    const diff = entry.pct - entry.target;
+                    const diffIcon = Math.abs(diff) <= 2 ? "✓" : diff > 0 ? "↑" : "⚠";
+                    const diffColor = Math.abs(diff) <= 2 ? "#059669" : diff > 0 ? "#d4a010" : "#cc3333";
+                    return (
+                      <div key={name} style={{ marginBottom: "6px" }}>
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            fontSize: "10px",
+                            marginBottom: "3px",
+                          }}
+                        >
+                          <span style={{ color: "#e8f0e8", letterSpacing: "0.06em", textTransform: "uppercase" }}>
+                            {name}
+                          </span>
+                          <span style={{ color: "#4a6a4a" }}>
+                            {entry.pct.toFixed(0)}%{" "}
+                            <span style={{ color: "#2a3a2a" }}>/ {entry.target}%</span>{" "}
+                            <span style={{ color: diffColor }}>{diffIcon}</span>
+                          </span>
+                        </div>
+                        <div
+                          style={{
+                            height: "4px",
+                            background: "#0a1a0a",
+                            position: "relative",
+                          }}
+                        >
+                          <div
+                            style={{
+                              position: "absolute",
+                              height: "100%",
+                              width: `${Math.min(100, entry.pct)}%`,
+                              background: "#059669",
+                              opacity: 0.6,
+                            }}
+                          />
+                          <div
+                            style={{
+                              position: "absolute",
+                              height: "100%",
+                              left: `${Math.min(100, entry.target)}%`,
+                              width: "1px",
+                              background: "#4a6a4a",
+                            }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div
+              style={{
+                padding: "12px",
+                color: "#4a6a4a",
+                fontSize: "11px",
+                borderTop: "1px solid #0f1f0f",
+                marginTop: "8px",
+              }}
+            >
+              <div style={{ fontWeight: 800, letterSpacing: "0.1em", marginBottom: "8px" }}>
+                MY PORTFOLIO
+              </div>
+              No investment accounts connected. Connect a brokerage via Settings.
+            </div>
+          )}
         </div>
 
         {/* Right Panel — Stock Detail */}

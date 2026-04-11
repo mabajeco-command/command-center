@@ -564,23 +564,53 @@ function TrendsTab() {
         <span style={{ textAlign: "right" }}>AVG</span>
       </div>
 
-      {/* Category rows */}
-      {allCats
-        .filter((cat) => {
-          const total = months.reduce((s, m) => s + (m.by_category[cat] || 0), 0);
-          return total > 0;
-        })
-        .sort((a, b) => {
-          const totalA = months.reduce((s, m) => s + (m.by_category[a] || 0), 0);
-          const totalB = months.reduce((s, m) => s + (m.by_category[b] || 0), 0);
-          return totalB - totalA;
-        })
-        .map((cat) => {
-          const values = months.map((m) => m.by_category[cat] || 0);
+      {/* Category rows — priority order */}
+      {(() => {
+        const PRIORITY_CATEGORIES = [
+          "FOOD_AND_DRINK",
+          "TRANSPORTATION",
+          "RENT_AND_UTILITIES",
+          "GENERAL_MERCHANDISE",
+          "PERSONAL_CARE",
+          "ENTERTAINMENT",
+          "TRAVEL",
+          "MEDICAL",
+          "EDUCATION",
+          "GROCERIES",
+          "HOME_IMPROVEMENT",
+          "LOAN_PAYMENTS",
+          "INSURANCE",
+          "SUBSCRIPTIONS",
+        ];
+        const EXCLUDED_CATEGORIES = [
+          "TRANSFER_IN",
+          "TRANSFER_OUT",
+          "INCOME",
+          "BANK_FEES",
+          "PAYMENT",
+        ];
+
+        const catTotal = (cat: string) =>
+          months.reduce((s, m) => s + (m.by_category[cat] || 0), 0);
+
+        // Priority cats that have data
+        const priorityRows = PRIORITY_CATEGORIES.filter((cat) => catTotal(cat) > 0);
+
+        // "Other" = everything not in priority or excluded, with spend > 0
+        const otherCats = allCats.filter(
+          (cat) =>
+            !PRIORITY_CATEGORIES.includes(cat) &&
+            !EXCLUDED_CATEGORIES.includes(cat) &&
+            catTotal(cat) > 0
+        );
+
+        const renderRow = (label: string, getCatValues: (m: any) => number, muted = false) => {
+          const values = months.map(getCatValues);
           const avg = values.reduce((a, b) => a + b, 0) / values.length;
+          if (avg === 0 && values.every((v) => v === 0)) return null;
           return (
             <div
-              key={cat}
+              key={label}
               style={{
                 display: "grid",
                 gridTemplateColumns: `120px repeat(${months.length}, 1fr) 80px`,
@@ -588,9 +618,12 @@ function TrendsTab() {
                 borderBottom: "1px solid var(--border-subtle)",
                 fontSize: "11px",
                 alignItems: "center",
+                opacity: muted ? 0.5 : 1,
               }}
             >
-              <span style={{ color: "var(--text-primary)", letterSpacing: "0.06em" }}>{cat}</span>
+              <span style={{ color: "var(--text-primary)", letterSpacing: "0.06em", fontStyle: muted ? "italic" : "normal" }}>
+                {label}
+              </span>
               {values.map((v, i) => (
                 <span
                   key={i}
@@ -615,7 +648,22 @@ function TrendsTab() {
               </span>
             </div>
           );
-        })}
+        };
+
+        return (
+          <>
+            {priorityRows.map((cat) =>
+              renderRow(cat, (m) => m.by_category[cat] || 0)
+            )}
+            {otherCats.length > 0 &&
+              renderRow(
+                "OTHER",
+                (m) => otherCats.reduce((s, c) => s + (m.by_category[c] || 0), 0),
+                true
+              )}
+          </>
+        );
+      })()}
 
       {/* Insights */}
       {insights.length > 0 && (

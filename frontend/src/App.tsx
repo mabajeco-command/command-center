@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Layout from "./components/Layout";
 import Dashboard from "./pages/Dashboard";
 import Accounts from "./pages/Accounts";
@@ -7,8 +7,7 @@ import Calendar from "./pages/Calendar";
 import NetWorth from "./pages/NetWorth";
 import Goals from "./pages/Goals";
 import AIAdvisor from "./pages/AIAdvisor";
-import DebtPayoff from "./pages/DebtPayoff";
-import Investments from "./pages/Investments";
+import Bills from "./pages/Bills";
 import Markets from "./pages/Markets";
 import SettingsPage from "./pages/SettingsPage";
 
@@ -23,8 +22,8 @@ export default function App() {
           <Route path="/calendar" element={<Calendar />} />
           <Route path="/networth" element={<NetWorth />} />
           <Route path="/goals" element={<Goals />} />
-          <Route path="/debt" element={<DebtPayoff />} />
-          <Route path="/investments" element={<Investments />} />
+          <Route path="/bills" element={<Bills />} />
+          <Route path="/investments" element={<Navigate to="/markets" replace />} />
           <Route path="/markets" element={<Markets />} />
           <Route path="/advisor" element={<AIAdvisor />} />
           <Route path="/settings" element={<SettingsPage />} />
