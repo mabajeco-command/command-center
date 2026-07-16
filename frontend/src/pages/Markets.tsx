@@ -26,15 +26,9 @@ import type {
   SymbolLookupResult,
   AllocationEntry,
 } from "../services/api";
+import { fmtCurrency } from "../lib/format";
 
 /* ── helpers ─────────────────────────────────────────────────── */
-
-const fmt = (n: number | null | undefined, decimals = 2) => {
-  const v = n ?? 0;
-  return v >= 1000
-    ? `$${v.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`
-    : `$${v.toFixed(decimals)}`;
-};
 
 const pctColor = (v: number | null | undefined) => ((v ?? 0) >= 0 ? "var(--green)" : "var(--red)");
 const pctArrow = (v: number | null | undefined) => ((v ?? 0) >= 0 ? "▲" : "▼");
@@ -45,32 +39,56 @@ const timeAgo = (ts: number) => {
   return `${Math.floor(diff / 86400)}d ago`;
 };
 
-// 2026 US market holidays (month-day)
-const MARKET_HOLIDAYS_2026 = new Set([
-  "01-01", "01-19", "02-16", "04-03", "05-25", "06-19",
-  "07-03", "09-07", "11-26", "12-25",
-]);
+// US market holidays keyed by year (month-day). Unknown years fall back
+// to weekend/hours-only checks.
+const MARKET_HOLIDAYS: Record<number, string[]> = {
+  2026: [
+    "01-01", "01-19", "02-16", "04-03", "05-25", "06-19",
+    "07-03", "09-07", "11-26", "12-25",
+  ],
+  2027: [
+    "01-01", "01-18", "02-15", "03-26", "05-31", "06-18",
+    "07-05", "09-06", "11-25", "12-24",
+  ],
+};
+
+const OPEN_MINS = 9 * 60 + 30; // 9:30 AM ET
+const CLOSE_MINS = 16 * 60; // 4:00 PM ET
+
+const isHolidayDate = (d: Date) => {
+  const table = MARKET_HOLIDAYS[d.getFullYear()];
+  if (!table) return false; // unknown year — graceful fallback
+  const mmdd = `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return table.includes(mmdd);
+};
+
+const isTradingDay = (d: Date) => d.getDay() >= 1 && d.getDay() <= 5 && !isHolidayDate(d);
 
 const getMarketStatus = () => {
   const now = new Date();
   const et = new Date(now.toLocaleString("en-US", { timeZone: "America/New_York" }));
-  const day = et.getDay();
-  const h = et.getHours();
-  const m = et.getMinutes();
-  const mins = h * 60 + m;
-  const mmdd = `${String(et.getMonth() + 1).padStart(2, "0")}-${String(et.getDate()).padStart(2, "0")}`;
-  const isHoliday = MARKET_HOLIDAYS_2026.has(mmdd);
-  const isOpen = !isHoliday && day >= 1 && day <= 5 && mins >= 570 && mins <= 960;
+  const mins = et.getHours() * 60 + et.getMinutes();
+  const isHoliday = isHolidayDate(et);
+  const isOpen = isTradingDay(et) && mins >= OPEN_MINS && mins <= CLOSE_MINS;
 
-  let nextOpen = "Mon 9:30 AM ET";
-  if (day >= 1 && day <= 4) nextOpen = "Tomorrow 9:30 AM ET";
-  else if (day === 5 && mins > 960) nextOpen = "Mon 9:30 AM ET";
-  else if (day === 0) nextOpen = "Tomorrow 9:30 AM ET";
+  let nextOpen: string;
+  if (isTradingDay(et) && mins < OPEN_MINS) {
+    nextOpen = "Today 9:30 AM ET";
+  } else {
+    const next = new Date(et.getFullYear(), et.getMonth(), et.getDate());
+    do {
+      next.setDate(next.getDate() + 1);
+    } while (!isTradingDay(next));
+    const today = new Date(et.getFullYear(), et.getMonth(), et.getDate());
+    const dayDiff = Math.round((next.getTime() - today.getTime()) / 86_400_000);
+    nextOpen =
+      dayDiff === 1
+        ? "Tomorrow 9:30 AM ET"
+        : `${next.toLocaleDateString("en-US", { weekday: "short" })} 9:30 AM ET`;
+  }
 
   return { isOpen, nextOpen, isHoliday };
 };
-
-const isMarketOpen = () => getMarketStatus().isOpen;
 
 const nowStamp = () =>
   new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
@@ -111,9 +129,9 @@ function NewsTicker({ headlines }: { headlines: { headline: string; url: string 
   return (
     <div
       style={{
-        background: "#050505",
-        borderTop: "1px solid #0f1f0f",
-        borderBottom: "1px solid #0f1f0f",
+        background: "var(--bg-brand)",
+        borderTop: "1px solid var(--border-default)",
+        borderBottom: "1px solid var(--border-default)",
         overflow: "hidden",
         whiteSpace: "nowrap",
         padding: "10px 0",
@@ -127,13 +145,13 @@ function NewsTicker({ headlines }: { headlines: { headline: string; url: string 
       >
         {items.map((h, i) => (
           <span key={i} style={{ marginRight: "60px" }}>
-            <span style={{ color: "#059669", marginRight: "8px", fontSize: "16px" }}>●</span>
+            <span style={{ color: "var(--green)", marginRight: "8px", fontSize: "16px" }}>●</span>
             <a
               href={h.url}
               target="_blank"
               rel="noopener noreferrer"
               style={{
-                color: "#ffffff",
+                color: "var(--text-primary)",
                 textDecoration: "none",
                 fontSize: "13px",
                 fontWeight: 800,
@@ -143,7 +161,7 @@ function NewsTicker({ headlines }: { headlines: { headline: string; url: string 
             >
               {h.headline}
             </a>
-            <span style={{ color: "#059669", margin: "0 60px 0 0", fontSize: "16px" }}>·</span>
+            <span style={{ color: "var(--green)", margin: "0 60px 0 0", fontSize: "16px" }}>·</span>
           </span>
         ))}
       </div>
@@ -157,13 +175,13 @@ function IndicesBar({ indices }: { indices: { symbol: string; name: string; pric
   return (
     <div
       style={{
-        background: "#030303",
+        background: "var(--bg-surface)",
         padding: "8px 20px",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
         gap: "8px",
-        borderBottom: "1px solid #0f1f0f",
+        borderBottom: "1px solid var(--border-default)",
         flexWrap: "wrap",
       }}
     >
@@ -173,13 +191,13 @@ function IndicesBar({ indices }: { indices: { symbol: string; name: string; pric
             {idx.name}
           </span>
           <span style={{ color: "var(--text-primary)", fontSize: "12px", fontFamily: "monospace" }}>
-            {fmt(idx.price)}
+            {fmtCurrency(idx.price)}
           </span>
           <span style={{ color: pctColor(idx.change_pct), fontSize: "11px", fontFamily: "monospace" }}>
             {pctArrow(idx.change_pct)} {(idx.change_pct ?? 0) >= 0 ? "+" : ""}{idx.change_pct?.toFixed(2)}%
           </span>
           {i < indices.length - 1 && (
-            <span style={{ color: "#0f1f0f", margin: "0 6px" }}>|</span>
+            <span style={{ color: "var(--border-default)", margin: "0 6px" }}>|</span>
           )}
         </span>
       ))}
@@ -245,8 +263,8 @@ function SearchModal({
     >
       <div
         style={{
-          background: "#0a0a0a",
-          border: "1px solid #0f1f0f",
+          background: "var(--bg-dropdown)",
+          border: "1px solid var(--border-default)",
           padding: "24px",
           width: "480px",
         }}
@@ -266,8 +284,8 @@ function SearchModal({
             placeholder="Enter ticker symbol (e.g. AAPL)"
             style={{
               flex: 1,
-              background: "#050505",
-              border: "1px solid #1a2a1a",
+              background: "var(--bg-page)",
+              border: "1px solid var(--border-brand)",
               color: "var(--text-primary)",
               padding: "8px 12px",
               fontSize: "13px",
@@ -298,14 +316,14 @@ function SearchModal({
 
         {/* Error message */}
         {error && (
-          <div style={{ marginTop: "12px", fontSize: "11px", color: "var(--red)", padding: "8px", background: "#1a0a0a", border: "1px solid #cc333322" }}>
+          <div style={{ marginTop: "12px", fontSize: "11px", color: "var(--red)", padding: "8px", background: "var(--bg-danger)", border: "1px solid #cc333322" }}>
             {error}
           </div>
         )}
 
         {/* Result card */}
         {result && (
-          <div style={{ marginTop: "16px", border: "1px solid #1a2a1a", padding: "16px", background: "#050808" }}>
+          <div style={{ marginTop: "16px", border: "1px solid var(--border-brand)", padding: "16px", background: "var(--bg-card)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "12px" }}>
               <div>
                 <span style={{ fontSize: "16px", color: "var(--green)", fontWeight: 700, letterSpacing: "0.05em" }}>
@@ -313,15 +331,15 @@ function SearchModal({
                 </span>
                 <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px" }}>
                   {result.name}
-                  {result.exchange && <span style={{ marginLeft: "8px", color: "#2a3a2a" }}>{result.exchange}</span>}
+                  {result.exchange && <span style={{ marginLeft: "8px", color: "var(--text-disabled)" }}>{result.exchange}</span>}
                 </div>
               </div>
               <div style={{ textAlign: "right" }}>
                 <div style={{ fontSize: "18px", color: "var(--text-primary)", fontFamily: "monospace", fontWeight: 600 }}>
-                  {fmt(result.price)}
+                  {fmtCurrency(result.price)}
                 </div>
                 <div style={{ fontSize: "12px", color: pctColor(result.change_pct), fontFamily: "monospace" }}>
-                  {pctArrow(result.change_pct)} {(result.change ?? 0) >= 0 ? "+" : ""}{fmt(result.change).replace("$", "$")}
+                  {pctArrow(result.change_pct)} {(result.change ?? 0) >= 0 ? "+" : ""}{fmtCurrency(result.change)}
                   {" "}({(result.change_pct ?? 0) >= 0 ? "+" : ""}{(result.change_pct ?? 0).toFixed(2)}%)
                 </div>
               </div>
@@ -330,11 +348,11 @@ function SearchModal({
             <div style={{ display: "flex", gap: "16px", marginBottom: "12px" }}>
               <div>
                 <span style={{ fontSize: "9px", color: "var(--text-muted)", letterSpacing: "0.1em" }}>HIGH</span>
-                <div style={{ fontSize: "11px", color: "var(--text-primary)", fontFamily: "monospace" }}>{fmt(result.high)}</div>
+                <div style={{ fontSize: "11px", color: "var(--text-primary)", fontFamily: "monospace" }}>{fmtCurrency(result.high)}</div>
               </div>
               <div>
                 <span style={{ fontSize: "9px", color: "var(--text-muted)", letterSpacing: "0.1em" }}>LOW</span>
-                <div style={{ fontSize: "11px", color: "var(--text-primary)", fontFamily: "monospace" }}>{fmt(result.low)}</div>
+                <div style={{ fontSize: "11px", color: "var(--text-primary)", fontFamily: "monospace" }}>{fmtCurrency(result.low)}</div>
               </div>
               {result.industry && (
                 <div>
@@ -370,7 +388,7 @@ function SearchModal({
             onClick={onClose}
             style={{
               background: "transparent",
-              border: "1px solid #1a2a1a",
+              border: "1px solid var(--border-brand)",
               color: "var(--text-muted)",
               padding: "4px 16px",
               fontSize: "11px",
@@ -416,10 +434,15 @@ export default function Markets() {
   const indices = indicesQ.data?.indices || [];
   const watchlist = watchlistQ.data?.watchlist || [];
 
+  // Tracks the most recently removed symbol so the auto-select effect
+  // can't re-select it from a stale (pre-refetch) watchlist cache.
+  const removedSymbolRef = useRef<string | null>(null);
+
   // Auto-select first item
   useEffect(() => {
     if (!selectedSymbol && watchlist.length > 0) {
-      setSelectedSymbol(watchlist[0].symbol);
+      const first = watchlist.find((w) => w.symbol !== removedSymbolRef.current);
+      if (first) setSelectedSymbol(first.symbol);
     }
   }, [watchlist, selectedSymbol]);
 
@@ -471,10 +494,13 @@ export default function Markets() {
   };
 
   const handleRemove = (symbol: string) => {
+    removedSymbolRef.current = symbol;
     removeMut.mutate(symbol, {
       onSuccess: () => {
         if (selectedSymbol === symbol) {
-          setSelectedSymbol(watchlist.find((w) => w.symbol !== symbol)?.symbol || null);
+          // Fall back to the first remaining item, or the empty state —
+          // never leave detail polling running for the removed symbol.
+          setSelectedSymbol(watchlist.find((w) => w.symbol !== symbol)?.symbol ?? null);
         }
       },
     });
@@ -514,7 +540,7 @@ export default function Markets() {
           alignItems: "center",
           padding: "8px 20px",
           borderBottom: "1px solid var(--border-subtle)",
-          background: "#030303",
+          background: "var(--bg-surface)",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
@@ -524,7 +550,7 @@ export default function Markets() {
               width: "8px",
               height: "8px",
               borderRadius: "50%",
-              background: marketOpen ? "#059669" : "#cc3333",
+              background: marketOpen ? "var(--green)" : "var(--red)",
               boxShadow: marketOpen ? "0 0 6px #05966966" : "0 0 6px #cc333366",
             }}
           />
@@ -533,7 +559,7 @@ export default function Markets() {
               fontSize: "11px",
               fontWeight: 700,
               letterSpacing: "0.1em",
-              color: marketOpen ? "#059669" : "#cc3333",
+              color: marketOpen ? "var(--green)" : "var(--red)",
               fontFamily: "monospace",
             }}
           >
@@ -576,7 +602,7 @@ export default function Markets() {
               onClick={() => setSearchOpen(true)}
               style={{
                 background: "transparent",
-                border: "1px solid #1a2a1a",
+                border: "1px solid var(--border-brand)",
                 color: "var(--green)",
                 fontSize: "13px",
                 padding: "2px 10px",
@@ -617,11 +643,11 @@ export default function Markets() {
               <div
                 style={{
                   padding: "10px 12px 6px",
-                  color: "#4a6a4a",
+                  color: "var(--text-muted)",
                   fontSize: "11px",
                   fontWeight: 800,
                   letterSpacing: "0.1em",
-                  borderTop: "1px solid #0f1f0f",
+                  borderTop: "1px solid var(--border-default)",
                   marginTop: "8px",
                 }}
               >
@@ -629,13 +655,13 @@ export default function Markets() {
               </div>
 
               {/* Summary row */}
-              <div style={{ padding: "6px 12px 10px", borderBottom: "1px solid #0f1f0f" }}>
-                <div style={{ color: "#e8f0e8", fontWeight: 800, fontSize: "13px" }}>
+              <div style={{ padding: "6px 12px 10px", borderBottom: "1px solid var(--border-default)" }}>
+                <div style={{ color: "var(--text-primary)", fontWeight: 800, fontSize: "13px" }}>
                   ${totalValue.toLocaleString()}
                 </div>
                 <div
                   style={{
-                    color: totalGainLoss >= 0 ? "#059669" : "#cc3333",
+                    color: totalGainLoss >= 0 ? "var(--green)" : "var(--red)",
                     fontSize: "11px",
                   }}
                 >
@@ -652,9 +678,9 @@ export default function Markets() {
                   style={{
                     padding: "8px 12px",
                     cursor: h.ticker ? "pointer" : "default",
-                    borderBottom: "1px solid #050505",
+                    borderBottom: "1px solid var(--border-subtle)",
                     backgroundColor:
-                      h.ticker && selectedSymbol === h.ticker ? "#059669" : "transparent",
+                      h.ticker && selectedSymbol === h.ticker ? "var(--green)" : "transparent",
                     display: "flex",
                     justifyContent: "space-between",
                     alignItems: "center",
@@ -664,7 +690,7 @@ export default function Markets() {
                     <span
                       style={{
                         color:
-                          h.ticker && selectedSymbol === h.ticker ? "#fff" : "#e8f0e8",
+                          h.ticker && selectedSymbol === h.ticker ? "var(--text-white)" : "var(--text-primary)",
                         fontWeight: 800,
                         fontSize: "12px",
                       }}
@@ -674,7 +700,7 @@ export default function Markets() {
                     <span
                       style={{
                         color:
-                          h.ticker && selectedSymbol === h.ticker ? "#d4f4e8" : "#4a6a4a",
+                          h.ticker && selectedSymbol === h.ticker ? "#d4f4e8" : "var(--text-muted)",
                         fontSize: "11px",
                         marginLeft: "6px",
                       }}
@@ -686,7 +712,7 @@ export default function Markets() {
                     <div
                       style={{
                         color:
-                          h.ticker && selectedSymbol === h.ticker ? "#fff" : "#e8f0e8",
+                          h.ticker && selectedSymbol === h.ticker ? "var(--text-white)" : "var(--text-primary)",
                         fontSize: "12px",
                       }}
                     >
@@ -698,8 +724,8 @@ export default function Markets() {
                           h.ticker && selectedSymbol === h.ticker
                             ? "#d4f4e8"
                             : (h.gain_loss_pct ?? 0) >= 0
-                            ? "#059669"
-                            : "#cc3333",
+                            ? "var(--green)"
+                            : "var(--red)",
                         fontSize: "11px",
                       }}
                     >
@@ -714,11 +740,11 @@ export default function Markets() {
                 onClick={() => setShowAllocation(!showAllocation)}
                 style={{
                   padding: "8px 12px",
-                  color: "#4a6a4a",
+                  color: "var(--text-muted)",
                   fontSize: "11px",
                   cursor: "pointer",
                   letterSpacing: "0.05em",
-                  borderTop: "1px solid #0f1f0f",
+                  borderTop: "1px solid var(--border-default)",
                 }}
               >
                 {showAllocation ? "HIDE ALLOCATION ↑" : "VIEW FULL ALLOCATION →"}
@@ -726,12 +752,12 @@ export default function Markets() {
 
               {/* Allocation breakdown */}
               {showAllocation && Object.keys(allocation).length > 0 && (
-                <div style={{ padding: "8px 12px 12px", borderTop: "1px solid #0a1a0a" }}>
+                <div style={{ padding: "8px 12px 12px", borderTop: "1px solid var(--border-subtle)" }}>
                   <div
                     style={{
                       fontSize: "10px",
                       letterSpacing: "0.1em",
-                      color: "#4a6a4a",
+                      color: "var(--text-muted)",
                       marginBottom: "8px",
                       fontWeight: 700,
                     }}
@@ -741,7 +767,7 @@ export default function Markets() {
                   {Object.entries(allocation).map(([name, entry]: [string, AllocationEntry]) => {
                     const diff = entry.pct - entry.target;
                     const diffIcon = Math.abs(diff) <= 2 ? "✓" : diff > 0 ? "↑" : "⚠";
-                    const diffColor = Math.abs(diff) <= 2 ? "#059669" : diff > 0 ? "#d4a010" : "#cc3333";
+                    const diffColor = Math.abs(diff) <= 2 ? "var(--green)" : diff > 0 ? "var(--amber)" : "var(--red)";
                     return (
                       <div key={name} style={{ marginBottom: "6px" }}>
                         <div
@@ -752,19 +778,19 @@ export default function Markets() {
                             marginBottom: "3px",
                           }}
                         >
-                          <span style={{ color: "#e8f0e8", letterSpacing: "0.06em", textTransform: "uppercase" }}>
+                          <span style={{ color: "var(--text-primary)", letterSpacing: "0.06em", textTransform: "uppercase" }}>
                             {name}
                           </span>
-                          <span style={{ color: "#4a6a4a" }}>
+                          <span style={{ color: "var(--text-muted)" }}>
                             {entry.pct.toFixed(0)}%{" "}
-                            <span style={{ color: "#2a3a2a" }}>/ {entry.target}%</span>{" "}
+                            <span style={{ color: "var(--text-disabled)" }}>/ {entry.target}%</span>{" "}
                             <span style={{ color: diffColor }}>{diffIcon}</span>
                           </span>
                         </div>
                         <div
                           style={{
                             height: "4px",
-                            background: "#0a1a0a",
+                            background: "var(--bar-track)",
                             position: "relative",
                           }}
                         >
@@ -773,7 +799,7 @@ export default function Markets() {
                               position: "absolute",
                               height: "100%",
                               width: `${Math.min(100, entry.pct)}%`,
-                              background: "#059669",
+                              background: "var(--green)",
                               opacity: 0.6,
                             }}
                           />
@@ -783,7 +809,7 @@ export default function Markets() {
                               height: "100%",
                               left: `${Math.min(100, entry.target)}%`,
                               width: "1px",
-                              background: "#4a6a4a",
+                              background: "var(--text-muted)",
                             }}
                           />
                         </div>
@@ -797,9 +823,9 @@ export default function Markets() {
             <div
               style={{
                 padding: "12px",
-                color: "#4a6a4a",
+                color: "var(--text-muted)",
                 fontSize: "11px",
-                borderTop: "1px solid #0f1f0f",
+                borderTop: "1px solid var(--border-default)",
                 marginTop: "8px",
               }}
             >
@@ -833,16 +859,16 @@ export default function Markets() {
                   <div>
                     <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.08em", marginBottom: "4px" }}>
                       {detail.profile?.name || selectedSymbol}
-                      <span style={{ marginLeft: "12px", color: "#2a3a2a" }}>
+                      <span style={{ marginLeft: "12px", color: "var(--text-disabled)" }}>
                         {detail.profile?.exchange}
                       </span>
                     </div>
                     <div style={{ display: "flex", alignItems: "baseline", gap: "12px" }}>
                       <span style={{ fontSize: "28px", color: "var(--text-primary)", fontFamily: "monospace", fontWeight: 600 }}>
-                        {fmt(detail.quote.price)}
+                        {fmtCurrency(detail.quote.price)}
                       </span>
                       <span style={{ color: pctColor(detail.quote.change_pct), fontSize: "14px", fontFamily: "monospace" }}>
-                        {pctArrow(detail.quote.change_pct)} {detail.quote.change >= 0 ? "+" : ""}{fmt(detail.quote.change).replace("$", "$")}
+                        {pctArrow(detail.quote.change_pct)} {detail.quote.change >= 0 ? "+" : ""}{fmtCurrency(detail.quote.change)}
                         {" "}({detail.quote.change_pct >= 0 ? "+" : ""}{detail.quote.change_pct?.toFixed(2)}%)
                       </span>
                     </div>
@@ -862,10 +888,10 @@ export default function Markets() {
                 {/* Mini stats */}
                 <div style={{ display: "flex", gap: "24px", marginTop: "10px" }}>
                   {[
-                    { label: "HIGH", value: fmt(detail.quote.high) },
-                    { label: "LOW", value: fmt(detail.quote.low) },
-                    { label: "OPEN", value: fmt(detail.quote.open) },
-                    { label: "PREV CLOSE", value: fmt(detail.quote.prev_close) },
+                    { label: "HIGH", value: fmtCurrency(detail.quote.high) },
+                    { label: "LOW", value: fmtCurrency(detail.quote.low) },
+                    { label: "OPEN", value: fmtCurrency(detail.quote.open) },
+                    { label: "PREV CLOSE", value: fmtCurrency(detail.quote.prev_close) },
                   ].map((s) => (
                     <div key={s.label}>
                       <span style={{ fontSize: "9px", color: "var(--text-muted)", letterSpacing: "0.1em" }}>{s.label}</span>
@@ -891,7 +917,7 @@ export default function Markets() {
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                     <span style={{ fontSize: "11px", fontFamily: "monospace", color: "var(--text-muted)", minWidth: "60px" }}>
-                      {fmt(detail.quote.low)}
+                      {fmtCurrency(detail.quote.low)}
                     </span>
                     <div style={{ flex: 1, position: "relative", height: "6px" }}>
                       <div
@@ -901,7 +927,7 @@ export default function Markets() {
                           left: 0,
                           right: 0,
                           height: "2px",
-                          background: "#1a2a1a",
+                          background: "var(--border-brand)",
                           transform: "translateY(-50%)",
                         }}
                       />
@@ -913,14 +939,14 @@ export default function Markets() {
                           width: "8px",
                           height: "8px",
                           borderRadius: "50%",
-                          background: detail.quote.change >= 0 ? "#059669" : "#cc3333",
+                          background: detail.quote.change >= 0 ? "var(--green)" : "var(--red)",
                           transform: "translate(-50%, -50%)",
                           boxShadow: `0 0 4px ${detail.quote.change >= 0 ? "#05966966" : "#cc333366"}`,
                         }}
                       />
                     </div>
                     <span style={{ fontSize: "11px", fontFamily: "monospace", color: "var(--text-muted)", minWidth: "60px", textAlign: "right" }}>
-                      {fmt(detail.quote.high)}
+                      {fmtCurrency(detail.quote.high)}
                     </span>
                   </div>
                   <div
@@ -932,7 +958,7 @@ export default function Markets() {
                       marginTop: "4px",
                     }}
                   >
-                    Current: {fmt(detail.quote.price)}
+                    Current: {fmtCurrency(detail.quote.price)}
                   </div>
                 </div>
               )}
@@ -947,27 +973,27 @@ export default function Markets() {
                     <LineChart data={chartData}>
                       <XAxis
                         dataKey="time"
-                        tick={{ fill: "#2a3a2a", fontSize: 9 }}
-                        axisLine={{ stroke: "#0f1f0f" }}
+                        tick={{ fill: "var(--text-disabled)", fontSize: 9 }}
+                        axisLine={{ stroke: "var(--border-default)" }}
                         tickLine={false}
                         interval={Math.floor(chartData.length / 5)}
                       />
                       <YAxis
                         domain={["auto", "auto"]}
-                        tick={{ fill: "#2a3a2a", fontSize: 9 }}
-                        axisLine={{ stroke: "#0f1f0f" }}
+                        tick={{ fill: "var(--text-disabled)", fontSize: 9 }}
+                        axisLine={{ stroke: "var(--border-default)" }}
                         tickLine={false}
                         tickFormatter={(v: number) => `$${v}`}
                         width={60}
                       />
                       <Tooltip
                         contentStyle={{
-                          background: "#0a0a0a",
-                          border: "1px solid #1a2a1a",
+                          background: "var(--bg-dropdown)",
+                          border: "1px solid var(--border-brand)",
                           fontSize: "11px",
                           color: "var(--text-primary)",
                         }}
-                        formatter={(v: number) => [fmt(v), "Price"]}
+                        formatter={(v: number) => [fmtCurrency(v), "Price"]}
                       />
                       <Line
                         type="monotone"
@@ -1003,7 +1029,7 @@ export default function Markets() {
                   </div>
                 ) : (
                   detail.news.slice(0, 5).map((n, i) => (
-                    <div key={i} style={{ marginBottom: "12px", paddingBottom: "12px", borderBottom: i < 4 ? "1px solid #0a1a0a" : "none" }}>
+                    <div key={i} style={{ marginBottom: "12px", paddingBottom: "12px", borderBottom: i < 4 ? "1px solid var(--border-subtle)" : "none" }}>
                       <div style={{ fontSize: "9px", color: "var(--text-muted)", letterSpacing: "0.06em", marginBottom: "4px" }}>
                         {n.source} · {timeAgo(n.datetime)}
                       </div>
@@ -1049,8 +1075,8 @@ export default function Markets() {
                         color: "var(--text-primary)",
                         lineHeight: 1.6,
                         padding: "12px",
-                        background: "#050808",
-                        border: "1px solid #0f1f0f",
+                        background: "var(--bg-card)",
+                        border: "1px solid var(--border-default)",
                         marginBottom: "12px",
                       }}
                     >
@@ -1068,7 +1094,7 @@ export default function Markets() {
                               color: "var(--text-muted)",
                               padding: "4px 0",
                               paddingLeft: "12px",
-                              borderLeft: "2px solid #1a2a1a",
+                              borderLeft: "2px solid var(--border-brand)",
                               marginBottom: "4px",
                             }}
                           >
@@ -1109,7 +1135,7 @@ export default function Markets() {
                       </span>
                     </div>
 
-                    <div style={{ fontSize: "9px", color: "#2a3a2a", letterSpacing: "0.04em" }}>
+                    <div style={{ fontSize: "9px", color: "var(--text-disabled)", letterSpacing: "0.04em" }}>
                       {analysis.disclaimer}
                     </div>
 
@@ -1136,7 +1162,7 @@ export default function Markets() {
                     disabled={aiMut.isPending}
                     style={{
                       width: "100%",
-                      background: aiMut.isPending ? "#0a0a0a" : "transparent",
+                      background: aiMut.isPending ? "var(--bg-dropdown)" : "transparent",
                       border: "1px solid var(--border-amber)",
                       color: "var(--amber)",
                       padding: "10px",
@@ -1200,20 +1226,20 @@ function WatchlistRow({
         justifyContent: "space-between",
         padding: "10px 16px",
         cursor: "pointer",
-        borderLeft: selected ? "2px solid #059669" : "2px solid transparent",
-        borderBottom: "1px solid #0a0f0a",
-        background: selected ? "#059669" : hovered ? "#030603" : "transparent",
+        borderLeft: selected ? "2px solid var(--green)" : "2px solid transparent",
+        borderBottom: "1px solid var(--border-subtle)",
+        background: selected ? "var(--green)" : hovered ? "var(--bg-hover)" : "transparent",
         transition: "background 0.15s",
       }}
     >
       <div style={{ flex: 1 }}>
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <span style={{ fontSize: "13px", color: selected ? "#ffffff" : "var(--text-primary)", fontWeight: 600 }}>{item.symbol}</span>
-          <span style={{ fontSize: "10px", color: selected ? "#d4f4e8" : "#2a3a2a" }}>{item.name}</span>
+          <span style={{ fontSize: "13px", color: selected ? "var(--text-white)" : "var(--text-primary)", fontWeight: 600 }}>{item.symbol}</span>
+          <span style={{ fontSize: "10px", color: selected ? "#d4f4e8" : "var(--text-disabled)" }}>{item.name}</span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "2px" }}>
-          <span style={{ fontSize: "13px", color: selected ? "#ffffff" : "var(--text-primary)", fontFamily: "monospace" }}>
-            {fmt(item.price)}
+          <span style={{ fontSize: "13px", color: selected ? "var(--text-white)" : "var(--text-primary)", fontFamily: "monospace" }}>
+            {fmtCurrency(item.price)}
           </span>
           <span style={{ color: selected ? "#d4f4e8" : pctColor(item.change_pct), fontSize: "11px", fontFamily: "monospace" }}>
             {pctArrow(item.change_pct)} {item.change_pct >= 0 ? "+" : ""}{item.change_pct?.toFixed(2)}%
@@ -1232,7 +1258,7 @@ function WatchlistRow({
             style={{
               background: "transparent",
               border: "none",
-              color: "#cc3333",
+              color: "var(--red)",
               fontSize: "14px",
               cursor: "pointer",
               padding: "0 4px",

@@ -13,6 +13,9 @@ _cache: dict = {}
 _cache_lock = Lock()
 CACHE_TTL = 30  # seconds
 
+# Sentinel distinguishing "cache miss" from cached falsy values (e.g. empty lists)
+_CACHE_MISS = object()
+
 
 def _get_client():
     global _client
@@ -31,7 +34,7 @@ def _cached(key: str, ttl: int = CACHE_TTL):
             val, ts = _cache[key]
             if time.time() - ts < ttl:
                 return val
-    return None
+    return _CACHE_MISS
 
 
 def _set_cache(key: str, val):
@@ -43,7 +46,7 @@ def get_quote(symbol: str) -> dict:
     """Real-time quote for a single ticker."""
     cache_key = f"quote:{symbol}"
     cached = _cached(cache_key)
-    if cached:
+    if cached is not _CACHE_MISS:
         return cached
 
     try:
@@ -58,6 +61,7 @@ def get_quote(symbol: str) -> dict:
             "open": q.get("o", 0),
             "prev_close": q.get("pc", 0),
             "timestamp": q.get("t", 0),
+            "error": False,
         }
         _set_cache(cache_key, result)
         return result
@@ -67,7 +71,8 @@ def get_quote(symbol: str) -> dict:
             "symbol": symbol,
             "price": 0, "change": 0, "change_pct": 0,
             "high": 0, "low": 0, "open": 0, "prev_close": 0, "timestamp": 0,
-            "error": str(e),
+            "error": True,
+            "error_detail": str(e),
         }
 
 
@@ -77,38 +82,18 @@ def get_quotes_batch(symbols: list) -> list:
 
 
 def get_candles(symbol: str, days: int = 30) -> dict:
-    """OHLCV candles for sparkline chart — daily resolution."""
-    cache_key = f"candles:{symbol}:{days}"
-    cached = _cached(cache_key, ttl=300)  # cache candles 5 min
-    if cached:
-        return cached
+    """Candle/sparkline data is a premium Finnhub feature (free tier returns 403).
 
-    try:
-        end = int(time.time())
-        start = int((datetime.now() - timedelta(days=days)).timestamp())
-        candles = _get_client().stock_candles(symbol, "D", start, end)
-        if candles.get("s") != "ok":
-            return {"closes": [], "timestamps": []}
-        result = {
-            "closes": candles.get("c", []),
-            "timestamps": candles.get("t", []),
-            "opens": candles.get("o", []),
-            "highs": candles.get("h", []),
-            "lows": candles.get("l", []),
-            "volumes": candles.get("v", []),
-        }
-        _set_cache(cache_key, result)
-        return result
-    except Exception as e:
-        logger.error(f"Error fetching candles for {symbol}: {e}")
-        return {"closes": [], "timestamps": []}
+    Return an explicit unsupported stub instead of calling the API.
+    """
+    return {"closes": [], "timestamps": [], "supported": False}
 
 
 def get_company_news(symbol: str, days: int = 7) -> list:
     """Recent news for a specific stock."""
     cache_key = f"news:{symbol}"
     cached = _cached(cache_key, ttl=300)
-    if cached:
+    if cached is not _CACHE_MISS:
         return cached
 
     try:
@@ -137,7 +122,7 @@ def get_market_news(category: str = "general") -> list:
     """General market news — category: general | forex | crypto | merger."""
     cache_key = f"market_news:{category}"
     cached = _cached(cache_key, ttl=300)
-    if cached:
+    if cached is not _CACHE_MISS:
         return cached
 
     try:
@@ -163,7 +148,7 @@ def get_company_profile(symbol: str) -> dict:
     """Company name, logo, market cap, industry."""
     cache_key = f"profile:{symbol}"
     cached = _cached(cache_key, ttl=3600)  # cache profiles 1 hour
-    if cached:
+    if cached is not _CACHE_MISS:
         return cached
 
     try:

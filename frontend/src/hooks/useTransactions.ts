@@ -12,18 +12,19 @@ import {
   type TransactionParams,
 } from "../services/api";
 
-export function useTransactions(params?: TransactionParams) {
+export function useTransactions(params?: TransactionParams, enabled = true) {
   return useQuery({
     queryKey: ["transactions", params],
     queryFn: () => getTransactions(params),
+    enabled,
   });
 }
 
-export function useTransactionSummary(start_date: string, end_date: string, account_id?: number) {
+export function useTransactionSummary(start_date: string, end_date: string, account_id?: number, enabled = true) {
   return useQuery({
     queryKey: ["tx-summary", start_date, end_date, account_id],
     queryFn: () => getTransactionSummary(start_date, end_date, account_id),
-    enabled: !!start_date && !!end_date,
+    enabled: enabled && !!start_date && !!end_date,
   });
 }
 
@@ -76,7 +77,15 @@ export function useUpdateTransaction() {
     mutationFn: ({ id, data }: { id: number; data: { notes?: string; tags?: string; category?: string } }) =>
       updateTransaction(id, data),
     onSuccess: () => {
+      // Category/notes/tags changes ripple into every aggregate view.
       queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      queryClient.invalidateQueries({ queryKey: ["tx-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["budgets"] });
+      queryClient.invalidateQueries({ queryKey: ["calendar"] });
+      queryClient.invalidateQueries({ queryKey: ["calendar-month"] });
+      queryClient.invalidateQueries({ queryKey: ["spending-trends"] });
+      queryClient.invalidateQueries({ queryKey: ["recurring"] });
+      queryClient.invalidateQueries({ queryKey: ["recurring-summary"] });
     },
   });
 }

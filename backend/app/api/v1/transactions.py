@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import case, extract, func, or_
+from sqlalchemy import and_, case, extract, func, or_
 from sqlalchemy.orm import Session
 from thefuzz import fuzz
 
@@ -27,6 +27,11 @@ router = APIRouter(prefix="/transactions", tags=["transactions"])
 DANGER_THRESHOLD = 1000.00
 
 
+def _non_transfer():
+    """Filter clause excluding internal transfers from income/spending math."""
+    return func.coalesce(Transaction.category, "") != "TRANSFER"
+
+
 @router.get("", response_model=TransactionPage)
 def list_transactions(
     page: int = Query(1, ge=1),
@@ -36,6 +41,7 @@ def list_transactions(
     start_date: Optional[_dt.date] = None,
     end_date: Optional[_dt.date] = None,
     search: Optional[str] = None,
+    flow: Optional[str] = Query(None, pattern="^(income|expense)$"),
     db: Session = Depends(get_db),
 ):
     query = db.query(Transaction)
@@ -48,6 +54,11 @@ def list_transactions(
         query = query.filter(Transaction.date >= start_date)
     if end_date is not None:
         query = query.filter(Transaction.date <= end_date)
+    # Plaid convention: negative = money in, positive = money out
+    if flow == "income":
+        query = query.filter(Transaction.amount < 0)
+    elif flow == "expense":
+        query = query.filter(Transaction.amount > 0)
     if search:
         search_stripped = search.strip()
 
@@ -87,9 +98,10 @@ def list_transactions(
         if exact_count > 0:
             query = exact_query
         else:
-            # Fuzzy fallback — score all transactions
+            # Fuzzy fallback — score transactions from the last 12 months only
             search_lower = search_stripped.lower()
-            all_txns = query.all()
+            fuzzy_cutoff = _dt.date.today() - _dt.timedelta(days=365)
+            all_txns = query.filter(Transaction.date >= fuzzy_cutoff).all()
             fuzzy_matches = []
             for tx in all_txns:
                 name_score = fuzz.partial_ratio(search_lower, (tx.name or "").lower())
@@ -137,13 +149,14 @@ def transaction_summary(
         query = query.filter(Transaction.account_id == account_id)
 
     # Plaid convention: positive = money out, negative = money in
+    # Internal transfers are excluded from both totals
     total_spending = (
-        query.filter(Transaction.amount > 0)
+        query.filter(Transaction.amount > 0, _non_transfer())
         .with_entities(func.coalesce(func.sum(Transaction.amount), 0))
         .scalar()
     )
     total_income = (
-        query.filter(Transaction.amount < 0)
+        query.filter(Transaction.amount < 0, _non_transfer())
         .with_entities(func.coalesce(func.sum(Transaction.amount), 0))
         .scalar()
     )
@@ -286,7 +299,7 @@ def get_calendar(db: Session = Depends(get_db)):
             func.coalesce(
                 func.sum(
                     case(
-                        (Transaction.amount > 0, Transaction.amount),
+                        (and_(Transaction.amount > 0, _non_transfer()), Transaction.amount),
                         else_=0,
                     )
                 ),
@@ -295,7 +308,7 @@ def get_calendar(db: Session = Depends(get_db)):
             func.coalesce(
                 func.sum(
                     case(
-                        (Transaction.amount < 0, Transaction.amount),
+                        (and_(Transaction.amount < 0, _non_transfer()), Transaction.amount),
                         else_=0,
                     )
                 ),
@@ -341,14 +354,14 @@ def get_calendar_month(year: int, month: int, db: Session = Depends(get_db)):
         Transaction.pending == False,  # noqa: E712
     )
 
-    # Totals
+    # Totals (internal transfers excluded)
     spending = float(
-        base.filter(Transaction.amount > 0)
+        base.filter(Transaction.amount > 0, _non_transfer())
         .with_entities(func.coalesce(func.sum(Transaction.amount), 0))
         .scalar()
     )
     income_abs = abs(float(
-        base.filter(Transaction.amount < 0)
+        base.filter(Transaction.amount < 0, _non_transfer())
         .with_entities(func.coalesce(func.sum(Transaction.amount), 0))
         .scalar()
     ))
@@ -439,6 +452,9 @@ def get_spending_trends(
         total_spending = 0.0
 
         for tx in txs:
+            if (tx.category or "") == "TRANSFER":
+                # Internal transfers are neither income nor spending
+                continue
             if tx.amount < 0:
                 # Income (negative in Plaid)
                 total_income += abs(float(tx.amount))
@@ -472,6 +488,44 @@ def get_spending_trends(
         "all_categories": all_categories,
         "period": f"Last {months} months",
     }
+
+
+# NOTE: merchant-memory routes must be registered BEFORE the parameterized
+# /{transaction_id} routes, or FastAPI matches "merchant-memory" as an id (422).
+@router.get("/merchant-memory")
+def list_merchant_memory(db: Session = Depends(get_db)):
+    """Return all learned merchant→category mappings."""
+    mappings = (
+        db.query(MerchantCategoryMemory)
+        .order_by(MerchantCategoryMemory.last_updated.desc())
+        .all()
+    )
+    return {
+        "mappings": [
+            {
+                "merchant": m.merchant_name,
+                "category": m.category,
+                "override_count": m.override_count,
+                "last_updated": m.last_updated.isoformat() if m.last_updated else None,
+            }
+            for m in mappings
+        ]
+    }
+
+
+@router.delete("/merchant-memory/{merchant}")
+def delete_merchant_memory(merchant: str, db: Session = Depends(get_db)):
+    """Remove a learned merchant→category mapping."""
+    memory = (
+        db.query(MerchantCategoryMemory)
+        .filter(MerchantCategoryMemory.merchant_name == merchant.lower().strip())
+        .first()
+    )
+    if not memory:
+        raise HTTPException(status_code=404, detail="Merchant mapping not found")
+    db.delete(memory)
+    db.commit()
+    return {"deleted": merchant}
 
 
 @router.get("/{transaction_id}", response_model=TransactionOut)
@@ -553,39 +607,3 @@ def recategorize_all(db: Session = Depends(get_db)):
             updated += 1
     db.commit()
     return {"updated": updated, "skipped_manual": skipped, "total": len(transactions)}
-
-
-@router.get("/merchant-memory")
-def list_merchant_memory(db: Session = Depends(get_db)):
-    """Return all learned merchant→category mappings."""
-    mappings = (
-        db.query(MerchantCategoryMemory)
-        .order_by(MerchantCategoryMemory.last_updated.desc())
-        .all()
-    )
-    return {
-        "mappings": [
-            {
-                "merchant": m.merchant_name,
-                "category": m.category,
-                "override_count": m.override_count,
-                "last_updated": m.last_updated.isoformat() if m.last_updated else None,
-            }
-            for m in mappings
-        ]
-    }
-
-
-@router.delete("/merchant-memory/{merchant}")
-def delete_merchant_memory(merchant: str, db: Session = Depends(get_db)):
-    """Remove a learned merchant→category mapping."""
-    memory = (
-        db.query(MerchantCategoryMemory)
-        .filter(MerchantCategoryMemory.merchant_name == merchant.lower().strip())
-        .first()
-    )
-    if not memory:
-        raise HTTPException(status_code=404, detail="Merchant mapping not found")
-    db.delete(memory)
-    db.commit()
-    return {"deleted": merchant}

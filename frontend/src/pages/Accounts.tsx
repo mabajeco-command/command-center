@@ -17,6 +17,7 @@ import {
   ManualAccountCreate,
   ManualAccountUpdate,
 } from "../services/api";
+import { getMonthRange } from "../lib/format";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -33,16 +34,6 @@ const fmtDecimal = (n: number) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(n);
-
-function getMonthRange() {
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), 1);
-  const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-  return {
-    start_date: start.toISOString().split("T")[0],
-    end_date: end.toISOString().split("T")[0],
-  };
-}
 
 function timeAgo(dateStr: string | null | undefined): string {
   if (!dateStr) return "";
@@ -87,16 +78,6 @@ export default function Accounts() {
   const networth = useNetworthCurrent();
   const history = useNetworthHistory("30d");
 
-  const transactions = useTransactions(
-    selectedId ? { account_id: selectedId, limit: 5 } : undefined
-  );
-
-  const accountSummary = useTransactionSummary(
-    start_date,
-    end_date,
-    selectedId ?? undefined
-  );
-
   const nw = networth.data;
   const allAccounts = [
     ...(nw?.breakdown.assets ?? []).map((a) => ({ ...a, kind: "asset" as const })),
@@ -105,6 +86,20 @@ export default function Accounts() {
 
   const selected = allAccounts.find((a) => a.account_id === selectedId) || allAccounts[0];
   const effectiveId = selected?.account_id;
+
+  // Keyed off the effective selection (falls back to the first account),
+  // so the detail panel never shows whole-portfolio data.
+  const transactions = useTransactions(
+    { account_id: effectiveId, limit: 5 },
+    effectiveId != null
+  );
+
+  const accountSummary = useTransactionSummary(
+    start_date,
+    end_date,
+    effectiveId,
+    effectiveId != null
+  );
 
   const sparkData = (history.data ?? []).map((s) => ({
     date: new Date(s.date).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
@@ -359,7 +354,8 @@ export default function Accounts() {
                 )}
               </div>
 
-              {/* Balance history sparkline */}
+              {/* Net worth sparkline — history endpoint is portfolio-wide,
+                  so label it honestly instead of implying per-account data */}
               <div
                 style={{
                   background: "var(--bg-panel)",
@@ -370,7 +366,7 @@ export default function Accounts() {
                   color: "var(--text-muted)",
                 }}
               >
-                BALANCE HISTORY // 30D
+                NET WORTH // 30D
               </div>
               <div style={{ padding: "8px 16px" }}>
                 {history.isLoading ? (
@@ -396,7 +392,7 @@ export default function Accounts() {
                       <Line
                         type="monotone"
                         dataKey="value"
-                        stroke={selected.kind === "asset" ? "var(--green)" : "var(--red)"}
+                        stroke="var(--green)"
                         strokeWidth={1.5}
                         dot={false}
                       />
@@ -733,13 +729,19 @@ function UpdateBalanceForm({
     },
   });
 
+  const isLiability = account?.kind === "liability";
+
   const handleSubmit = () => {
     setError("");
     const bal = parseFloat(balanceStr);
     if (isNaN(bal)) { setError("Balance must be a valid number"); return; }
 
+    // Same normalization as the create form: enter as positive,
+    // stored negative for liabilities.
+    const finalBalance = isLiability ? -Math.abs(bal) : Math.abs(bal);
+
     const data: ManualAccountUpdate = {
-      balance: bal,
+      balance: finalBalance,
       notes: note.trim() || undefined,
     };
     update.mutate(data);
@@ -765,16 +767,21 @@ function UpdateBalanceForm({
           type="text"
           value={balanceStr}
           onChange={(e) => setBalanceStr(e.target.value)}
-          placeholder="e.g. -23800.00"
+          placeholder="e.g. 23800.00"
           style={{
             width: "320px",
             background: "var(--bg-page)",
             border: "1px solid var(--border-default)",
-            color: "var(--text-primary)",
+            color: isLiability ? "var(--red)" : "var(--green)",
             fontSize: "12px",
             padding: "4px 6px",
           }}
         />
+        <div style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "2px" }}>
+          {isLiability
+            ? "Enter as positive — will be stored as negative (liability)"
+            : "Positive value = asset"}
+        </div>
       </div>
 
       <FormField label="NOTE (optional)" value={note} onChange={setNote} placeholder="e.g. Made $700 payment" />

@@ -5,6 +5,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -26,14 +27,14 @@ class KeyNumber(BaseModel):
 
 
 class InsightItem(BaseModel):
-    id: str
-    tag: str
-    priority: str
+    id: str = "insight"
+    tag: str = "INFO"
+    priority: str = "MEDIUM"
     title: str
-    subtitle: str
-    detail: str
-    key_numbers: list[KeyNumber]
-    opening_message: str
+    subtitle: str = ""
+    detail: str = ""
+    key_numbers: list[KeyNumber] = []
+    opening_message: str = ""
 
 
 class InsightsResponse(BaseModel):
@@ -80,8 +81,15 @@ def get_insights(db: Session = Depends(get_db)):
         logger.exception("Failed to generate insights")
         raise HTTPException(status_code=500, detail="Failed to generate insights.")
 
+    items = []
+    for i in insights:
+        try:
+            items.append(InsightItem(**i))
+        except Exception:
+            logger.warning("Skipping invalid insight item: %r", i)
+
     return InsightsResponse(
-        insights=[InsightItem(**i) for i in insights],
+        insights=items,
         generated_at=_dt.datetime.now(_dt.timezone.utc).isoformat(),
     )
 
@@ -173,35 +181,51 @@ def insight_chat_endpoint(body: InsightChatRequest, db: Session = Depends(get_db
 
 # ── Weekly Digest ───────────────────────────────────────────────────
 
+def _digest_to_dict(digest: Digest) -> dict:
+    return {
+        "id": digest.id,
+        "week_label": digest.week_label,
+        "generated_at": digest.generated_at.isoformat() if digest.generated_at else None,
+        "is_read": digest.is_read,
+        "dismissed_at": digest.dismissed_at.isoformat() if digest.dismissed_at else None,
+        "sections": json.loads(digest.content_json) if digest.content_json else {},
+    }
+
+
+def _current_week_label() -> str:
+    today = _dt.date.today()
+    monday = today - _dt.timedelta(days=today.weekday())
+    sunday = monday + _dt.timedelta(days=6)
+    return f"Week of {monday.strftime('%b %d')} - {sunday.strftime('%b %d, %Y')}"
+
+
 @router.get("/weekly-digest")
-def weekly_digest_endpoint(force: bool = Query(False), db: Session = Depends(get_db)):
-    """Get the latest weekly digest, generating a new one if needed."""
+def weekly_digest_endpoint(db: Session = Depends(get_db)):
+    """Read-only: return the latest weekly digest, or null if none exists."""
+    latest = (
+        db.query(Digest)
+        .order_by(Digest.generated_at.desc())
+        .first()
+    )
+    if not latest:
+        return None
+    return _digest_to_dict(latest)
+
+
+@router.post("/weekly-digest/generate")
+def generate_weekly_digest_endpoint(db: Session = Depends(get_db)):
+    """Generate the current week's digest idempotently (returns existing if present)."""
     if not settings.ANTHROPIC_API_KEY:
         raise HTTPException(
             status_code=503,
             detail="AI features unavailable — ANTHROPIC_API_KEY not configured.",
         )
 
-    today = _dt.date.today()
-    monday = today - _dt.timedelta(days=today.weekday())
-    sunday = monday + _dt.timedelta(days=6)
-    week_label = f"Week of {monday.strftime('%b %d')} - {sunday.strftime('%b %d, %Y')}"
+    week_label = _current_week_label()
 
-    existing = (
-        db.query(Digest)
-        .filter(Digest.week_label == week_label)
-        .first()
-    )
-
-    if existing and not force:
-        return {
-            "id": existing.id,
-            "week_label": existing.week_label,
-            "generated_at": existing.generated_at.isoformat() if existing.generated_at else None,
-            "is_read": existing.is_read,
-            "dismissed_at": existing.dismissed_at.isoformat() if existing.dismissed_at else None,
-            "sections": json.loads(existing.content_json),
-        }
+    existing = db.query(Digest).filter(Digest.week_label == week_label).first()
+    if existing:
+        return _digest_to_dict(existing)
 
     try:
         sections = generate_weekly_digest(db)
@@ -209,25 +233,22 @@ def weekly_digest_endpoint(force: bool = Query(False), db: Session = Depends(get
         logger.exception("Failed to generate weekly digest")
         raise HTTPException(status_code=500, detail="Failed to generate weekly digest.")
 
-    now = _dt.datetime.now(_dt.timezone.utc)
-
-    if existing:
-        existing.content_json = json.dumps(sections)
-        existing.generated_at = now
-        existing.is_read = False
-        existing.dismissed_at = None
+    digest = Digest(
+        week_label=week_label,
+        content_json=json.dumps(sections),
+        generated_at=_dt.datetime.now(_dt.timezone.utc),
+    )
+    db.add(digest)
+    try:
         db.commit()
-        db.refresh(existing)
-        digest = existing
-    else:
-        digest = Digest(
-            week_label=week_label,
-            content_json=json.dumps(sections),
-            generated_at=now,
-        )
-        db.add(digest)
-        db.commit()
-        db.refresh(digest)
+    except IntegrityError:
+        # Another writer created this week's digest concurrently — return theirs
+        db.rollback()
+        existing = db.query(Digest).filter(Digest.week_label == week_label).first()
+        if existing:
+            return _digest_to_dict(existing)
+        raise HTTPException(status_code=500, detail="Failed to save weekly digest.")
+    db.refresh(digest)
 
     # Prune old digests — keep last 12 weeks
     all_digests = db.query(Digest).order_by(Digest.generated_at.desc()).all()
@@ -236,14 +257,7 @@ def weekly_digest_endpoint(force: bool = Query(False), db: Session = Depends(get
             db.delete(old)
         db.commit()
 
-    return {
-        "id": digest.id,
-        "week_label": digest.week_label,
-        "generated_at": digest.generated_at.isoformat() if digest.generated_at else None,
-        "is_read": digest.is_read,
-        "dismissed_at": digest.dismissed_at.isoformat() if digest.dismissed_at else None,
-        "sections": sections,
-    }
+    return _digest_to_dict(digest)
 
 
 @router.get("/digests")

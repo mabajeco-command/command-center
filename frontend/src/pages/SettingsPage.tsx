@@ -1,7 +1,14 @@
 import { useState, useEffect } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { syncAccounts, deleteAccount, recategorizeTransactions, updateManualAccount } from "../services/api";
-import type { WeeklyDigest } from "../services/api";
+import {
+  syncAccounts,
+  deleteAccount,
+  recategorizeTransactions,
+  updateManualAccount,
+  getTransactions,
+  getNetworthHistory,
+} from "../services/api";
+import type { Transaction } from "../services/api";
 import { useNetworthCurrent, useSchedulerStatus, useSnapshot } from "../hooks/useNetworth";
 import { useDigestHistory, useDigestDetail, useGenerateDigest } from "../hooks/useDigest";
 import ConnectAccount from "../components/ConnectAccount";
@@ -30,6 +37,7 @@ const NAV_ITEMS: { id: SettingsTab; label: string; danger?: boolean }[] = [
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("accounts");
   const [confirmUnlink, setConfirmUnlink] = useState<number | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
   const networth = useNetworthCurrent();
@@ -112,6 +120,20 @@ export default function SettingsPage() {
               <span>CONNECTED ACCOUNTS</span>
               <ConnectAccount />
             </div>
+            {updateError && (
+              <div
+                style={{
+                  margin: "8px 12px 0",
+                  padding: "6px 8px",
+                  fontSize: "11px",
+                  color: "var(--red)",
+                  border: "1px solid var(--border-red)",
+                  background: "var(--bg-danger)",
+                }}
+              >
+                {updateError}
+              </div>
+            )}
             {allAccounts.map((account) => {
               const isManual = account.source === "manual";
               return (
@@ -156,11 +178,26 @@ export default function SettingsPage() {
                       {isManual ? (
                         <button
                           onClick={() => {
-                            const newBal = prompt("Enter new balance:", String(account.balance));
+                            const isLiabilityAccount = account.kind === "liability";
+                            const newBal = prompt(
+                              isLiabilityAccount
+                                ? "Enter new balance (positive number — stored as amount owed):"
+                                : "Enter new balance:",
+                              String(Math.abs(account.balance)),
+                            );
                             if (newBal !== null && !isNaN(parseFloat(newBal))) {
-                              updateManualAccount(account.account_id, { balance: parseFloat(newBal) }).then(() => {
-                                queryClient.invalidateQueries();
-                              });
+                              const parsed = parseFloat(newBal);
+                              // Same sign convention as account creation:
+                              // liabilities are stored negative.
+                              const balance = isLiabilityAccount ? -Math.abs(parsed) : Math.abs(parsed);
+                              setUpdateError(null);
+                              updateManualAccount(account.account_id, { balance })
+                                .then(() => {
+                                  queryClient.invalidateQueries();
+                                })
+                                .catch(() => {
+                                  setUpdateError(`FAILED TO UPDATE BALANCE FOR ${account.name.toUpperCase()}. PLEASE TRY AGAIN.`);
+                                });
                             }
                           }}
                           style={{
@@ -279,9 +316,9 @@ export default function SettingsPage() {
               PROFILE
             </div>
             <div style={{ padding: "12px" }}>
-              <InputRow label="DISPLAY NAME" defaultValue="Mabaje Family" />
-              <InputRow label="CURRENCY" defaultValue="USD" />
-              <InputRow label="TIMEZONE" defaultValue="America/New_York" />
+              <InputRow label="DISPLAY NAME" defaultValue="Mabaje Family" storageKey="cc-setting-display-name" />
+              <InputRow label="CURRENCY" defaultValue="USD" storageKey="cc-setting-currency" />
+              <InputRow label="TIMEZONE" defaultValue="America/New_York" storageKey="cc-setting-timezone" />
             </div>
           </>
         )}
@@ -301,10 +338,10 @@ export default function SettingsPage() {
               AI ADVISOR SETTINGS
             </div>
             <div style={{ padding: "12px" }}>
-              <ToggleRow label="ENABLE AI INSIGHTS" defaultOn />
-              <ToggleRow label="SPENDING ALERTS" defaultOn />
-              <ToggleRow label="GOAL PROGRESS NOTIFICATIONS" defaultOn />
-              <ToggleRow label="INVESTMENT SUGGESTIONS" defaultOn={false} />
+              <ToggleRow label="ENABLE AI INSIGHTS" defaultOn storageKey="cc-setting-ai-insights" />
+              <ToggleRow label="SPENDING ALERTS" defaultOn storageKey="cc-setting-spending-alerts" />
+              <ToggleRow label="GOAL PROGRESS NOTIFICATIONS" defaultOn storageKey="cc-setting-goal-progress" />
+              <ToggleRow label="INVESTMENT SUGGESTIONS" defaultOn={false} storageKey="cc-setting-investment-suggestions" />
             </div>
           </>
         )}
@@ -324,10 +361,10 @@ export default function SettingsPage() {
               NOTIFICATIONS
             </div>
             <div style={{ padding: "12px" }}>
-              <ToggleRow label="LARGE TRANSACTION ALERTS" defaultOn />
-              <ToggleRow label="LOW BALANCE WARNINGS" defaultOn />
-              <ToggleRow label="GOAL MILESTONE ALERTS" defaultOn />
-              <ToggleRow label="WEEKLY SUMMARY" defaultOn={false} />
+              <ToggleRow label="LARGE TRANSACTION ALERTS" defaultOn storageKey="cc-setting-large-tx-alerts" />
+              <ToggleRow label="LOW BALANCE WARNINGS" defaultOn storageKey="cc-setting-low-balance-warnings" />
+              <ToggleRow label="GOAL MILESTONE ALERTS" defaultOn storageKey="cc-setting-goal-milestone-alerts" />
+              <ToggleRow label="WEEKLY SUMMARY" defaultOn={false} storageKey="cc-setting-weekly-summary" />
             </div>
 
             {/* Weekly Digest Email Preference */}
@@ -347,11 +384,11 @@ export default function SettingsPage() {
                 Receive your Monday morning financial summary by email.
               </div>
               <div style={{ marginBottom: "8px" }}>
-                <InputRow label="EMAIL" defaultValue="" />
+                <InputRow label="EMAIL" defaultValue="" storageKey="cc-setting-digest-email" />
               </div>
-              <ToggleRow label="ENABLE WEEKLY DIGEST EMAIL" defaultOn={false} />
+              <ToggleRow label="ENABLE WEEKLY DIGEST EMAIL" defaultOn={false} storageKey="cc-setting-digest-email-enabled" />
               <div style={{ fontSize: "10px", color: "var(--text-muted)", marginTop: "6px", letterSpacing: "0.05em" }}>
-                EMAIL DELIVERY COMING SOON — PREFERENCE SAVED FOR FUTURE USE
+                EMAIL DELIVERY COMING SOON — PREFERENCE STORED LOCALLY IN THIS BROWSER
               </div>
             </div>
           </>
@@ -359,55 +396,7 @@ export default function SettingsPage() {
 
         {activeTab === "digest" && <DigestHistoryTab />}
 
-        {activeTab === "export" && (
-          <>
-            <div
-              style={{
-                background: "var(--bg-panel)",
-                borderBottom: "1px solid var(--border-default)",
-                padding: "5px 12px",
-                fontSize: "11px",
-                letterSpacing: "0.15em",
-                color: "var(--text-muted)",
-              }}
-            >
-              EXPORT DATA
-            </div>
-            <div style={{ padding: "12px" }}>
-              <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "12px" }}>
-                EXPORT YOUR FINANCIAL DATA IN CSV FORMAT
-              </div>
-              <div style={{ display: "flex", gap: "8px" }}>
-                <button
-                  style={{
-                    fontSize: "11px",
-                    padding: "5px 12px",
-                    color: "var(--green)",
-                    border: "1px solid var(--border-active)",
-                    background: "transparent",
-                    cursor: "pointer",
-                    letterSpacing: "0.08em",
-                  }}
-                >
-                  EXPORT TRANSACTIONS
-                </button>
-                <button
-                  style={{
-                    fontSize: "11px",
-                    padding: "5px 12px",
-                    color: "var(--green)",
-                    border: "1px solid var(--border-active)",
-                    background: "transparent",
-                    cursor: "pointer",
-                    letterSpacing: "0.08em",
-                  }}
-                >
-                  EXPORT NET WORTH
-                </button>
-              </div>
-            </div>
-          </>
-        )}
+        {activeTab === "export" && <ExportTab />}
 
         {activeTab === "danger" && (
           <>
@@ -431,19 +420,37 @@ export default function SettingsPage() {
                 <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "6px" }}>
                   This will remove all linked bank accounts and their data.
                 </div>
-                <button
-                  style={{
-                    fontSize: "11px",
-                    padding: "5px 12px",
-                    color: "var(--red)",
-                    border: "1px solid var(--border-red)",
-                    background: "transparent",
-                    cursor: "pointer",
-                    letterSpacing: "0.08em",
-                  }}
-                >
-                  DISCONNECT ALL
-                </button>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <button
+                    disabled
+                    style={{
+                      fontSize: "11px",
+                      padding: "5px 12px",
+                      color: "var(--text-disabled)",
+                      border: "1px solid var(--border-default)",
+                      background: "transparent",
+                      cursor: "not-allowed",
+                      letterSpacing: "0.08em",
+                      opacity: 0.6,
+                    }}
+                  >
+                    DISCONNECT ALL
+                  </button>
+                  <span
+                    style={{
+                      fontSize: "10px",
+                      letterSpacing: "0.1em",
+                      padding: "2px 6px",
+                      color: "var(--amber)",
+                      border: "1px solid var(--border-amber)",
+                    }}
+                  >
+                    NOT WIRED
+                  </span>
+                </div>
+                <div style={{ fontSize: "10px", color: "var(--text-muted)", marginTop: "4px", letterSpacing: "0.05em" }}>
+                  NO BACKEND SUPPORT YET — UNLINK ACCOUNTS INDIVIDUALLY FROM CONNECTED ACCOUNTS
+                </div>
               </div>
               <div>
                 <div style={{ fontSize: "12px", color: "var(--red)", marginBottom: "4px" }}>
@@ -452,19 +459,37 @@ export default function SettingsPage() {
                 <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "6px" }}>
                   Permanently delete all data including accounts, transactions, goals, and snapshots.
                 </div>
-                <button
-                  style={{
-                    fontSize: "11px",
-                    padding: "5px 12px",
-                    color: "var(--red)",
-                    border: "1px solid var(--border-red)",
-                    background: "transparent",
-                    cursor: "pointer",
-                    letterSpacing: "0.08em",
-                  }}
-                >
-                  RESET ALL DATA
-                </button>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <button
+                    disabled
+                    style={{
+                      fontSize: "11px",
+                      padding: "5px 12px",
+                      color: "var(--text-disabled)",
+                      border: "1px solid var(--border-default)",
+                      background: "transparent",
+                      cursor: "not-allowed",
+                      letterSpacing: "0.08em",
+                      opacity: 0.6,
+                    }}
+                  >
+                    RESET ALL DATA
+                  </button>
+                  <span
+                    style={{
+                      fontSize: "10px",
+                      letterSpacing: "0.1em",
+                      padding: "2px 6px",
+                      color: "var(--amber)",
+                      border: "1px solid var(--border-amber)",
+                    }}
+                  >
+                    NOT WIRED
+                  </span>
+                </div>
+                <div style={{ fontSize: "10px", color: "var(--text-muted)", marginTop: "4px", letterSpacing: "0.05em" }}>
+                  NO BACKEND SUPPORT YET
+                </div>
               </div>
             </div>
           </>
@@ -518,9 +543,9 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
         SYNC SETTINGS
       </div>
       <div style={{ padding: "12px" }}>
-        <ToggleRow label="AUTO-SYNC ON LAUNCH" defaultOn />
-        <ToggleRow label="SYNC TRANSACTIONS DAILY" defaultOn />
-        <ToggleRow label="SYNC NOTIFICATIONS" defaultOn={false} />
+        <ToggleRow label="AUTO-SYNC ON LAUNCH" defaultOn storageKey="cc-setting-autosync-on-launch" />
+        <ToggleRow label="SYNC TRANSACTIONS DAILY" defaultOn storageKey="cc-setting-sync-daily" />
+        <ToggleRow label="SYNC NOTIFICATIONS" defaultOn={false} storageKey="cc-setting-sync-notifications" />
       </div>
 
       {/* Auto Net Worth Snapshot section */}
@@ -640,8 +665,146 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
   );
 }
 
-function ToggleRow({ label, defaultOn }: { label: string; defaultOn: boolean }) {
-  const [on, setOn] = useState(defaultOn);
+function ExportTab() {
+  const [exporting, setExporting] = useState<"transactions" | "networth" | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  const downloadCsv = (filename: string, rows: (string | number | boolean | null)[][]) => {
+    const escapeCell = (v: string | number | boolean | null) => {
+      const s = v == null ? "" : String(v);
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const csv = rows.map((r) => r.map(escapeCell).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const today = () => new Date().toISOString().slice(0, 10);
+
+  const exportTransactions = async () => {
+    setExporting("transactions");
+    setExportError(null);
+    try {
+      const all: Transaction[] = [];
+      let page = 1;
+      for (;;) {
+        const res = await getTransactions({ page, limit: 500 });
+        all.push(...res.items);
+        if (page >= res.pages || res.items.length === 0) break;
+        page += 1;
+      }
+      downloadCsv(`transactions-${today()}.csv`, [
+        ["id", "date", "name", "merchant_name", "amount", "category", "subcategory", "pending", "account_id", "notes", "tags"],
+        ...all.map((t) => [
+          t.id,
+          t.date,
+          t.name,
+          t.merchant_name,
+          t.amount,
+          t.category,
+          t.subcategory,
+          t.pending,
+          t.account_id,
+          t.notes,
+          t.tags,
+        ]),
+      ]);
+    } catch {
+      setExportError("TRANSACTION EXPORT FAILED. CHECK THAT THE BACKEND IS RUNNING AND TRY AGAIN.");
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const exportNetWorth = async () => {
+    setExporting("networth");
+    setExportError(null);
+    try {
+      const history = await getNetworthHistory("all");
+      downloadCsv(`networth-${today()}.csv`, [
+        ["date", "total_assets", "total_liabilities", "net_worth"],
+        ...history.map((s) => [s.date, s.total_assets, s.total_liabilities, s.net_worth]),
+      ]);
+    } catch {
+      setExportError("NET WORTH EXPORT FAILED. CHECK THAT THE BACKEND IS RUNNING AND TRY AGAIN.");
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const exportBtnStyle = (disabled: boolean): React.CSSProperties => ({
+    fontSize: "11px",
+    padding: "5px 12px",
+    color: disabled ? "var(--text-disabled)" : "var(--green)",
+    border: "1px solid var(--border-active)",
+    background: "transparent",
+    cursor: disabled ? "not-allowed" : "pointer",
+    letterSpacing: "0.08em",
+  });
+
+  return (
+    <>
+      <div
+        style={{
+          background: "var(--bg-panel)",
+          borderBottom: "1px solid var(--border-default)",
+          padding: "5px 12px",
+          fontSize: "11px",
+          letterSpacing: "0.15em",
+          color: "var(--text-muted)",
+        }}
+      >
+        EXPORT DATA
+      </div>
+      <div style={{ padding: "12px" }}>
+        <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "12px" }}>
+          EXPORT YOUR FINANCIAL DATA IN CSV FORMAT
+        </div>
+        <div style={{ display: "flex", gap: "8px" }}>
+          <button
+            onClick={exportTransactions}
+            disabled={exporting !== null}
+            style={exportBtnStyle(exporting !== null)}
+          >
+            {exporting === "transactions" ? "EXPORTING..." : "EXPORT TRANSACTIONS"}
+          </button>
+          <button
+            onClick={exportNetWorth}
+            disabled={exporting !== null}
+            style={exportBtnStyle(exporting !== null)}
+          >
+            {exporting === "networth" ? "EXPORTING..." : "EXPORT NET WORTH"}
+          </button>
+        </div>
+        {exportError && (
+          <div
+            style={{
+              marginTop: "10px",
+              padding: "6px 8px",
+              fontSize: "11px",
+              color: "var(--red)",
+              border: "1px solid var(--border-red)",
+              background: "var(--bg-danger)",
+            }}
+          >
+            {exportError}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+function ToggleRow({ label, defaultOn, storageKey }: { label: string; defaultOn: boolean; storageKey: string }) {
+  const [on, setOn] = useState<boolean>(() => {
+    const saved = localStorage.getItem(storageKey);
+    return saved === null ? defaultOn : saved === "true";
+  });
   return (
     <div
       style={{
@@ -656,7 +819,13 @@ function ToggleRow({ label, defaultOn }: { label: string; defaultOn: boolean }) 
         {label}
       </span>
       <div
-        onClick={() => setOn(!on)}
+        onClick={() =>
+          setOn((prev) => {
+            const next = !prev;
+            localStorage.setItem(storageKey, String(next));
+            return next;
+          })
+        }
         style={{
           width: "32px",
           height: "16px",
@@ -857,8 +1026,8 @@ function DigestDetailRow({ label, color, children }: { label: string; color: str
   );
 }
 
-function InputRow({ label, defaultValue }: { label: string; defaultValue: string }) {
-  const [value, setValue] = useState(defaultValue);
+function InputRow({ label, defaultValue, storageKey }: { label: string; defaultValue: string; storageKey: string }) {
+  const [value, setValue] = useState<string>(() => localStorage.getItem(storageKey) ?? defaultValue);
   return (
     <div style={{ marginBottom: "8px" }}>
       <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "3px" }}>
@@ -867,7 +1036,10 @@ function InputRow({ label, defaultValue }: { label: string; defaultValue: string
       <input
         type="text"
         value={value}
-        onChange={(e) => setValue(e.target.value)}
+        onChange={(e) => {
+          setValue(e.target.value);
+          localStorage.setItem(storageKey, e.target.value);
+        }}
         style={{
           width: "250px",
           background: "var(--bg-page)",

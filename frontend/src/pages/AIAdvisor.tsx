@@ -11,15 +11,13 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import {
-  getAIInsights,
   sendAIChat,
   sendInsightChat,
   analyzeScenario,
-  getTaxInsights,
   type AIInsight,
   type ScenarioResponse,
-  type TaxInsightsResponse,
 } from "../services/api";
+import { useAIInsights, useTaxInsights } from "../hooks/useAI";
 
 interface Message {
   id: number;
@@ -89,8 +87,11 @@ export default function AIAdvisor() {
   const [activeTab, setActiveTab] = useState<TabType>("insights");
   const [selectedInsight, setSelectedInsight] = useState<AIInsight | null>(null);
   const [selectedInsightIdx, setSelectedInsightIdx] = useState<number | null>(null);
-  const [insights, setInsights] = useState<AIInsight[]>([]);
-  const [insightsLoading, setInsightsLoading] = useState(true);
+
+  // Insights via shared react-query cache (also used by Dashboard)
+  const insightsQuery = useAIInsights();
+  const insights = insightsQuery.data?.insights ?? [];
+  const insightsLoading = insightsQuery.isPending || insightsQuery.isFetching;
 
   // Scenario state
   const [scenarioInput, setScenarioInput] = useState("");
@@ -98,10 +99,8 @@ export default function AIAdvisor() {
   const [scenarioResult, setScenarioResult] = useState<ScenarioResponse | null>(null);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
 
-  // Tax insights state
-  const [taxData, setTaxData] = useState<TaxInsightsResponse | null>(null);
-  const [taxLoading, setTaxLoading] = useState(false);
-  const [taxError, setTaxError] = useState<string | null>(null);
+  // Tax insights — only fetched while the TAX tab is active
+  const taxQuery = useTaxInsights(activeTab === "tax");
 
   // Separate chat histories
   const [generalMessages, setGeneralMessages] = useState<Message[]>([
@@ -128,11 +127,6 @@ export default function AIAdvisor() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [generalMessages, insightMessages, selectedInsight]);
 
-  // Load insights on mount
-  useEffect(() => {
-    loadInsights();
-  }, []);
-
   // Auto-send question from Dashboard "ASK ADVISOR" input
   useEffect(() => {
     if (initialQuestion && !sentInitialRef.current) {
@@ -146,33 +140,12 @@ export default function AIAdvisor() {
     }
   }, [initialQuestion]);
 
-  const loadInsights = async () => {
-    setInsightsLoading(true);
+  const refreshInsights = () => {
     // Clear selection when refreshing
     setSelectedInsight(null);
     setSelectedInsightIdx(null);
     setInsightMessages([]);
-    try {
-      const data = await getAIInsights();
-      setInsights(data.insights);
-    } catch {
-      setInsights([]);
-    } finally {
-      setInsightsLoading(false);
-    }
-  };
-
-  const loadTaxInsights = async () => {
-    setTaxLoading(true);
-    setTaxError(null);
-    try {
-      const data = await getTaxInsights();
-      setTaxData(data);
-    } catch {
-      setTaxError("Failed to load tax insights. Please try again.");
-    } finally {
-      setTaxLoading(false);
-    }
+    insightsQuery.refetch();
   };
 
   const handleSelectInsight = (insight: AIInsight, idx: number) => {
@@ -301,17 +274,15 @@ export default function AIAdvisor() {
     const { impacts } = scenarioResult;
     const points: { label: string; withScenario: number; baseline: number }[] = [];
 
-    // Get current net worth from immediate impact
     const immediate = impacts.immediate;
-    const currentNW = immediate?.net_worth_change
-      ? -(immediate.net_worth_change) + (impacts.year_1?.projected_net_worth || 0) - (impacts.year_1?.net_worth_change_from_today || 0)
-      : 0;
 
-    // Try to derive current NW: year_1 projected - year_1 change = current NW
+    // Derive current NW: year_1 projected - year_1 change from today = current NW
     const derivedNW = impacts.year_1
       ? (impacts.year_1.projected_net_worth || 0) - (impacts.year_1.net_worth_change_from_today || 0)
       : 0;
 
+    // Baseline is a flat "current net worth" reference line — we don't have a
+    // no-scenario growth projection from the API, so don't pretend we do.
     points.push({ label: "Now", withScenario: derivedNW + (immediate?.net_worth_change || 0), baseline: derivedNW });
 
     const horizonMap: Record<string, string> = { year_1: "1 Year", year_5: "5 Years", year_10: "10 Years" };
@@ -321,7 +292,7 @@ export default function AIAdvisor() {
         points.push({
           label,
           withScenario: impact.projected_net_worth || 0,
-          baseline: (impact.projected_net_worth || 0) - (impact.net_worth_change_from_today || 0) + (derivedNW || 0),
+          baseline: derivedNW,
         });
       }
     }
@@ -655,7 +626,7 @@ export default function AIAdvisor() {
                     <Line
                       type="monotone"
                       dataKey="baseline"
-                      name="Current Trajectory"
+                      name="Current Net Worth"
                       stroke="var(--green)"
                       strokeWidth={2}
                       strokeDasharray="6 3"
@@ -1231,12 +1202,9 @@ export default function AIAdvisor() {
   };
 
   const renderTax = () => {
-    // Load on first visit
-    if (!taxData && !taxLoading && !taxError) {
-      loadTaxInsights();
-    }
+    const taxData = taxQuery.data;
 
-    if (taxLoading) {
+    if (taxQuery.isLoading) {
       return (
         <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
           <div style={{ fontSize: "12px", color: "var(--text-muted)", letterSpacing: "0.15em" }}>
@@ -1246,12 +1214,14 @@ export default function AIAdvisor() {
       );
     }
 
-    if (taxError) {
+    if (taxQuery.isError) {
       return (
         <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: "12px" }}>
-          <div style={{ fontSize: "12px", color: "var(--red)" }}>{taxError}</div>
+          <div style={{ fontSize: "12px", color: "var(--red)" }}>
+            Failed to load tax insights. Please try again.
+          </div>
           <button
-            onClick={loadTaxInsights}
+            onClick={() => taxQuery.refetch()}
             style={{
               fontSize: "11px",
               letterSpacing: "0.1em",
@@ -1288,8 +1258,8 @@ export default function AIAdvisor() {
             </div>
           </div>
           <button
-            onClick={loadTaxInsights}
-            disabled={taxLoading}
+            onClick={() => taxQuery.refetch()}
+            disabled={taxQuery.isFetching}
             style={{
               fontSize: "11px",
               letterSpacing: "0.1em",
@@ -1297,10 +1267,10 @@ export default function AIAdvisor() {
               color: "var(--text-muted)",
               border: "1px solid var(--border-default)",
               background: "transparent",
-              cursor: taxLoading ? "not-allowed" : "pointer",
+              cursor: taxQuery.isFetching ? "not-allowed" : "pointer",
             }}
           >
-            REFRESH
+            {taxQuery.isFetching ? "REFRESHING..." : "REFRESH"}
           </button>
         </div>
 
@@ -1491,7 +1461,7 @@ export default function AIAdvisor() {
                 <span style={{ color: "var(--amber-dark)" }}>{insights.length}</span>
                 {!insightsLoading && (
                   <button
-                    onClick={loadInsights}
+                    onClick={refreshInsights}
                     style={{
                       fontSize: "11px",
                       color: "var(--text-muted)",
@@ -1519,6 +1489,46 @@ export default function AIAdvisor() {
                   }}
                 >
                   ANALYZING FINANCIAL DATA...
+                </div>
+              ) : insightsQuery.isError ? (
+                <div
+                  style={{
+                    padding: "20px 12px",
+                    textAlign: "center",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "10px",
+                    alignItems: "center",
+                  }}
+                >
+                  <div style={{ fontSize: "11px", color: "var(--red)", lineHeight: "1.5" }}>
+                    FAILED TO LOAD INSIGHTS
+                  </div>
+                  <button
+                    onClick={refreshInsights}
+                    style={{
+                      fontSize: "11px",
+                      letterSpacing: "0.1em",
+                      padding: "3px 10px",
+                      color: "var(--amber)",
+                      border: "1px solid var(--border-amber)",
+                      background: "var(--bg-amber)",
+                      cursor: "pointer",
+                    }}
+                  >
+                    RETRY
+                  </button>
+                </div>
+              ) : insights.length === 0 ? (
+                <div
+                  style={{
+                    padding: "20px 12px",
+                    fontSize: "11px",
+                    color: "var(--text-muted)",
+                    textAlign: "center",
+                  }}
+                >
+                  NO INSIGHTS AVAILABLE
                 </div>
               ) : (
                 insights.map((insight, idx) => (

@@ -64,13 +64,16 @@ def build_financial_context(db: Session) -> dict:
         Transaction.pending == False,  # noqa: E712
     )
 
+    # Exclude internal transfers from income/spending totals
+    non_transfer = func.coalesce(Transaction.category, "") != "TRANSFER"
+
     total_spending = float(
-        txn_query.filter(Transaction.amount > 0)
+        txn_query.filter(Transaction.amount > 0, non_transfer)
         .with_entities(func.coalesce(func.sum(Transaction.amount), 0))
         .scalar()
     )
     total_income = abs(float(
-        txn_query.filter(Transaction.amount < 0)
+        txn_query.filter(Transaction.amount < 0, non_transfer)
         .with_entities(func.coalesce(func.sum(Transaction.amount), 0))
         .scalar()
     ))
@@ -109,20 +112,20 @@ def build_financial_context(db: Session) -> dict:
     # Liabilities
     liabilities = [a for a in accounts_list if a["type"] in LIABILITY_TYPES]
 
-    # Budgets
+    # Budgets — query month-to-date spending per budgeted category directly
+    # (the top-8 categories list above would report $0 for categories ranked 9th+)
     import calendar
+    from app.api.v1.budgets import _spending_by_category
+
     active_budgets = db.query(Budget).filter(Budget.is_active == True).all()  # noqa: E712
     today = _dt.date.today()
     days_in_month = calendar.monthrange(today.year, today.month)[1]
     days_elapsed = today.day if today.day > 0 else 1
+    budget_spending = _spending_by_category(db)
 
     budgets_list = []
     for b in active_budgets:
-        cat_spent = 0.0
-        for c in categories_list:
-            if c["category"] == b.category:
-                cat_spent = c["amount"]
-                break
+        cat_spent = budget_spending.get(b.category, {}).get("spent", 0.0)
         limit = float(b.monthly_limit)
         daily_rate = cat_spent / days_elapsed
         projected = round(daily_rate * days_in_month, 2)
@@ -270,10 +273,15 @@ def generate_insights(db: Session) -> list[dict]:
     if not ctx["accounts"]:
         return [
             {
+                "id": "insight_no_accounts",
                 "tag": "INFO",
                 "priority": "HIGH",
                 "title": "No accounts connected",
                 "subtitle": "Connect your bank accounts via Plaid to get personalized insights.",
+                "detail": "No financial accounts are linked yet, so there is no data to analyze. "
+                          "Connect your bank accounts via Plaid to unlock personalized insights.",
+                "key_numbers": [],
+                "opening_message": "You haven't connected any accounts yet. Would you like help getting started?",
             }
         ]
 
@@ -326,10 +334,15 @@ def generate_insights(db: Session) -> list[dict]:
 
     return [
         {
+            "id": "insight_unavailable",
             "tag": "INFO",
             "priority": "MEDIUM",
             "title": "Insights temporarily unavailable",
             "subtitle": "Please try refreshing in a moment.",
+            "detail": "The AI response could not be parsed into insights this time. "
+                      "This is usually transient — refresh to try again.",
+            "key_numbers": [],
+            "opening_message": "Insights are temporarily unavailable. Want to try refreshing?",
         }
     ]
 

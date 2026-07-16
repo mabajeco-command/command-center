@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useGoals, useCreateGoal, useDeleteGoal } from "../hooks/useGoals";
 import { useBudgetSummary, useCreateBudget, useUpdateBudget, useDeleteBudget } from "../hooks/useBudgets";
 import { useNetworthCurrent } from "../hooks/useNetworth";
@@ -9,6 +9,7 @@ import {
 } from "recharts";
 import type { Goal, BudgetItem, RetirementProjection } from "../services/api";
 import { getRetirementProjection, getRetirementAIAnalysis, getAccountSummary } from "../services/api";
+import { CATEGORIES } from "../lib/categories";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -17,12 +18,6 @@ const fmt = (n: number) =>
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(n);
-
-const CATEGORIES = [
-  "INCOME", "HOUSING", "FOOD", "TRANSPORT", "SHOPPING",
-  "SUBSCRIPTIONS", "HEALTH", "TRAVEL", "INVESTMENT",
-  "TRANSFER", "FEES", "OTHER",
-];
 
 const TYPE_COLORS: Record<string, { text: string; border: string; fill: string }> = {
   savings: { text: "var(--green)", border: "var(--border-active)", fill: "var(--green)" },
@@ -55,7 +50,7 @@ const STATUS_COLOR: Record<string, string> = {
 export default function Goals() {
   const [tab, setTab] = useState<"goals" | "budgets" | "retirement">("goals");
   const [newGoal, setNewGoal] = useState({ name: "", target_amount: "", target_date: "", goal_type: "savings" });
-  const [newBudget, setNewBudget] = useState({ category: "FOOD", monthly_limit: "" });
+  const [newBudget, setNewBudget] = useState({ category: "", monthly_limit: "" });
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editLimit, setEditLimit] = useState("");
@@ -102,6 +97,19 @@ export default function Goals() {
   const hasAccounts = networth.data &&
     (networth.data.breakdown.assets.length > 0 || networth.data.breakdown.liabilities.length > 0);
 
+  // Budget data
+  const bs = budgetSummary.data;
+  const budgetsList = bs?.budgets ?? [];
+  const existingCategories = new Set(budgetsList.map((b) => b.category));
+  const availableCategories = CATEGORIES.filter((c) => !existingCategories.has(c));
+
+  // Keep the new-budget category pinned to a selectable (not-yet-budgeted) option
+  useEffect(() => {
+    if (availableCategories.length > 0 && !availableCategories.includes(newBudget.category)) {
+      setNewBudget((prev) => ({ ...prev, category: availableCategories[0] }));
+    }
+  }, [availableCategories, newBudget.category]);
+
   if (networth.isSuccess && !hasAccounts) {
     return (
       <div style={{ padding: "60px 16px", textAlign: "center" }}>
@@ -130,12 +138,6 @@ export default function Goals() {
       </div>
     );
   }
-
-  // Budget data
-  const bs = budgetSummary.data;
-  const budgetsList = bs?.budgets ?? [];
-  const existingCategories = new Set(budgetsList.map((b) => b.category));
-  const availableCategories = CATEGORIES.filter((c) => !existingCategories.has(c));
 
   return (
     <div>
@@ -369,7 +371,7 @@ export default function Goals() {
                   </div>
                   <div style={{ fontSize: "13px", color: "var(--text-primary)", marginBottom: "8px" }}>{g.name}</div>
                   <div style={{ display: "flex", alignItems: "baseline", gap: "8px", marginBottom: "6px" }}>
-                    <span style={{ fontSize: "28px", color: typeStyle.text }}>{pct.toFixed(0)}%</span>
+                    <span style={{ fontSize: "28px", color: typeStyle.text }}>{g.progress_pct.toFixed(0)}%</span>
                     <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
                       {fmt(g.current_amount)} / {fmt(g.target_amount)}
                     </span>
@@ -424,7 +426,7 @@ export default function Goals() {
                 <span style={{ color: "var(--text-primary)" }}>{combinedProgress.toFixed(0)}%</span>
               </div>
               <div style={{ height: "5px", background: "var(--bar-track)", border: "1px solid var(--border-default)" }}>
-                <div style={{ height: "100%", width: `${combinedProgress}%`, background: "var(--green)" }} />
+                <div style={{ height: "100%", width: `${Math.min(combinedProgress, 100)}%`, background: "var(--green)" }} />
               </div>
             </div>
 
@@ -533,17 +535,22 @@ export default function Goals() {
             />
             <button
               onClick={() => {
-                if (!newBudget.monthly_limit) return;
+                if (!newBudget.monthly_limit || !availableCategories.includes(newBudget.category)) return;
                 createBudgetMut.mutate(
                   { category: newBudget.category, monthly_limit: parseFloat(newBudget.monthly_limit) },
                   {
                     onSuccess: () => {
-                      setNewBudget({ category: availableCategories[0] || "FOOD", monthly_limit: "" });
+                      // Category is re-pinned by the effect once the budget list refreshes
+                      setNewBudget((prev) => ({ ...prev, monthly_limit: "" }));
                     },
                   }
                 );
               }}
-              disabled={createBudgetMut.isPending || !newBudget.monthly_limit || availableCategories.length === 0}
+              disabled={
+                createBudgetMut.isPending ||
+                !newBudget.monthly_limit ||
+                !availableCategories.includes(newBudget.category)
+              }
               style={{ ...btnStyle, width: "auto", padding: "4px 12px" }}
             >
               {createBudgetMut.isPending ? "ADDING..." : "+ ADD"}
@@ -797,7 +804,7 @@ function RetirementTab({
                   <span style={{
                     fontSize: "11px",
                     letterSpacing: "0.08em",
-                    color: projection.on_track ? "#059669" : "#cc3333",
+                    color: projection.on_track ? "var(--green)" : "var(--red)",
                     padding: "2px 6px",
                     border: `1px solid ${projection.on_track ? "var(--border-active)" : "var(--border-red)"}`,
                   }}>
@@ -816,7 +823,7 @@ function RetirementTab({
                 <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "2px" }}>
                   {surplus >= 0 ? "SURPLUS" : "SHORTFALL"}
                 </div>
-                <div style={{ fontSize: "16px", color: surplus >= 0 ? "#059669" : "#cc3333" }}>
+                <div style={{ fontSize: "16px", color: surplus >= 0 ? "var(--green)" : "var(--red)" }}>
                   {surplus >= 0 ? "+" : "-"}{fmt(Math.abs(surplus))}
                 </div>
               </div>
@@ -832,7 +839,7 @@ function RetirementTab({
                 padding: "6px 10px",
                 border: "1px solid var(--border-red)",
                 fontSize: "12px",
-                color: "#cc3333",
+                color: "var(--red)",
               }}>
                 Increase monthly contribution by {fmt(projection.contribution_gap)} to get on track
                 <span style={{ color: "var(--text-muted)", marginLeft: "8px" }}>
@@ -860,7 +867,11 @@ function RetirementTab({
                   axisLine={{ stroke: "var(--border-default)" }}
                 />
                 <YAxis
-                  tickFormatter={(v) => `$${(v / 1000000).toFixed(1)}M`}
+                  tickFormatter={(v) =>
+                    Math.abs(v) >= 1_000_000
+                      ? `$${(v / 1_000_000).toFixed(1)}M`
+                      : `$${Math.round(v / 1000)}k`
+                  }
                   tick={{ fill: "var(--text-muted)", fontSize: 10 }}
                   tickLine={{ stroke: "var(--border-default)" }}
                   axisLine={{ stroke: "var(--border-default)" }}
@@ -878,13 +889,13 @@ function RetirementTab({
                 />
                 <ReferenceLine
                   y={projection.required_nest_egg}
-                  stroke="#d4a010"
+                  stroke="var(--amber)"
                   strokeDasharray="6 4"
                   strokeWidth={1.5}
                   label={{
                     value: `Target: ${fmt(projection.required_nest_egg)}`,
                     position: "right",
-                    fill: "#d4a010",
+                    fill: "var(--amber)",
                     fontSize: 10,
                   }}
                 />
@@ -892,16 +903,16 @@ function RetirementTab({
                   type="monotone"
                   dataKey="balance"
                   stroke="none"
-                  fill="#059669"
+                  fill="var(--green)"
                   fillOpacity={0.08}
                 />
                 <Line
                   type="monotone"
                   dataKey="balance"
-                  stroke="#059669"
+                  stroke="var(--green)"
                   strokeWidth={2}
                   dot={false}
-                  activeDot={{ r: 3, stroke: "#059669", fill: "var(--bg-page)" }}
+                  activeDot={{ r: 3, stroke: "var(--green)", fill: "var(--bg-page)" }}
                 />
               </ComposedChart>
             </ResponsiveContainer>

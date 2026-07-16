@@ -72,6 +72,7 @@ def market_indices():
             "price": q["price"],
             "change": q["change"],
             "change_pct": q["change_pct"],
+            "error": q.get("error", False),
         })
     return {"indices": indices}
 
@@ -104,7 +105,10 @@ def get_watchlist(db: Session = Depends(get_db)):
             "change_pct": q["change_pct"],
             "high": q["high"],
             "low": q["low"],
+            "error": q.get("error", False),
+            # Candle data needs a premium Finnhub plan — always empty on free tier
             "sparkline": candles.get("closes", []),
+            "sparkline_supported": candles.get("supported", False),
         })
     return {"watchlist": watchlist}
 
@@ -158,7 +162,7 @@ def symbol_lookup(symbol: str):
     _check_finnhub()
     symbol = symbol.upper().strip()
     q = get_quote(symbol)
-    if q["price"] == 0 and q["change"] == 0:
+    if q.get("error") or (q["price"] == 0 and q["change"] == 0):
         raise HTTPException(status_code=404, detail=f"No data found for {symbol}")
     profile = get_company_profile(symbol)
     return {
