@@ -1061,6 +1061,53 @@ function MonthDetail({ year, month }: { year: number; month: number }) {
           )}
         </div>
       </div>
+
+      {/* Internal transfers — money moved between own accounts, neither
+          income nor spending */}
+      {d.transfers && d.transfers.transaction_count > 0 && (
+        <div style={{ borderTop: "1px solid var(--border-default)", padding: "10px 16px" }}>
+          <div
+            style={{
+              fontSize: "11px",
+              color: "var(--text-muted)",
+              letterSpacing: "0.12em",
+              marginBottom: "8px",
+              display: "flex",
+              justifyContent: "space-between",
+            }}
+          >
+            <span>INTERNAL TRANSFERS — NOT COUNTED AS INCOME OR SPENDING</span>
+            <span>
+              {d.transfers.transaction_count} TRANSACTIONS · {fmtDecimal(d.transfers.total_moved)} MOVED
+            </span>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", columnGap: "24px" }}>
+            {d.transfers.top.map((t) => (
+              <div
+                key={t.id}
+                style={{
+                  padding: "5px 0",
+                  borderBottom: "1px solid var(--border-subtle)",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: "12px", color: "var(--text-primary)" }}>{t.name}</div>
+                  <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>
+                    {new Date(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })} ·{" "}
+                    {t.direction === "out" ? "MONEY OUT" : "MONEY IN"}
+                  </div>
+                </div>
+                <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
+                  {t.direction === "out" ? "→" : "←"} {fmtDecimal(t.amount)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -303,6 +303,10 @@ export interface CalendarTopTx {
   category: string;
 }
 
+export interface CalendarTransferTx extends CalendarTopTx {
+  direction: "in" | "out";
+}
+
 export interface CalendarMonthDetail {
   year: number;
   month: number;
@@ -314,6 +318,13 @@ export interface CalendarMonthDetail {
   categories: CalendarCategoryItem[];
   top_expenses: CalendarTopTx[];
   top_income: CalendarTopTx[];
+  // Internal transfers — money moved between own accounts; excluded
+  // from income/spending
+  transfers: {
+    total_moved: number;
+    transaction_count: number;
+    top: CalendarTransferTx[];
+  };
 }
 
 export const getCalendar = () =>

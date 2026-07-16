@@ -404,6 +404,8 @@ def get_calendar_month(year: int, month: int, db: Session = Depends(get_db)):
 
     categories = []
     for cr in cat_rows:
+        if cr.category == "TRANSFER":
+            continue  # internal transfers get their own section below
         amt = float(cr.total)
         categories.append({
             "category": cr.category,
@@ -412,18 +414,31 @@ def get_calendar_month(year: int, month: int, db: Session = Depends(get_db)):
             "transaction_count": cr.count,
         })
 
-    # Top transactions
+    # Top transactions (internal transfers excluded — listed separately)
     top_expenses = (
-        base.filter(Transaction.amount > 0)
+        base.filter(Transaction.amount > 0, _non_transfer())
         .order_by(Transaction.amount.desc())
         .limit(10)
         .all()
     )
     top_income = (
-        base.filter(Transaction.amount < 0)
+        base.filter(Transaction.amount < 0, _non_transfer())
         .order_by(Transaction.amount.asc())
         .limit(10)
         .all()
+    )
+
+    # Internal transfers — money moved between own accounts, neither
+    # income nor spending
+    transfer_q = base.filter(func.coalesce(Transaction.category, "") == "TRANSFER")
+    transfers_total = float(
+        transfer_q.filter(Transaction.amount > 0)
+        .with_entities(func.coalesce(func.sum(Transaction.amount), 0))
+        .scalar()
+    )
+    transfers_count = transfer_q.count()
+    top_transfers = (
+        transfer_q.order_by(func.abs(Transaction.amount).desc()).limit(10).all()
     )
 
     def tx_to_dict(t: Transaction) -> dict:
@@ -446,6 +461,14 @@ def get_calendar_month(year: int, month: int, db: Session = Depends(get_db)):
         "categories": categories,
         "top_expenses": [tx_to_dict(t) for t in top_expenses],
         "top_income": [tx_to_dict(t) for t in top_income],
+        "transfers": {
+            "total_moved": round(transfers_total, 2),
+            "transaction_count": transfers_count,
+            "top": [
+                {**tx_to_dict(t), "direction": "out" if t.amount > 0 else "in"}
+                for t in top_transfers
+            ],
+        },
     }
 
 
