@@ -32,6 +32,19 @@ def _non_transfer():
     return func.coalesce(Transaction.category, "") != "TRANSFER"
 
 
+def _filtered_totals(query):
+    """IN/OUT money totals across the entire filtered set (all pages)."""
+    row = query.with_entities(
+        func.coalesce(
+            func.sum(case((Transaction.amount < 0, -Transaction.amount), else_=0)), 0
+        ),
+        func.coalesce(
+            func.sum(case((Transaction.amount > 0, Transaction.amount), else_=0)), 0
+        ),
+    ).one()
+    return round(float(row[0]), 2), round(float(row[1]), 2)
+
+
 @router.get("", response_model=TransactionPage)
 def list_transactions(
     page: int = Query(1, ge=1),
@@ -78,8 +91,11 @@ def list_transactions(
                     .limit(limit)
                     .all()
                 )
+                total_in, total_out = _filtered_totals(amount_matches)
                 return TransactionPage(
-                    items=items, total=total, page=page, limit=limit, pages=pages
+                    items=items, total=total, page=page, limit=limit, pages=pages,
+                    total_in=total_in, total_out=total_out,
+                    net=round(total_in - total_out, 2),
                 )
         except ValueError:
             pass
@@ -112,14 +128,19 @@ def list_transactions(
             fuzzy_matches.sort(key=lambda x: x[1], reverse=True)
             items = [tx for tx, _ in fuzzy_matches]
             total = len(items)
+            total_in = round(sum(-float(tx.amount) for tx in items if tx.amount < 0), 2)
+            total_out = round(sum(float(tx.amount) for tx in items if tx.amount > 0), 2)
             pages = math.ceil(total / limit) if total > 0 else 1
             start_idx = (page - 1) * limit
             items = items[start_idx : start_idx + limit]
             return TransactionPage(
-                items=items, total=total, page=page, limit=limit, pages=pages
+                items=items, total=total, page=page, limit=limit, pages=pages,
+                total_in=total_in, total_out=total_out,
+                net=round(total_in - total_out, 2),
             )
 
     total = query.count()
+    total_in, total_out = _filtered_totals(query)
     pages = math.ceil(total / limit) if total > 0 else 1
     items = (
         query.order_by(Transaction.date.desc(), Transaction.id.desc())
@@ -129,7 +150,9 @@ def list_transactions(
     )
 
     return TransactionPage(
-        items=items, total=total, page=page, limit=limit, pages=pages
+        items=items, total=total, page=page, limit=limit, pages=pages,
+        total_in=total_in, total_out=total_out,
+        net=round(total_in - total_out, 2),
     )
 
 

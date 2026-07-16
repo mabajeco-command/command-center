@@ -342,14 +342,15 @@ export default function Transactions() {
               }}
             >
               <span style={{ color: "var(--text-muted)" }}>
-                {categoryFilter} — {items.length} TRANSACTION{items.length !== 1 ? "S" : ""}
+                {categoryFilter} — {transactions.data?.total ?? items.length} TRANSACTION
+                {(transactions.data?.total ?? items.length) !== 1 ? "S" : ""}
               </span>
               <span
                 style={{
-                  color: items.reduce((s, t) => s + t.amount, 0) > 0 ? "var(--red)" : "var(--green)",
+                  color: (transactions.data?.net ?? 0) < 0 ? "var(--red)" : "var(--green)",
                 }}
               >
-                TOTAL: {fmt(Math.abs(items.reduce((s, t) => s + t.amount, 0)))}
+                TOTAL: {fmt(Math.abs(transactions.data?.net ?? 0))}
               </span>
             </div>
           )}
@@ -682,12 +683,13 @@ export default function Transactions() {
             </div>
           </div>
 
-          {/* Footer bar — totals for the visible page only */}
+          {/* Footer bar — totals across the entire filtered set (all pages) */}
           {(() => {
             const hasFilter = !!(selectedAccountId || categoryFilter || search || filter !== "all");
-            const totalOut = items.filter((t) => t.amount > 0).reduce((s, t) => s + t.amount, 0);
-            const totalIn = items.filter((t) => t.amount <= 0).reduce((s, t) => s + Math.abs(t.amount), 0);
-            const net = totalIn - totalOut;
+            const totalCount = transactions.data?.total ?? items.length;
+            const totalIn = transactions.data?.total_in ?? 0;
+            const totalOut = transactions.data?.total_out ?? 0;
+            const net = transactions.data?.net ?? 0;
             return (
               <div
                 style={{
@@ -702,11 +704,10 @@ export default function Transactions() {
                 }}
               >
                 <span>
-                  {items.length} TRANSACTION{items.length !== 1 ? "S" : ""}
+                  {totalCount} TRANSACTION{totalCount !== 1 ? "S" : ""}
                   {hasFilter ? " (FILTERED)" : ""}
                 </span>
                 <div style={{ display: "flex", gap: "16px" }}>
-                  <span style={{ color: "var(--text-ghost)" }}>THIS PAGE</span>
                   <span>
                     IN:{" "}
                     <span style={{ color: "var(--green)" }}>{fmt(totalIn)}</span>

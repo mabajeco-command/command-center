@@ -123,6 +123,10 @@ export interface TransactionPage {
   page: number;
   limit: number;
   pages: number;
+  // Money totals across the entire filtered set, not just this page
+  total_in: number;
+  total_out: number;
+  net: number;
 }
 
 export interface TransactionSummary {
