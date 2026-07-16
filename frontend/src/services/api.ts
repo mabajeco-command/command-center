@@ -600,12 +600,11 @@ export interface WatchlistItemData {
 }
 
 export interface StockCandles {
+  // Accumulated from daily quotes (Finnhub free tier has no candles)
   closes: number[];
-  timestamps: number[];
-  opens: number[];
-  highs: number[];
-  lows: number[];
-  volumes: number[];
+  dates: string[];
+  supported: boolean;
+  source?: string;
 }
 
 export interface CompanyProfile {
@@ -801,6 +800,7 @@ export interface InvestmentHolding {
   gain_loss_pct: number | null;
   account: string;
   weight: number;
+  price_source: "live" | "last_sync";
 }
 
 export interface HoldingsResponse {
@@ -808,6 +808,8 @@ export interface HoldingsResponse {
   total_portfolio_value: number;
   total_gain_loss: number;
   total_gain_loss_pct: number;
+  live_pricing_count: number;
+  as_of: string;
 }
 
 export interface AllocationEntry {

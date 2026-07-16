@@ -81,14 +81,6 @@ def get_quotes_batch(symbols: list) -> list:
     return [get_quote(s) for s in symbols]
 
 
-def get_candles(symbol: str, days: int = 30) -> dict:
-    """Candle/sparkline data is a premium Finnhub feature (free tier returns 403).
-
-    Return an explicit unsupported stub instead of calling the API.
-    """
-    return {"closes": [], "timestamps": [], "supported": False}
-
-
 def get_company_news(symbol: str, days: int = 7) -> list:
     """Recent news for a specific stock."""
     cache_key = f"news:{symbol}"

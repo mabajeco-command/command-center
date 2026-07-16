@@ -1,3 +1,4 @@
+import datetime as _dt
 import logging
 import os
 from datetime import datetime
@@ -9,9 +10,9 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.models.price_history import PriceHistory
 from app.models.watchlist import WatchlistItem
 from app.services.finnhub_service import (
-    get_candles,
     get_company_news,
     get_company_profile,
     get_market_news,
@@ -57,23 +58,72 @@ def _check_finnhub():
         raise HTTPException(status_code=503, detail="FINNHUB_API_KEY not configured")
 
 
+def _record_price(db: Session, symbol: str, quote: dict) -> None:
+    """Persist today's observed price (plus the prior session's close the
+    first time a symbol is seen) so sparklines can accumulate — Finnhub's
+    free tier has no historical candles. Caller commits."""
+    if quote.get("error") or not quote.get("price"):
+        return
+    today = _dt.date.today()
+
+    def upsert(day: _dt.date, price) -> None:
+        if not price:
+            return
+        exists = (
+            db.query(PriceHistory)
+            .filter(PriceHistory.symbol == symbol, PriceHistory.date == day)
+            .first()
+        )
+        if not exists:
+            db.add(PriceHistory(symbol=symbol, date=day, price=float(price)))
+
+    upsert(today, quote["price"])
+    # Previous session's close, dated to the prior weekday — approximate
+    # around holidays, invisible at sparkline resolution
+    prev_day = today - _dt.timedelta(days=1)
+    while prev_day.weekday() >= 5:
+        prev_day -= _dt.timedelta(days=1)
+    upsert(prev_day, quote.get("prev_close"))
+
+
+def _price_series(db: Session, symbol: str, days: int = 30) -> dict:
+    """Accumulated daily price series for a symbol (oldest first)."""
+    cutoff = _dt.date.today() - _dt.timedelta(days=days)
+    rows = (
+        db.query(PriceHistory)
+        .filter(PriceHistory.symbol == symbol, PriceHistory.date >= cutoff)
+        .order_by(PriceHistory.date)
+        .all()
+    )
+    return {
+        "closes": [r.price for r in rows],
+        "dates": [r.date.isoformat() for r in rows],
+        "supported": len(rows) >= 2,
+        "source": "quote-history",
+    }
+
+
 # ── Endpoints ──────────────────────────────────────────────────────
 
 @router.get("/indices")
-def market_indices():
-    """Live quotes for major market indices (ETF proxies)."""
+def market_indices(db: Session = Depends(get_db)):
+    """Live quotes for major index-tracking ETFs. Prices are the ETF's,
+    not the index level — the frontend labels them as proxies."""
     _check_finnhub()
     indices = []
     for idx in INDEX_MAP:
         q = get_quote(idx["symbol"])
+        _record_price(db, idx["symbol"], q)
         indices.append({
             "symbol": idx["symbol"],
             "name": idx["name"],
+            "proxy": True,
             "price": q["price"],
             "change": q["change"],
             "change_pct": q["change_pct"],
             "error": q.get("error", False),
         })
+    db.commit()
     return {"indices": indices}
 
 
@@ -92,11 +142,20 @@ def get_watchlist(db: Session = Depends(get_db)):
     _seed_watchlist(db)
 
     items = db.query(WatchlistItem).order_by(WatchlistItem.added_at).all()
+
+    # Record prices first and commit so the sparkline queries below see
+    # today's points (session does not autoflush pending adds)
+    quotes = {}
+    for item in items:
+        quotes[item.symbol] = get_quote(item.symbol)
+        _record_price(db, item.symbol, quotes[item.symbol])
+    db.commit()
+
     watchlist = []
     for item in items:
-        q = get_quote(item.symbol)
-        candles = get_candles(item.symbol, days=30)
+        q = quotes[item.symbol]
         profile = get_company_profile(item.symbol)
+        spark = _price_series(db, item.symbol)
         watchlist.append({
             "symbol": item.symbol,
             "name": profile.get("name") or item.symbol,
@@ -106,9 +165,9 @@ def get_watchlist(db: Session = Depends(get_db)):
             "high": q["high"],
             "low": q["low"],
             "error": q.get("error", False),
-            # Candle data needs a premium Finnhub plan — always empty on free tier
-            "sparkline": candles.get("closes", []),
-            "sparkline_supported": candles.get("supported", False),
+            # Built from accumulated daily quotes (free tier has no candles)
+            "sparkline": spark["closes"],
+            "sparkline_supported": spark["supported"],
         })
     return {"watchlist": watchlist}
 
@@ -138,12 +197,14 @@ def remove_from_watchlist(symbol: str, db: Session = Depends(get_db)):
 
 
 @router.get("/quote/{symbol}")
-def stock_detail(symbol: str):
-    """Full quote + candles + news + profile for a specific symbol."""
+def stock_detail(symbol: str, db: Session = Depends(get_db)):
+    """Full quote + price history + news + profile for a specific symbol."""
     _check_finnhub()
     symbol = symbol.upper()
     q = get_quote(symbol)
-    candles = get_candles(symbol, days=30)
+    _record_price(db, symbol, q)
+    db.commit()
+    candles = _price_series(db, symbol)
     news = get_company_news(symbol)
     profile = get_company_profile(symbol)
 
@@ -179,7 +240,7 @@ def symbol_lookup(symbol: str):
 
 
 @router.post("/ai-analysis")
-def ai_analysis(body: AIAnalysisRequest):
+def ai_analysis(body: AIAnalysisRequest, db: Session = Depends(get_db)):
     """Claude analyzes a stock using latest news + price data."""
     _check_finnhub()
 
@@ -187,9 +248,11 @@ def ai_analysis(body: AIAnalysisRequest):
 
     # Gather data for Claude
     quote = get_quote(symbol)
+    _record_price(db, symbol, quote)
+    db.commit()
     news = get_company_news(symbol, days=7)
     profile = get_company_profile(symbol)
-    candles = get_candles(symbol, days=30)
+    candles = _price_series(db, symbol)
 
     # Build context for Claude
     news_text = "\n".join(
@@ -200,7 +263,7 @@ def ai_analysis(body: AIAnalysisRequest):
     price_trend = ""
     if len(closes) >= 2:
         pct_30d = ((closes[-1] - closes[0]) / closes[0]) * 100 if closes[0] else 0
-        price_trend = f"30-day price change: {pct_30d:+.1f}%"
+        price_trend = f"Observed price change over last {len(closes)} sessions: {pct_30d:+.1f}%"
 
     prompt = f"""Analyze {symbol} ({profile.get('name', symbol)}) for a retail investor.
 

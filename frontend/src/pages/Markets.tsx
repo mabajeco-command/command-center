@@ -6,8 +6,6 @@ import {
   YAxis,
   Tooltip,
   ResponsiveContainer,
-  BarChart,
-  Bar,
 } from "recharts";
 import {
   useMarketNews,
@@ -188,7 +186,8 @@ function IndicesBar({ indices }: { indices: { symbol: string; name: string; pric
       {indices.map((idx, i) => (
         <span key={idx.symbol} style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
           <span style={{ color: "var(--text-muted)", fontSize: "10px", letterSpacing: "0.1em", textTransform: "uppercase" }}>
-            {idx.name}
+            {/* Price shown is the tracking ETF's, not the index level */}
+            {idx.name} · {idx.symbol}
           </span>
           <span style={{ color: "var(--text-primary)", fontSize: "12px", fontFamily: "monospace" }}>
             {fmtCurrency(idx.price)}
@@ -462,19 +461,12 @@ export default function Markets() {
 
   const chartData = useMemo(() => {
     if (!detail?.candles?.closes) return [];
-    return detail.candles.closes.map((c, i) => {
-      const prev = i > 0 ? detail.candles.closes[i - 1] : c;
-      const isUp = c >= prev;
-      return {
-        price: c,
-        volume: detail.candles.volumes?.[i] || 0,
-        volUp: isUp ? (detail.candles.volumes?.[i] || 0) : 0,
-        volDown: !isUp ? (detail.candles.volumes?.[i] || 0) : 0,
-        time: detail.candles.timestamps?.[i]
-          ? new Date(detail.candles.timestamps[i] * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" })
-          : "",
-      };
-    });
+    return detail.candles.closes.map((c, i) => ({
+      price: c,
+      time: detail.candles.dates?.[i]
+        ? new Date(detail.candles.dates[i] + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })
+        : "",
+    }));
   }, [detail]);
 
   const chartColor = useMemo(() => {
@@ -649,9 +641,21 @@ export default function Markets() {
                   letterSpacing: "0.1em",
                   borderTop: "1px solid var(--border-default)",
                   marginTop: "8px",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
                 }}
               >
-                MY PORTFOLIO
+                <span>MY PORTFOLIO</span>
+                {(holdingsQ.data?.live_pricing_count ?? 0) > 0 ? (
+                  <span style={{ color: "var(--green)", fontSize: "9px", letterSpacing: "0.08em" }}>
+                    ● LIVE PRICES
+                  </span>
+                ) : (
+                  <span style={{ color: "var(--text-muted)", fontSize: "9px", letterSpacing: "0.08em" }}>
+                    AS OF LAST SYNC
+                  </span>
+                )}
               </div>
 
               {/* Summary row */}
@@ -967,7 +971,7 @@ export default function Markets() {
               {chartData.length > 0 && (
                 <div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border-subtle)" }}>
                   <div style={{ fontSize: "11px", letterSpacing: "0.1em", color: "var(--text-muted)", marginBottom: "8px" }}>
-                    30-DAY CHART
+                    PRICE HISTORY (BUILDING · UP TO 30D)
                   </div>
                   <ResponsiveContainer width="100%" height={200}>
                     <LineChart data={chartData}>
@@ -1005,16 +1009,6 @@ export default function Markets() {
                     </LineChart>
                   </ResponsiveContainer>
 
-                  {/* Volume bars — green on up days, red on down days */}
-                  <div style={{ fontSize: "9px", letterSpacing: "0.1em", color: "var(--text-muted)", margin: "8px 0 4px" }}>
-                    VOLUME
-                  </div>
-                  <ResponsiveContainer width="100%" height={40}>
-                    <BarChart data={chartData}>
-                      <Bar dataKey="volUp" fill="#059669" opacity={0.4} stackId="vol" />
-                      <Bar dataKey="volDown" fill="#cc3333" opacity={0.4} stackId="vol" />
-                    </BarChart>
-                  </ResponsiveContainer>
                 </div>
               )}
 
