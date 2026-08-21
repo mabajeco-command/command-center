@@ -5,16 +5,17 @@ import {
   YAxis,
   ResponsiveContainer,
 } from "recharts";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useNetworthCurrent, useNetworthHistory, useWealthScore } from "../hooks/useNetworth";
 import { useTransactions, useTransactionSummary, useRecurringSummary, useUpcomingPayments } from "../hooks/useTransactions";
 import { useGoals } from "../hooks/useGoals";
 import { useBudgetSummary } from "../hooks/useBudgets";
 import { useWeeklyDigest, useMarkDigestRead, useDismissDigest } from "../hooks/useDigest";
+import { useAIInsights } from "../hooks/useAI";
 import ConnectAccount from "../components/ConnectAccount";
 import { useNavigate } from "react-router-dom";
-import type { WeeklyDigest, AIInsight } from "../services/api";
-import { getAIInsights } from "../services/api";
+import type { WeeklyDigest } from "../services/api";
+import { getMonthRange } from "../lib/format";
 
 // ── Helpers ────────────────────────────────────────────────────────
 
@@ -42,16 +43,6 @@ const fmtCompact = (n: number) =>
     maximumFractionDigits: 0,
     notation: "compact",
   }).format(n);
-
-function getMonthRange() {
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), 1);
-  const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-  return {
-    start_date: start.toISOString().split("T")[0],
-    end_date: end.toISOString().split("T")[0],
-  };
-}
 
 // ── Panel Header ───────────────────────────────────────────────────
 
@@ -121,8 +112,8 @@ export default function Dashboard() {
   const dismissMutation = useDismissDigest();
   const [scoreExpanded, setScoreExpanded] = useState(false);
   const [digestModalOpen, setDigestModalOpen] = useState(false);
-  const [aiInsights, setAiInsights] = useState<AIInsight[]>([]);
-  const [insightsLoading, setInsightsLoading] = useState(false);
+  const insightsQuery = useAIInsights();
+  const aiInsights = insightsQuery.data?.insights ?? [];
 
   const nw = networth.data;
   const cf = cashFlow.data;
@@ -142,16 +133,6 @@ export default function Dashboard() {
   const activeGoals = (goals.data ?? []).filter((g) => g.status === "active");
 
   const hasAccounts = nw && (nw.breakdown.assets.length > 0 || nw.breakdown.liabilities.length > 0);
-
-  // Fetch live AI insights when accounts are connected
-  useEffect(() => {
-    if (!hasAccounts) return;
-    setInsightsLoading(true);
-    getAIInsights()
-      .then((data) => setAiInsights(data.insights))
-      .catch(() => setAiInsights([]))
-      .finally(() => setInsightsLoading(false));
-  }, [hasAccounts]);
 
   // Empty state: no accounts
   if (networth.isSuccess && !hasAccounts) {
@@ -645,7 +626,7 @@ export default function Dashboard() {
                         <span style={{ color: "var(--text-muted)" }}>
                           {label}  {u.name}
                         </span>
-                        <span style={{ color: u.is_income ? "#059669" : "#cc3333" }}>
+                        <span style={{ color: u.is_income ? "var(--green)" : "var(--red)" }}>
                           {u.is_income ? "+" : ""}{fmtDecimal(Math.abs(u.amount))}
                         </span>
                       </div>
@@ -686,9 +667,13 @@ export default function Dashboard() {
             </span>
           </div>
           <div style={{ padding: "0 12px" }}>
-            {insightsLoading ? (
+            {insightsQuery.isLoading ? (
               <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
                 GENERATING INSIGHTS...
+              </div>
+            ) : insightsQuery.isError ? (
+              <div style={{ padding: "20px 0", color: "var(--red)", fontSize: "12px", textAlign: "center" }}>
+                INSIGHTS UNAVAILABLE
               </div>
             ) : hasAccounts && aiInsights.length > 0 ? (
               <>

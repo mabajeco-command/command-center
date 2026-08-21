@@ -167,16 +167,21 @@ def calculate_wealth_score(db: Session) -> dict:
     accounts = db.query(Account).all()
 
     # ── Component 1: Emergency Fund (20 pts) ──
-    # Months of expenses covered by savings/checking
+    # Months of expenses covered by cash accounts — Plaid reports these as
+    # type="depository" with subtype checking/savings
+    cash_types = {"savings", "checking", "depository"}
     savings_balance = sum(
         float(a.current_balance or 0) for a in accounts
-        if a.type in {"savings", "checking"}
+        if (a.type or "").lower() in cash_types
+        or (a.subtype or "").lower() in {"savings", "checking"}
     )
     # Estimate monthly expenses from last 90 days of transactions
+    # (internal transfers excluded)
+    non_transfer = func.coalesce(Transaction.category, "") != "TRANSFER"
     ninety_days_ago = _dt.date.today() - _dt.timedelta(days=90)
     spending_90d = (
         db.query(func.coalesce(func.sum(Transaction.amount), 0))
-        .filter(Transaction.date >= ninety_days_ago, Transaction.amount > 0)
+        .filter(Transaction.date >= ninety_days_ago, Transaction.amount > 0, non_transfer)
         .scalar()
     )
     monthly_expenses = float(spending_90d) / 3.0 if spending_90d else 1.0
@@ -188,16 +193,16 @@ def calculate_wealth_score(db: Session) -> dict:
     ef_detail = f"{months_covered:.1f} months covered — target is 6 months"
 
     # ── Component 2: Savings Rate (25 pts) ──
-    # Income vs savings in last 30 days
+    # Income vs savings in last 30 days (internal transfers excluded)
     thirty_days_ago = _dt.date.today() - _dt.timedelta(days=30)
     income_30d = abs(float(
         db.query(func.coalesce(func.sum(Transaction.amount), 0))
-        .filter(Transaction.date >= thirty_days_ago, Transaction.amount < 0)
+        .filter(Transaction.date >= thirty_days_ago, Transaction.amount < 0, non_transfer)
         .scalar() or 0
     ))
     spending_30d = float(
         db.query(func.coalesce(func.sum(Transaction.amount), 0))
-        .filter(Transaction.date >= thirty_days_ago, Transaction.amount > 0)
+        .filter(Transaction.date >= thirty_days_ago, Transaction.amount > 0, non_transfer)
         .scalar() or 0
     )
     monthly_savings = income_30d - spending_30d

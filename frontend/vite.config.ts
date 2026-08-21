@@ -11,7 +11,6 @@ export default defineConfig({
   server: {
     port: 8100,
     open: false,
-    allowedHosts: ["spiteful-secludedly-amir.ngrok-free.dev"],
     proxy: {
       "/api": {
         target: "http://localhost:8101",

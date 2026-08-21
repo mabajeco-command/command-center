@@ -98,7 +98,15 @@ def sync_investments(access_token: str, account_id_map: dict[str, int], db: Sess
 
 
 def get_holdings(db: Session) -> dict:
-    """Get all investment holdings with account names and portfolio weights."""
+    """All investment holdings with live repricing where a ticker quotes.
+
+    Plaid only refreshes holding prices at sync time (up to a day stale),
+    so tickers that quote on Finnhub are repriced live; anything that
+    doesn't quote (money markets, unlisted) keeps the last-sync price and
+    is labeled as such.
+    """
+    from app.services.finnhub_service import get_quote
+
     holdings = db.query(InvestmentHolding).all()
 
     if not holdings:
@@ -107,6 +115,8 @@ def get_holdings(db: Session) -> dict:
             "total_portfolio_value": 0,
             "total_gain_loss": 0,
             "total_gain_loss_pct": 0,
+            "live_pricing_count": 0,
+            "as_of": _dt.datetime.utcnow().isoformat(),
         }
 
     # Get account names
@@ -114,34 +124,59 @@ def get_holdings(db: Session) -> dict:
     accounts = db.query(Account).filter(Account.id.in_(account_ids)).all()
     account_names = {a.id: a.name for a in accounts}
 
-    total_value = sum(float(h.value) for h in holdings)
+    # Effective price/value per holding: live quote when available,
+    # otherwise the price Plaid reported at last sync
+    priced = []
+    for h in holdings:
+        price = float(h.price)
+        value = float(h.value)
+        source = "last_sync"
+        if h.ticker:
+            q = get_quote(h.ticker)
+            if not q.get("error") and q.get("price"):
+                price = float(q["price"])
+                value = float(h.quantity) * price
+                source = "live"
+        cost = float(h.cost_basis) if h.cost_basis else None
+        if source == "live" and cost is not None:
+            gain = value - cost
+            gain_pct = (gain / cost) * 100 if cost else None
+        else:
+            gain = float(h.gain_loss) if h.gain_loss is not None else None
+            gain_pct = float(h.gain_loss_pct) if h.gain_loss_pct is not None else None
+        priced.append((h, price, value, gain, gain_pct, source))
+
+    total_value = sum(p[2] for p in priced)
     total_cost = sum(float(h.cost_basis or 0) for h in holdings if h.cost_basis)
 
     items = []
-    for h in sorted(holdings, key=lambda x: float(x.value), reverse=True):
-        value = float(h.value)
+    for h, price, value, gain, gain_pct, source in sorted(priced, key=lambda p: p[2], reverse=True):
         items.append({
             "ticker": h.ticker,
             "name": h.name,
             "type": h.type,
             "value": round(value, 2),
             "quantity": round(float(h.quantity), 4),
-            "price": round(float(h.price), 2),
+            "price": round(price, 2),
             "cost_basis": round(float(h.cost_basis), 2) if h.cost_basis else None,
-            "gain_loss": round(float(h.gain_loss), 2) if h.gain_loss is not None else None,
-            "gain_loss_pct": round(float(h.gain_loss_pct), 2) if h.gain_loss_pct is not None else None,
+            "gain_loss": round(gain, 2) if gain is not None else None,
+            "gain_loss_pct": round(gain_pct, 2) if gain_pct is not None else None,
             "account": account_names.get(h.account_id, "Unknown"),
             "weight": round((value / total_value) * 100, 1) if total_value > 0 else 0,
+            "price_source": source,
         })
 
-    total_gain_loss = sum(float(h.gain_loss or 0) for h in holdings)
+    total_gain_loss = sum(p[3] or 0 for p in priced)
     total_gain_loss_pct = round((total_gain_loss / total_cost) * 100, 2) if total_cost > 0 else 0
+    live_count = sum(1 for p in priced if p[5] == "live")
 
     return {
         "holdings": items,
         "total_portfolio_value": round(total_value, 2),
         "total_gain_loss": round(total_gain_loss, 2),
         "total_gain_loss_pct": total_gain_loss_pct,
+        "live_pricing_count": live_count,
+        "as_of": _dt.datetime.utcnow().isoformat(),
     }
 
 

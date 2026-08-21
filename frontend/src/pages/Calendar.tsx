@@ -4,6 +4,7 @@ import {
 } from "recharts";
 import { useCalendar, useCalendarMonth, useUpcomingPayments, useSpendingTrends } from "../hooks/useTransactions";
 import type { CalendarMonth, UpcomingPayment, TrendMonth } from "../services/api";
+import { CATEGORIES } from "../lib/categories";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -86,9 +87,11 @@ function formatDateLabel(dateStr: string, daysUntil: number): string {
   return `${month} ${day}`;
 }
 
-function balanceColor(balance: number): string {
-  if (balance >= 2000) return "var(--green)";
-  if (balance >= 1000) return "var(--amber)";
+// Color by the server-provided danger threshold: below it is red,
+// within 2x of it is amber, above that is green.
+function balanceColor(balance: number, dangerThreshold: number): string {
+  if (balance >= dangerThreshold * 2) return "var(--green)";
+  if (balance >= dangerThreshold) return "var(--amber)";
   return "var(--red)";
 }
 
@@ -127,12 +130,16 @@ function UpcomingPaymentsTab() {
     .filter((u) => u.is_income)
     .reduce((s, u) => s + u.amount, 0);
 
-  // Build running balance for each row
-  let runningBalance = data.starting_balance;
-  const rows = data.upcoming.map((u) => {
-    runningBalance = Math.round((runningBalance + u.amount) * 100) / 100;
-    return { ...u, projected_balance: runningBalance };
-  });
+  // Use the server's cash-flow projection (balance_end per day) instead of
+  // recomputing a running balance client-side.
+  const threshold = data.danger_threshold;
+  const balanceByDate = new Map(
+    data.cash_flow_projection.map((d) => [d.date, d.balance_end])
+  );
+  const rows = data.upcoming.map((u) => ({
+    ...u,
+    projected_balance: balanceByDate.get(u.expected_date),
+  }));
 
   return (
     <div>
@@ -188,7 +195,7 @@ function UpcomingPaymentsTab() {
         <span style={{ fontSize: "12px", letterSpacing: "0.12em", color: "var(--amber)" }}>
           TODAY
         </span>
-        <span style={{ fontSize: "12px", color: balanceColor(data.starting_balance) }}>
+        <span style={{ fontSize: "12px", color: balanceColor(data.starting_balance, threshold) }}>
           BAL: {fmt(data.starting_balance)}
         </span>
       </div>
@@ -226,22 +233,25 @@ function UpcomingPaymentsTab() {
             <div
               style={{
                 fontSize: "13px",
-                color: u.is_income ? "#059669" : "#cc3333",
+                color: u.is_income ? "var(--green)" : "var(--red)",
                 textAlign: "right",
               }}
             >
               {u.is_income ? "+" : ""}{fmtDecimal(Math.abs(u.amount))}
             </div>
 
-            {/* Running balance */}
+            {/* Projected balance (from server cash-flow projection) */}
             <div
               style={{
                 fontSize: "12px",
-                color: balanceColor(u.projected_balance),
+                color:
+                  u.projected_balance !== undefined
+                    ? balanceColor(u.projected_balance, threshold)
+                    : "var(--text-muted)",
                 textAlign: "right",
               }}
             >
-              BAL: {fmt(u.projected_balance)}
+              {u.projected_balance !== undefined ? `BAL: ${fmt(u.projected_balance)}` : "—"}
             </div>
           </div>
         ))}
@@ -525,15 +535,15 @@ function TrendsTab() {
       <div style={{ padding: "16px", borderBottom: "1px solid var(--border-default)" }}>
         <ResponsiveContainer width="100%" height={200}>
           <BarChart data={months}>
-            <XAxis dataKey="month_short" stroke="#4a6a4a" tick={{ fontSize: 10 }} />
-            <YAxis stroke="#4a6a4a" tick={{ fontSize: 9 }} tickFormatter={(v: number) => `$${(v / 1000).toFixed(0)}K`} />
+            <XAxis dataKey="month_short" stroke="var(--text-muted)" tick={{ fontSize: 10 }} />
+            <YAxis stroke="var(--text-muted)" tick={{ fontSize: 9 }} tickFormatter={(v: number) => `$${(v / 1000).toFixed(0)}K`} />
             <Tooltip
-              contentStyle={{ backgroundColor: "#0a0a0a", border: "1px solid #0f1f0f", fontSize: "11px" }}
+              contentStyle={{ backgroundColor: "var(--bg-dropdown)", border: "1px solid var(--border-default)", fontSize: "11px" }}
               formatter={(value: number) => [`$${value.toLocaleString()}`, ""]}
             />
             <Legend wrapperStyle={{ fontSize: "10px" }} />
-            <Bar dataKey="total_income" fill="#059669" name="Income" />
-            <Bar dataKey="total_spending" fill="#cc3333" name="Spending" />
+            <Bar dataKey="total_income" fill="var(--green)" name="Income" />
+            <Bar dataKey="total_spending" fill="var(--red)" name="Spending" />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -564,31 +574,13 @@ function TrendsTab() {
         <span style={{ textAlign: "right" }}>AVG</span>
       </div>
 
-      {/* Category rows — priority order */}
+      {/* Category rows — priority order. The trends endpoint returns the
+          app's own taxonomy (see lib/categories), not Plaid-style names. */}
       {(() => {
-        const PRIORITY_CATEGORIES = [
-          "FOOD_AND_DRINK",
-          "TRANSPORTATION",
-          "RENT_AND_UTILITIES",
-          "GENERAL_MERCHANDISE",
-          "PERSONAL_CARE",
-          "ENTERTAINMENT",
-          "TRAVEL",
-          "MEDICAL",
-          "EDUCATION",
-          "GROCERIES",
-          "HOME_IMPROVEMENT",
-          "LOAN_PAYMENTS",
-          "INSURANCE",
-          "SUBSCRIPTIONS",
-        ];
-        const EXCLUDED_CATEGORIES = [
-          "TRANSFER_IN",
-          "TRANSFER_OUT",
-          "INCOME",
-          "BANK_FEES",
-          "PAYMENT",
-        ];
+        const EXCLUDED_CATEGORIES = ["INCOME", "TRANSFER", "FEES"];
+        const PRIORITY_CATEGORIES = CATEGORIES.filter(
+          (c) => c !== "OTHER" && !EXCLUDED_CATEGORIES.includes(c)
+        );
 
         const catTotal = (cat: string) =>
           months.reduce((s, m) => s + (m.by_category[cat] || 0), 0);
@@ -694,12 +686,14 @@ function TrendsTab() {
 
 function MonthlyPL() {
   const calendar = useCalendar();
-  const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
+  const [selectedYear, setSelectedYear] = useState<number | null>(null);
   const [expandedMonth, setExpandedMonth] = useState<{ year: number; month: number } | null>(null);
 
   const months = calendar.data?.months ?? [];
   const years = [...new Set(months.map((m) => m.year))].sort((a, b) => b - a);
-  const yearMonths = months.filter((m) => m.year === selectedYear);
+  // Default to the latest year that actually has data
+  const effectiveYear = selectedYear ?? years[0] ?? new Date().getFullYear();
+  const yearMonths = months.filter((m) => m.year === effectiveYear);
 
   const yearIncome = yearMonths.reduce((s, m) => s + m.total_income, 0);
   const yearSpending = yearMonths.reduce((s, m) => s + m.total_spending, 0);
@@ -753,9 +747,9 @@ function MonthlyPL() {
                 key={y}
                 onClick={() => { setSelectedYear(y); setExpandedMonth(null); }}
                 style={{
-                  background: y === selectedYear ? "var(--bg-active)" : "transparent",
-                  border: y === selectedYear ? "1px solid var(--border-active)" : "1px solid transparent",
-                  color: y === selectedYear ? "var(--text-primary)" : "var(--text-muted)",
+                  background: y === effectiveYear ? "var(--bg-active)" : "transparent",
+                  border: y === effectiveYear ? "1px solid var(--border-active)" : "1px solid transparent",
+                  color: y === effectiveYear ? "var(--text-primary)" : "var(--text-muted)",
                   fontSize: "12px",
                   padding: "3px 10px",
                   cursor: "pointer",
@@ -782,19 +776,19 @@ function MonthlyPL() {
       >
         <div style={{ padding: "10px 16px", borderRight: "1px solid var(--border-default)" }}>
           <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.12em", marginBottom: "3px" }}>
-            {selectedYear} INCOME
+            {effectiveYear} INCOME
           </div>
           <div style={{ fontSize: "18px", color: "var(--green)" }}>{fmt(yearIncome)}</div>
         </div>
         <div style={{ padding: "10px 16px", borderRight: "1px solid var(--border-default)" }}>
           <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.12em", marginBottom: "3px" }}>
-            {selectedYear} SPENDING
+            {effectiveYear} SPENDING
           </div>
           <div style={{ fontSize: "18px", color: "var(--red)" }}>{fmt(yearSpending)}</div>
         </div>
         <div style={{ padding: "10px 16px" }}>
           <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.12em", marginBottom: "3px" }}>
-            {selectedYear} NET
+            {effectiveYear} NET
           </div>
           <div style={{ fontSize: "18px", color: yearNet >= 0 ? "var(--green)" : "var(--red)" }}>
             {yearNet >= 0 ? "+" : ""}{fmt(yearNet)}
@@ -1067,6 +1061,53 @@ function MonthDetail({ year, month }: { year: number; month: number }) {
           )}
         </div>
       </div>
+
+      {/* Internal transfers — money moved between own accounts, neither
+          income nor spending */}
+      {d.transfers && d.transfers.transaction_count > 0 && (
+        <div style={{ borderTop: "1px solid var(--border-default)", padding: "10px 16px" }}>
+          <div
+            style={{
+              fontSize: "11px",
+              color: "var(--text-muted)",
+              letterSpacing: "0.12em",
+              marginBottom: "8px",
+              display: "flex",
+              justifyContent: "space-between",
+            }}
+          >
+            <span>INTERNAL TRANSFERS — NOT COUNTED AS INCOME OR SPENDING</span>
+            <span>
+              {d.transfers.transaction_count} TRANSACTIONS · {fmtDecimal(d.transfers.total_moved)} MOVED
+            </span>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", columnGap: "24px" }}>
+            {d.transfers.top.map((t) => (
+              <div
+                key={t.id}
+                style={{
+                  padding: "5px 0",
+                  borderBottom: "1px solid var(--border-subtle)",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: "12px", color: "var(--text-primary)" }}>{t.name}</div>
+                  <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>
+                    {new Date(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })} ·{" "}
+                    {t.direction === "out" ? "MONEY OUT" : "MONEY IN"}
+                  </div>
+                </div>
+                <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
+                  {t.direction === "out" ? "→" : "←"} {fmtDecimal(t.amount)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

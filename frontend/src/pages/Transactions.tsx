@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useTransactions, useTransactionSummary, useUpdateTransaction, useRecurringTransactions } from "../hooks/useTransactions";
+import { useTransactions, useUpdateTransaction, useRecurringTransactions } from "../hooks/useTransactions";
 import { useNetworthCurrent } from "../hooks/useNetworth";
 import { useNavigate } from "react-router-dom";
 import type { Transaction, RecurringItem } from "../services/api";
 import { getAccounts } from "../services/api";
+import { CATEGORIES, getCategoryStyle } from "../lib/categories";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -13,28 +14,6 @@ const fmt = (n: number) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(n);
-
-const ALL_CATEGORIES = [
-  "INCOME", "HOUSING", "FOOD", "TRANSPORT", "SHOPPING", "SUBSCRIPTIONS",
-  "BILLS", "HEALTH", "TRAVEL", "INVESTMENT", "TRANSFER", "FEES", "GAMBLING", "OTHER",
-] as const;
-
-const CATEGORY_COLORS: Record<string, { bg: string; border: string; text: string }> = {
-  INCOME:        { bg: "var(--bg-active)", border: "var(--border-active)", text: "var(--green)" },
-  HOUSING:       { bg: "var(--cat-housing-bg)", border: "var(--cat-housing-border)", text: "var(--cat-housing-text)" },
-  FOOD:          { bg: "var(--cat-food-bg)", border: "var(--cat-food-border)", text: "var(--cat-food-text)" },
-  TRANSPORT:     { bg: "var(--cat-transport-bg)", border: "var(--cat-transport-border)", text: "var(--blue)" },
-  SHOPPING:      { bg: "var(--cat-housing-bg)", border: "var(--cat-housing-border)", text: "var(--cat-shopping-text)" },
-  SUBSCRIPTIONS: { bg: "var(--bg-amber)", border: "var(--border-amber)", text: "var(--amber)" },
-  BILLS:         { bg: "#7c3aed11", border: "#7c3aed44", text: "#7c3aed" },
-  HEALTH:        { bg: "var(--cat-health-bg)", border: "var(--cat-health-border)", text: "var(--cat-health-text)" },
-  TRAVEL:        { bg: "var(--cat-travel-bg)", border: "var(--cat-travel-border)", text: "var(--cat-travel-text)" },
-  INVESTMENT:    { bg: "var(--bg-active)", border: "var(--border-active)", text: "var(--green)" },
-  TRANSFER:      { bg: "var(--cat-neutral-bg)", border: "var(--border-brand)", text: "var(--text-muted)" },
-  FEES:          { bg: "var(--cat-fees-bg)", border: "var(--cat-fees-border)", text: "var(--red)" },
-  GAMBLING:      { bg: "#dc262611", border: "#dc262644", text: "#dc2626" },
-  OTHER:         { bg: "var(--cat-neutral-bg)", border: "var(--border-brand)", text: "var(--text-muted)" },
-};
 
 const CONFIDENCE_COLORS: Record<string, { color: string; border: string }> = {
   HIGH: { color: "var(--green)", border: "#05966944" },
@@ -45,20 +24,6 @@ const CONFIDENCE_COLORS: Record<string, { color: string; border: string }> = {
 const CONFIDENCE_FALLBACK = { color: "var(--text-muted)", border: "#4a6a4a44" };
 
 const SUBSCRIPTION_CATEGORIES = new Set(["SUBSCRIPTIONS"]);
-
-function getCategoryStyle(cat: string) {
-  return CATEGORY_COLORS[cat.toUpperCase()] || CATEGORY_COLORS.OTHER;
-}
-
-function getMonthRange() {
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), 1);
-  const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-  return {
-    start_date: start.toISOString().split("T")[0],
-    end_date: end.toISOString().split("T")[0],
-  };
-}
 
 function formatShortDate(dateStr: string) {
   const d = new Date(dateStr + "T00:00:00");
@@ -72,8 +37,8 @@ function highlightMatch(text: string, query: string) {
     const regex = new RegExp(`(${escaped})`, "gi");
     const parts = text.split(regex);
     return parts.map((part, i) =>
-      regex.test(part) ? (
-        <mark key={i} style={{ backgroundColor: "#059669", color: "#000", padding: "0 2px" }}>
+      part.toLowerCase() === query.toLowerCase() ? (
+        <mark key={i} style={{ backgroundColor: "var(--green)", color: "var(--bg-page)", padding: "0 2px" }}>
           {part}
         </mark>
       ) : (
@@ -112,7 +77,6 @@ export default function Transactions() {
     queryKey: ["accounts"],
     queryFn: getAccounts,
   });
-  const { start_date, end_date } = getMonthRange();
 
   const networth = useNetworthCurrent();
   const updateTx = useUpdateTransaction();
@@ -123,38 +87,38 @@ export default function Transactions() {
     ...(search ? { search } : {}),
     ...(categoryFilter ? { category: categoryFilter } : {}),
     ...(selectedAccountId ? { account_id: selectedAccountId } : {}),
+    ...(filter !== "all" ? { flow: filter === "income" ? ("income" as const) : ("expense" as const) } : {}),
   });
 
-  const summary = useTransactionSummary(start_date, end_date);
   const recurring = useRecurringTransactions();
 
   const items = transactions.data?.items ?? [];
-  const filteredItems =
-    filter === "expenses"
-      ? items.filter((t) => t.amount > 0)
-      : filter === "income"
-      ? items.filter((t) => t.amount <= 0)
-      : items;
 
-  const activeCategories = ALL_CATEGORIES.filter((c) => c !== "INCOME");
+  const activeCategories = CATEGORIES.filter((c) => c !== "INCOME");
 
-  const selected = filteredItems.find((t) => t.id === selectedId);
+  const selected = items.find((t) => t.id === selectedId);
+
+  const accountName = (id: number) =>
+    accounts.find((a) => a.id === id)?.name ?? `#${id}`;
 
   const handleSelect = (t: Transaction) => {
     setSelectedId(t.id);
     setEditNotes(t.notes || "");
     setEditTags(t.tags || "");
     setShowCategoryDropdown(false);
+    updateTx.reset();
   };
 
   const handleSaveNotes = () => {
-    if (!selectedId) return;
-    updateTx.mutate({ id: selectedId, data: { notes: editNotes || undefined } });
+    if (!selectedId || !selected) return;
+    if (editNotes === (selected.notes || "")) return; // unchanged — don't save
+    updateTx.mutate({ id: selectedId, data: { notes: editNotes } });
   };
 
   const handleSaveTags = () => {
-    if (!selectedId) return;
-    updateTx.mutate({ id: selectedId, data: { tags: editTags || undefined } });
+    if (!selectedId || !selected) return;
+    if (editTags === (selected.tags || "")) return; // unchanged — don't save
+    updateTx.mutate({ id: selectedId, data: { tags: editTags } });
   };
 
   const handleCategoryChange = (newCategory: string) => {
@@ -378,14 +342,15 @@ export default function Transactions() {
               }}
             >
               <span style={{ color: "var(--text-muted)" }}>
-                {categoryFilter} — {filteredItems.length} TRANSACTION{filteredItems.length !== 1 ? "S" : ""}
+                {categoryFilter} — {transactions.data?.total ?? items.length} TRANSACTION
+                {(transactions.data?.total ?? items.length) !== 1 ? "S" : ""}
               </span>
               <span
                 style={{
-                  color: filteredItems.reduce((s, t) => s + t.amount, 0) > 0 ? "var(--red)" : "var(--green)",
+                  color: (transactions.data?.net ?? 0) < 0 ? "var(--red)" : "var(--green)",
                 }}
               >
-                TOTAL: {fmt(Math.abs(filteredItems.reduce((s, t) => s + t.amount, 0)))}
+                TOTAL: {fmt(Math.abs(transactions.data?.net ?? 0))}
               </span>
             </div>
           )}
@@ -425,7 +390,7 @@ export default function Transactions() {
                 </div>
               )}
 
-              {!transactions.isLoading && !transactions.isError && filteredItems.map((t) => {
+              {!transactions.isLoading && !transactions.isError && items.map((t) => {
                 const catStyle = t.category ? getCategoryStyle(t.category) : null;
                 return (
                   <div
@@ -454,7 +419,7 @@ export default function Transactions() {
                       {search ? highlightMatch(t.merchant_name || t.name, search) : (t.merchant_name || t.name)}
                     </span>
                     <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-                      #{t.account_id}
+                      {accountName(t.account_id)}
                     </span>
                     <span>
                       {t.category && catStyle && (
@@ -494,7 +459,7 @@ export default function Transactions() {
                 );
               })}
 
-              {!transactions.isLoading && !transactions.isError && filteredItems.length === 0 && (
+              {!transactions.isLoading && !transactions.isError && items.length === 0 && (
                 <div style={{ padding: "40px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px", fontFamily: "'Courier New', monospace" }}>
                   {search
                     ? `NO TRANSACTIONS FOUND FOR "${search.toUpperCase()}"`
@@ -502,14 +467,27 @@ export default function Transactions() {
                 </div>
               )}
 
-              {/* Fuzzy match indicator */}
-              {search && filteredItems.length > 0 && filteredItems.length < 10 && (
-                <div style={{ padding: "4px 16px", textAlign: "right" }}>
-                  <span style={{ color: "#4a6a4a", fontSize: "11px", letterSpacing: "0.08em" }}>
-                    FUZZY MATCH
-                  </span>
-                </div>
-              )}
+              {/* Fuzzy match indicator — only when results didn't come from an
+                  exact substring (or amount) match, mirroring the API's fallback */}
+              {(() => {
+                if (!search || items.length === 0) return null;
+                const q = search.trim().toLowerCase();
+                const isAmountSearch = q !== "" && !isNaN(Number(q.replace(/[$,]/g, "")));
+                const hasExactMatch = items.some(
+                  (t) =>
+                    (t.name || "").toLowerCase().includes(q) ||
+                    (t.merchant_name || "").toLowerCase().includes(q) ||
+                    (t.category || "").toLowerCase().includes(q)
+                );
+                if (isAmountSearch || hasExactMatch) return null;
+                return (
+                  <div style={{ padding: "4px 16px", textAlign: "right" }}>
+                    <span style={{ color: "var(--text-muted)", fontSize: "11px", letterSpacing: "0.08em" }}>
+                      FUZZY MATCH
+                    </span>
+                  </div>
+                );
+              })()}
 
               {transactions.data && transactions.data.pages > 1 && (
                 <div
@@ -575,7 +553,7 @@ export default function Transactions() {
                   </div>
 
                   <DetailRow label="DATE" value={new Date(selected.date).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })} />
-                  <DetailRow label="ACCOUNT" value={`#${selected.account_id}`} />
+                  <DetailRow label="ACCOUNT" value={accountName(selected.account_id)} />
                   <DetailRow
                     label="STATUS"
                     value={selected.pending ? "PENDING" : "CLEARED"}
@@ -623,7 +601,7 @@ export default function Transactions() {
                           width: "140px",
                         }}
                       >
-                        {ALL_CATEGORIES.map((cat) => {
+                        {CATEGORIES.map((cat) => {
                           const style = getCategoryStyle(cat);
                           return (
                             <div
@@ -705,12 +683,13 @@ export default function Transactions() {
             </div>
           </div>
 
-          {/* Footer bar — calculated from filtered view */}
+          {/* Footer bar — totals across the entire filtered set (all pages) */}
           {(() => {
             const hasFilter = !!(selectedAccountId || categoryFilter || search || filter !== "all");
-            const totalOut = filteredItems.filter((t) => t.amount > 0).reduce((s, t) => s + t.amount, 0);
-            const totalIn = filteredItems.filter((t) => t.amount <= 0).reduce((s, t) => s + Math.abs(t.amount), 0);
-            const net = totalIn - totalOut;
+            const totalCount = transactions.data?.total ?? items.length;
+            const totalIn = transactions.data?.total_in ?? 0;
+            const totalOut = transactions.data?.total_out ?? 0;
+            const net = transactions.data?.net ?? 0;
             return (
               <div
                 style={{
@@ -725,7 +704,7 @@ export default function Transactions() {
                 }}
               >
                 <span>
-                  {filteredItems.length} TRANSACTION{filteredItems.length !== 1 ? "S" : ""}
+                  {totalCount} TRANSACTION{totalCount !== 1 ? "S" : ""}
                   {hasFilter ? " (FILTERED)" : ""}
                 </span>
                 <div style={{ display: "flex", gap: "16px" }}>
@@ -756,7 +735,7 @@ export default function Transactions() {
 
 // ── Recurring Tab ─────────────────────────────────────────────────
 
-function RecurringTab({ recurring }: { recurring: any }) {
+function RecurringTab({ recurring }: { recurring: ReturnType<typeof useRecurringTransactions> }) {
   const items: RecurringItem[] = recurring.data?.recurring ?? [];
   const summary = recurring.data?.summary;
 

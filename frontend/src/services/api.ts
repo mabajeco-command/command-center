@@ -1,8 +1,6 @@
 import axios from "axios";
 
-const API_BASE = window.location.hostname.includes("ngrok")
-  ? "/api/v1"
-  : "http://localhost:8101/api/v1";
+const API_BASE = `${import.meta.env.VITE_API_BASE ?? "http://localhost:8101"}/api/v1`;
 
 const api = axios.create({
   baseURL: API_BASE,
@@ -125,6 +123,10 @@ export interface TransactionPage {
   page: number;
   limit: number;
   pages: number;
+  // Money totals across the entire filtered set, not just this page
+  total_in: number;
+  total_out: number;
+  net: number;
 }
 
 export interface TransactionSummary {
@@ -254,6 +256,7 @@ export interface TransactionParams {
   start_date?: string;
   end_date?: string;
   search?: string;
+  flow?: "income" | "expense";
 }
 
 export const getTransactions = (params?: TransactionParams) =>
@@ -300,6 +303,10 @@ export interface CalendarTopTx {
   category: string;
 }
 
+export interface CalendarTransferTx extends CalendarTopTx {
+  direction: "in" | "out";
+}
+
 export interface CalendarMonthDetail {
   year: number;
   month: number;
@@ -311,6 +318,13 @@ export interface CalendarMonthDetail {
   categories: CalendarCategoryItem[];
   top_expenses: CalendarTopTx[];
   top_income: CalendarTopTx[];
+  // Internal transfers — money moved between own accounts; excluded
+  // from income/spending
+  transfers: {
+    total_moved: number;
+    transaction_count: number;
+    top: CalendarTransferTx[];
+  };
 }
 
 export const getCalendar = () =>
@@ -462,6 +476,34 @@ export const exchangeToken = (public_token: string, institution_id: string) =>
 export const syncAccounts = () =>
   api.post<{ accounts_updated: number; transactions_added: number }>("/plaid/sync").then((r) => r.data);
 
+export interface SyncStatus {
+  last_synced: string | null;
+  syncing: boolean;
+  items_needing_relink: string[];
+}
+
+export const getSyncStatus = () =>
+  api.get<SyncStatus>("/plaid/sync-status").then((r) => r.data);
+
+// Bills
+export interface Bill {
+  id: number;
+  name: string;
+  amount: number | null;
+}
+
+export const getBills = () =>
+  api.get<Bill[]>("/bills").then((r) => r.data);
+
+export const createBill = (data: { name: string; amount: number | null }) =>
+  api.post<Bill>("/bills", data).then((r) => r.data);
+
+export const updateBill = (id: number, data: { name?: string; amount?: number | null }) =>
+  api.patch<Bill>(`/bills/${id}`, data).then((r) => r.data);
+
+export const deleteBill = (id: number) =>
+  api.delete(`/bills/${id}`);
+
 // AI Advisor
 export interface AIKeyNumber {
   label: string;
@@ -558,12 +600,11 @@ export interface WatchlistItemData {
 }
 
 export interface StockCandles {
+  // Accumulated from daily quotes (Finnhub free tier has no candles)
   closes: number[];
-  timestamps: number[];
-  opens: number[];
-  highs: number[];
-  lows: number[];
-  volumes: number[];
+  dates: string[];
+  supported: boolean;
+  source?: string;
 }
 
 export interface CompanyProfile {
@@ -678,71 +719,6 @@ export interface RetirementAIAnalysis {
 export const getRetirementProjection = (data: RetirementProjectionRequest) =>
   api.post<RetirementProjection>("/retirement/project", data).then((r) => r.data);
 
-// Debt Payoff Planner
-export interface DebtItem {
-  account_id: number;
-  name: string;
-  balance: number;
-  interest_rate: number | null;
-  min_payment: number | null;
-  category: string | null;
-}
-
-export interface DebtSummary {
-  debts: DebtItem[];
-  total_debt: number;
-  total_min_payments: number;
-  avg_interest_rate: number;
-}
-
-export interface PayoffDebtDetail {
-  name: string;
-  account_id: number;
-  balance: number;
-  interest_rate: number;
-  min_payment: number;
-  payoff_month: number | null;
-  payoff_date: string | null;
-  total_interest: number;
-}
-
-export interface MonthlyHistoryDebt {
-  name: string;
-  remaining: number;
-}
-
-export interface MonthlyHistoryPoint {
-  month: number;
-  total_remaining: number;
-  debts: MonthlyHistoryDebt[];
-}
-
-export interface PayoffPlan {
-  strategy: string;
-  payoff_months: number;
-  payoff_date: string;
-  total_interest_paid: number;
-  total_paid: number;
-  debts: PayoffDebtDetail[];
-  monthly_history: MonthlyHistoryPoint[];
-}
-
-export interface DebtComparison {
-  avalanche: PayoffPlan;
-  snowball: PayoffPlan;
-  avalanche_saves: number;
-  avalanche_faster_months: number;
-}
-
-export const getDebtSummary = () =>
-  api.get<DebtSummary>("/debt/summary").then((r) => r.data);
-
-export const getPayoffPlan = (extra_monthly: number, strategy: string) =>
-  api.post<PayoffPlan>("/debt/payoff-plan", { extra_monthly, strategy }).then((r) => r.data);
-
-export const getDebtComparison = (extra_monthly: number) =>
-  api.post<DebtComparison>("/debt/compare", { extra_monthly }).then((r) => r.data);
-
 // Scenario Planner
 export interface ScenarioImpact {
   net_worth_change?: number;
@@ -824,6 +800,7 @@ export interface InvestmentHolding {
   gain_loss_pct: number | null;
   account: string;
   weight: number;
+  price_source: "live" | "last_sync";
 }
 
 export interface HoldingsResponse {
@@ -831,6 +808,8 @@ export interface HoldingsResponse {
   total_portfolio_value: number;
   total_gain_loss: number;
   total_gain_loss_pct: number;
+  live_pricing_count: number;
+  as_of: string;
 }
 
 export interface AllocationEntry {
@@ -919,8 +898,11 @@ export interface DigestHistoryItem {
   headline: string;
 }
 
-export const getWeeklyDigest = (force?: boolean) =>
-  api.get<WeeklyDigest>("/ai/weekly-digest", { params: force ? { force: true } : {} }).then((r) => r.data);
+export const getWeeklyDigest = () =>
+  api.get<WeeklyDigest | null>("/ai/weekly-digest").then((r) => r.data);
+
+export const generateWeeklyDigest = () =>
+  api.post<WeeklyDigest>("/ai/weekly-digest/generate").then((r) => r.data);
 
 export const getDigestHistory = (limit?: number) =>
   api.get<DigestHistoryItem[]>("/ai/digests", { params: limit ? { limit } : {} }).then((r) => r.data);

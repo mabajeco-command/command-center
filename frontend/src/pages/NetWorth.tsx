@@ -471,32 +471,3 @@ export default function NetWorth() {
     </div>
   );
 }
-
-function MilestoneRow({
-  label,
-  value,
-  progress,
-}: {
-  label: string;
-  value: string;
-  progress: number;
-}) {
-  return (
-    <div style={{ marginBottom: "8px" }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          fontSize: "11px",
-          marginBottom: "3px",
-        }}
-      >
-        <span style={{ color: "var(--text-muted)" }}>{label}</span>
-        <span style={{ color: "var(--text-primary)" }}>{value}</span>
-      </div>
-      <div style={{ height: "5px", background: "var(--bar-track)", border: "1px solid var(--border-default)" }}>
-        <div style={{ height: "100%", width: `${progress}%`, background: "var(--green)" }} />
-      </div>
-    </div>
-  );
-}

@@ -8,6 +8,9 @@ from app.models.watchlist import WatchlistItem
 from app.models.investment_holding import InvestmentHolding
 from app.models.digest import Digest
 from app.models.merchant_category_memory import MerchantCategoryMemory
+from app.models.plaid_item import PlaidItem
+from app.models.bill import Bill
+from app.models.price_history import PriceHistory
 
 __all__ = [
     "Institution",
@@ -20,4 +23,7 @@ __all__ = [
     "InvestmentHolding",
     "Digest",
     "MerchantCategoryMemory",
+    "PlaidItem",
+    "Bill",
+    "PriceHistory",
 ]

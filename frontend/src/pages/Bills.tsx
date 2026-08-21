@@ -1,62 +1,68 @@
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { Bill } from "../services/api";
+import { createBill } from "../services/api";
+import { useBills, useCreateBill, useUpdateBill, useDeleteBill } from "../hooks/useBills";
+import { fmtCurrency } from "../lib/format";
 
-interface Bill {
+const LEGACY_STORAGE_KEY = "command-center-bills";
+
+interface LegacyBill {
   id: string;
   name: string;
   amount: number | null;
 }
 
-const DEFAULT_BILLS: Bill[] = [
-  { id: "rent", name: "Rent", amount: 2230 },
-  { id: "light", name: "Light Bill", amount: null },
-  { id: "wifi", name: "Wifi", amount: null },
-  { id: "apple-cloud", name: "Apple Cloud", amount: 9.99 },
-  { id: "crunchyroll", name: "Crunchy Roll", amount: 13.99 },
-  { id: "storage", name: "Storage Unit", amount: 132 },
-  { id: "phone", name: "Phone Bill", amount: 370 },
-  { id: "apple-music", name: "Apple Music", amount: 10.99 },
-  { id: "x", name: "X", amount: 11.0 },
-  { id: "paramount", name: "Paramount +", amount: 9.53 },
-  { id: "amex-platinum", name: "Amex Platinum", amount: 160 },
-  { id: "amex-gold", name: "Amex Gold", amount: 50 },
-  { id: "chase", name: "Chase", amount: 380 },
-  { id: "patreon", name: "Patreon", amount: 10.6 },
-];
-
-const STORAGE_KEY = "command-center-bills";
-
-function loadBills(): Bill[] {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) return JSON.parse(saved);
-  } catch {}
-  return DEFAULT_BILLS;
-}
-
-function saveBills(bills: Bill[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(bills));
-}
-
-const fmt = (n: number) =>
-  new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(n);
-
 export default function Bills() {
-  const [bills, setBills] = useState<Bill[]>(loadBills);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const billsQuery = useBills();
+  const createMut = useCreateBill();
+  const updateMut = useUpdateBill();
+  const deleteMut = useDeleteBill();
+
+  const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState("");
   const [editAmount, setEditAmount] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [newName, setNewName] = useState("");
   const [newAmount, setNewAmount] = useState("");
+  const [migrating, setMigrating] = useState(false);
 
+  const bills = billsQuery.data ?? [];
+  const migrationRef = useRef(false);
+
+  // One-time migration: if the API has no bills but localStorage does,
+  // push the local bills to the API and clear the localStorage key.
   useEffect(() => {
-    saveBills(bills);
-  }, [bills]);
+    if (migrationRef.current) return;
+    if (!billsQuery.isSuccess || (billsQuery.data ?? []).length > 0) {
+      // API already has bills — drop any stale local copy.
+      if (billsQuery.isSuccess) localStorage.removeItem(LEGACY_STORAGE_KEY);
+      return;
+    }
+    let legacy: LegacyBill[] = [];
+    try {
+      const saved = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (saved) legacy = JSON.parse(saved);
+    } catch {
+      legacy = [];
+    }
+    if (!Array.isArray(legacy) || legacy.length === 0) return;
+
+    migrationRef.current = true;
+    setMigrating(true);
+    Promise.all(
+      legacy.map((b) =>
+        createBill({ name: String(b.name), amount: b.amount ?? null })
+      )
+    )
+      .then(() => {
+        localStorage.removeItem(LEGACY_STORAGE_KEY);
+      })
+      .finally(() => {
+        setMigrating(false);
+        billsQuery.refetch();
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [billsQuery.isSuccess, billsQuery.data]);
 
   const total = bills.reduce((sum, b) => sum + (b.amount ?? 0), 0);
   const filledCount = bills.filter((b) => b.amount != null).length;
@@ -68,28 +74,31 @@ export default function Bills() {
   };
 
   const saveEdit = () => {
-    if (!editingId) return;
-    setBills((prev) =>
-      prev.map((b) =>
-        b.id === editingId
-          ? { ...b, name: editName.trim() || b.name, amount: editAmount.trim() ? parseFloat(editAmount) : null }
-          : b
-      )
-    );
+    if (editingId == null) return;
+    const current = bills.find((b) => b.id === editingId);
+    updateMut.mutate({
+      id: editingId,
+      data: {
+        name: editName.trim() || current?.name,
+        amount: editAmount.trim() ? parseFloat(editAmount) : null,
+      },
+    });
     setEditingId(null);
   };
 
   const cancelEdit = () => setEditingId(null);
 
-  const deleteBill = (id: string) => {
-    setBills((prev) => prev.filter((b) => b.id !== id));
+  const removeBill = (id: number) => {
+    deleteMut.mutate(id);
     if (editingId === id) setEditingId(null);
   };
 
   const addBill = () => {
     if (!newName.trim()) return;
-    const id = `bill-${Date.now()}`;
-    setBills((prev) => [...prev, { id, name: newName.trim(), amount: newAmount.trim() ? parseFloat(newAmount) : null }]);
+    createMut.mutate({
+      name: newName.trim(),
+      amount: newAmount.trim() ? parseFloat(newAmount) : null,
+    });
     setNewName("");
     setNewAmount("");
     setShowAdd(false);
@@ -192,6 +201,27 @@ export default function Bills() {
           <span style={{ fontSize: 11, letterSpacing: "0.1em", color: "var(--text-muted)" }}>AMOUNT</span>
         </div>
 
+        {(billsQuery.isLoading || migrating) && (
+          <div style={{ padding: "24px 16px", textAlign: "center", fontSize: 11, color: "var(--text-muted)", letterSpacing: "0.08em" }}>
+            {migrating ? "MIGRATING LOCAL BILLS..." : "LOADING BILLS..."}
+          </div>
+        )}
+
+        {billsQuery.isError && (
+          <div style={{ padding: "24px 16px", textAlign: "center", fontSize: 11, color: "var(--red)", letterSpacing: "0.08em" }}>
+            FAILED TO LOAD BILLS —{" "}
+            <span style={{ cursor: "pointer", textDecoration: "underline" }} onClick={() => billsQuery.refetch()}>
+              RETRY
+            </span>
+          </div>
+        )}
+
+        {billsQuery.isSuccess && !migrating && bills.length === 0 && (
+          <div style={{ padding: "24px 16px", textAlign: "center", fontSize: 11, color: "var(--text-muted)", letterSpacing: "0.08em" }}>
+            NO BILLS YET — ADD YOUR FIRST ONE
+          </div>
+        )}
+
         {bills.map((bill) => (
           <div
             key={bill.id}
@@ -235,7 +265,7 @@ export default function Bills() {
                     ESC
                   </button>
                   <button
-                    onClick={() => deleteBill(bill.id)}
+                    onClick={() => removeBill(bill.id)}
                     style={{ ...btnStyle, color: "var(--red)", borderColor: "rgba(220,38,38,0.3)" }}
                   >
                     DEL
@@ -258,7 +288,7 @@ export default function Bills() {
                       color: bill.amount != null ? "var(--text-primary)" : "var(--text-muted)",
                     }}
                   >
-                    {bill.amount != null ? fmt(bill.amount) : "—"}
+                    {fmtCurrency(bill.amount)}
                   </span>
                   <button
                     onClick={() => startEdit(bill)}
@@ -272,7 +302,7 @@ export default function Bills() {
           </div>
         ))}
 
-        {/* Total */}
+        {/* Monthly total */}
         <div
           style={{
             padding: "14px 16px",
@@ -283,7 +313,7 @@ export default function Bills() {
           }}
         >
           <span style={{ fontSize: 12, letterSpacing: "0.1em", color: "var(--text-primary)", fontWeight: 600 }}>
-            TOTAL
+            MONTHLY TOTAL
           </span>
           <span
             style={{
@@ -293,7 +323,7 @@ export default function Bills() {
               color: "var(--text-primary)",
             }}
           >
-            {fmt(total)}
+            {fmtCurrency(total)}
           </span>
         </div>
       </div>

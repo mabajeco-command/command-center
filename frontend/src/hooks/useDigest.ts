@@ -1,6 +1,8 @@
+import { useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   getWeeklyDigest,
+  generateWeeklyDigest,
   getDigestHistory,
   getDigestDetail,
   markDigestRead,
@@ -8,12 +10,33 @@ import {
 } from "../services/api";
 
 export function useWeeklyDigest(enabled = true) {
-  return useQuery({
+  const generate = useGenerateDigest();
+  const triggeredRef = useRef(false);
+
+  const query = useQuery({
     queryKey: ["digest", "weekly"],
     queryFn: () => getWeeklyDigest(),
     enabled,
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
+
+  // The GET endpoint is read-only: if there is no digest for the current
+  // week it returns null. Generate one (idempotent POST) exactly once,
+  // then the invalidation in useGenerateDigest refetches this query.
+  useEffect(() => {
+    if (
+      enabled &&
+      query.isSuccess &&
+      query.data === null &&
+      !triggeredRef.current &&
+      !generate.isPending
+    ) {
+      triggeredRef.current = true;
+      generate.mutate();
+    }
+  }, [enabled, query.isSuccess, query.data, generate]);
+
+  return query;
 }
 
 export function useDigestHistory(limit = 12) {
@@ -34,7 +57,7 @@ export function useDigestDetail(id: number | null) {
 export function useGenerateDigest() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => getWeeklyDigest(true),
+    mutationFn: generateWeeklyDigest,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["digest"] });
     },

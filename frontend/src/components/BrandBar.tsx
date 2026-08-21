@@ -1,20 +1,44 @@
-import { useMemo } from "react";
+import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTheme } from "../context/ThemeContext";
+import { getSyncStatus } from "../services/api";
+
+const formatToday = () =>
+  new Date()
+    .toLocaleDateString("en-US", {
+      weekday: "short",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    })
+    .toUpperCase()
+    .replace(",", "");
 
 export default function BrandBar() {
   const { theme, toggle } = useTheme();
 
-  const dateStr = useMemo(() => {
-    const now = new Date();
-    return now
-      .toLocaleDateString("en-US", {
-        weekday: "short",
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      })
-      .toUpperCase()
-      .replace(",", "");
+  // Shares the Footer's cache entry — the Footer already polls this key.
+  const { data: syncStatus } = useQuery({
+    queryKey: ["plaid", "sync-status"],
+    queryFn: getSyncStatus,
+    staleTime: 30_000,
+  });
+
+  const [dateStr, setDateStr] = useState(formatToday);
+
+  // Recompute so the date doesn't go stale past midnight: check every
+  // minute and whenever the tab becomes visible again.
+  useEffect(() => {
+    const update = () => setDateStr(formatToday());
+    const interval = setInterval(update, 60_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") update();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
 
   return (
@@ -76,7 +100,16 @@ export default function BrandBar() {
 
       {/* Right: Plaid Status */}
       <span style={{ fontSize: "12px", color: "var(--text-muted)", letterSpacing: "0.1em" }}>
-        PLAID <span style={{ color: "var(--green)" }}>● CONNECTED</span>
+        PLAID{" "}
+        {syncStatus === undefined ? (
+          <span style={{ color: "var(--text-muted)" }}>● …</span>
+        ) : syncStatus.items_needing_relink.length > 0 ? (
+          <span style={{ color: "var(--amber)" }}>● RELINK NEEDED</span>
+        ) : syncStatus.syncing ? (
+          <span style={{ color: "var(--amber)" }}>● SYNCING</span>
+        ) : (
+          <span style={{ color: "var(--green)" }}>● CONNECTED</span>
+        )}
       </span>
     </div>
   );

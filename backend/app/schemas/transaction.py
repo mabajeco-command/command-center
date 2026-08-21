@@ -35,6 +35,10 @@ class TransactionPage(BaseModel):
     page: int
     limit: int
     pages: int
+    # Money totals across the ENTIRE filtered set, not just this page
+    total_in: float = 0.0
+    total_out: float = 0.0
+    net: float = 0.0
 
 
 class TransactionSummary(BaseModel):

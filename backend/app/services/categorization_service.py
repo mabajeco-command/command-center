@@ -126,9 +126,14 @@ def _categorize_by_plaid(plaid_personal_finance_cat: str) -> Optional[str]:
     mapped = PLAID_CATEGORY_MAP.get(upper)
     if mapped:
         return mapped
-    # Try primary (first segment)
-    primary = upper.split("_")[0]
-    return PLAID_CATEGORY_MAP.get(primary)
+    # Try progressively shorter underscore-prefixes (longest first) so
+    # multi-word primaries like FOOD_AND_DRINK still match
+    parts = upper.split("_")
+    for i in range(len(parts) - 1, 0, -1):
+        mapped = PLAID_CATEGORY_MAP.get("_".join(parts[:i]))
+        if mapped:
+            return mapped
+    return None
 
 
 def categorize_transaction(

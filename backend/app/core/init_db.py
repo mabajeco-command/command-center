@@ -32,6 +32,8 @@ def _migrate_manual_accounts() -> None:
             conn.execute(text("ALTER TABLE accounts ADD COLUMN notes VARCHAR(500)"))
         if "interest_rate" not in columns:
             conn.execute(text("ALTER TABLE accounts ADD COLUMN interest_rate NUMERIC(6,3)"))
+        if "min_payment" not in columns:
+            conn.execute(text("ALTER TABLE accounts ADD COLUMN min_payment NUMERIC(10,2)"))
 
     # SQLite doesn't support ALTER COLUMN — rebuild table to make plaid columns nullable
     col_info = {c["name"]: c for c in inspector.get_columns("accounts")}
@@ -56,7 +58,8 @@ def _migrate_manual_accounts() -> None:
                     source VARCHAR(20) DEFAULT 'plaid',
                     last_updated DATETIME,
                     notes VARCHAR(500),
-                    interest_rate NUMERIC(6,3)
+                    interest_rate NUMERIC(6,3),
+                    min_payment NUMERIC(10,2)
                 )
             """))
             conn.execute(text("""
@@ -64,7 +67,7 @@ def _migrate_manual_accounts() -> None:
                 SELECT id, institution_id, plaid_account_id, plaid_access_token,
                        name, official_name, type, subtype, current_balance,
                        available_balance, currency, last_synced, created_at,
-                       source, last_updated, notes, interest_rate
+                       source, last_updated, notes, interest_rate, min_payment
                 FROM accounts
             """))
             conn.execute(text("DROP TABLE accounts"))
@@ -82,12 +85,54 @@ def _migrate_manually_categorized() -> None:
                 conn.execute(text("ALTER TABLE transactions ADD COLUMN manually_categorized BOOLEAN DEFAULT 0"))
 
 
+def _cleanup_stale_pending_transactions() -> None:
+    """Delete pending transactions older than 10 days.
+
+    Plaid pendings never live that long — the legacy /transactions/get sync
+    left stale pending rows behind that /transactions/sync now prevents.
+    """
+    inspector = inspect(engine)
+    if "transactions" in inspector.get_table_names():
+        with engine.begin() as conn:
+            conn.execute(text(
+                "DELETE FROM transactions "
+                "WHERE pending = 1 AND date < date('now', '-10 days')"
+            ))
+
+
+def _migrate_digests_unique_week() -> None:
+    """Dedupe digests (keep highest id per week_label) and enforce uniqueness."""
+    inspector = inspect(engine)
+    if "digests" not in inspector.get_table_names():
+        return
+
+    indexes = inspector.get_indexes("digests")
+    has_unique = any(
+        ix["name"] == "ix_digests_week_label" and ix.get("unique")
+        for ix in indexes
+    )
+    if has_unique:
+        return
+
+    with engine.begin() as conn:
+        conn.execute(text(
+            "DELETE FROM digests "
+            "WHERE id NOT IN (SELECT MAX(id) FROM digests GROUP BY week_label)"
+        ))
+        conn.execute(text("DROP INDEX IF EXISTS ix_digests_week_label"))
+        conn.execute(text(
+            "CREATE UNIQUE INDEX ix_digests_week_label ON digests (week_label)"
+        ))
+
+
 def init_db() -> None:
     """Create all tables in the database."""
     Base.metadata.create_all(bind=engine)
     _migrate_plaid_category()
     _migrate_manual_accounts()
     _migrate_manually_categorized()
+    _cleanup_stale_pending_transactions()
+    _migrate_digests_unique_week()
 
 
 if __name__ == "__main__":
