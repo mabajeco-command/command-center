@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   syncAccounts,
   deleteAccount,
@@ -7,9 +7,11 @@ import {
   updateManualAccount,
   getTransactions,
   getNetworthHistory,
+  getAccounts,
 } from "../services/api";
 import type { Transaction } from "../services/api";
 import { useNetworthCurrent, useSchedulerStatus, useSnapshot } from "../hooks/useNetworth";
+import { useSetAccountBusiness } from "../hooks/useBusiness";
 import { useDigestHistory, useDigestDetail, useGenerateDigest } from "../hooks/useDigest";
 import ConnectAccount from "../components/ConnectAccount";
 
@@ -41,6 +43,16 @@ export default function SettingsPage() {
   const queryClient = useQueryClient();
 
   const networth = useNetworthCurrent();
+
+  // Account details carry the is_business flag (breakdown rows do not).
+  const accountsDetail = useQuery({
+    queryKey: ["accounts"],
+    queryFn: getAccounts,
+  });
+  const setBusiness = useSetAccountBusiness();
+  const businessIds = new Set(
+    (accountsDetail.data ?? []).filter((a) => a.is_business).map((a) => a.id),
+  );
 
   const sync = useMutation({
     mutationFn: syncAccounts,
@@ -175,6 +187,35 @@ export default function SettingsPage() {
                       </div>
                     </div>
                     <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                      {(() => {
+                        const isBiz = businessIds.has(account.account_id);
+                        const pendingThis =
+                          setBusiness.isPending && setBusiness.variables?.id === account.account_id;
+                        return (
+                          <button
+                            onClick={() =>
+                              setBusiness.mutate({ id: account.account_id, is_business: !isBiz })
+                            }
+                            disabled={pendingThis}
+                            title={
+                              isBiz
+                                ? "Counted in Homewick business P&L — click to unmark"
+                                : "Mark this account as a business account for Homewick P&L"
+                            }
+                            style={{
+                              fontSize: "11px",
+                              padding: "3px 8px",
+                              color: isBiz ? "var(--green)" : "var(--text-muted)",
+                              border: `1px solid ${isBiz ? "var(--green)" : "var(--border-default)"}`,
+                              background: "transparent",
+                              cursor: "pointer",
+                              letterSpacing: "0.08em",
+                            }}
+                          >
+                            {pendingThis ? "SAVING..." : isBiz ? "BUSINESS" : "MARK BUSINESS"}
+                          </button>
+                        );
+                      })()}
                       {isManual ? (
                         <button
                           onClick={() => {

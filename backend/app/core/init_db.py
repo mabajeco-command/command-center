@@ -14,6 +14,22 @@ def _migrate_plaid_category() -> None:
                 conn.execute(text("ALTER TABLE transactions ADD COLUMN plaid_category VARCHAR(255)"))
 
 
+def _migrate_is_business() -> None:
+    """Add is_business column to accounts table if missing.
+
+    Must run BEFORE _migrate_manual_accounts: its table rebuild copies an
+    explicit column list that includes is_business.
+    """
+    inspector = inspect(engine)
+    if "accounts" in inspector.get_table_names():
+        columns = [c["name"] for c in inspector.get_columns("accounts")]
+        if "is_business" not in columns:
+            with engine.begin() as conn:
+                conn.execute(text(
+                    "ALTER TABLE accounts ADD COLUMN is_business BOOLEAN NOT NULL DEFAULT 0"
+                ))
+
+
 def _migrate_manual_accounts() -> None:
     """Add manual account columns and make plaid-specific columns nullable."""
     inspector = inspect(engine)
@@ -59,7 +75,8 @@ def _migrate_manual_accounts() -> None:
                     last_updated DATETIME,
                     notes VARCHAR(500),
                     interest_rate NUMERIC(6,3),
-                    min_payment NUMERIC(10,2)
+                    min_payment NUMERIC(10,2),
+                    is_business BOOLEAN NOT NULL DEFAULT 0
                 )
             """))
             conn.execute(text("""
@@ -67,7 +84,8 @@ def _migrate_manual_accounts() -> None:
                 SELECT id, institution_id, plaid_account_id, plaid_access_token,
                        name, official_name, type, subtype, current_balance,
                        available_balance, currency, last_synced, created_at,
-                       source, last_updated, notes, interest_rate, min_payment
+                       source, last_updated, notes, interest_rate, min_payment,
+                       is_business
                 FROM accounts
             """))
             conn.execute(text("DROP TABLE accounts"))
@@ -129,6 +147,7 @@ def init_db() -> None:
     """Create all tables in the database."""
     Base.metadata.create_all(bind=engine)
     _migrate_plaid_category()
+    _migrate_is_business()  # before _migrate_manual_accounts — its rebuild copies is_business
     _migrate_manual_accounts()
     _migrate_manually_categorized()
     _cleanup_stale_pending_transactions()
