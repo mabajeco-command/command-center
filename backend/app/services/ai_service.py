@@ -7,7 +7,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models.account import Account
+from app.models.account import Account, personal_transactions_only
 from app.models.budget import Budget
 from app.models.goal import Goal
 from app.models.transaction import Transaction
@@ -62,6 +62,8 @@ def build_financial_context(db: Session) -> dict:
         Transaction.date >= start,
         Transaction.date <= end,
         Transaction.pending == False,  # noqa: E712
+        # Homewick business activity has its own P&L — keep personal stats personal
+        personal_transactions_only(),
     )
 
     # Exclude internal transfers from income/spending totals

@@ -53,6 +53,7 @@ export interface AccountDetail {
   notes: string | null;
   interest_rate: number | null;
   min_payment: number | null;
+  is_business: boolean;
 }
 
 export interface ManualAccountCreate {
@@ -447,6 +448,9 @@ export const createManualAccount = (data: ManualAccountCreate) =>
 
 export const updateManualAccount = (id: number, data: ManualAccountUpdate) =>
   api.patch<AccountDetail>(`/accounts/manual/${id}`, data).then((r) => r.data);
+
+export const setAccountBusiness = (id: number, is_business: boolean) =>
+  api.patch<AccountDetail>(`/accounts/${id}`, { is_business }).then((r) => r.data);
 
 // Goals
 export const getGoals = (params?: { status?: string; goal_type?: string }) =>
@@ -915,3 +919,88 @@ export const markDigestRead = (id: number) =>
 
 export const dismissDigest = (id: number) =>
   api.post(`/ai/digests/${id}/dismiss`).then((r) => r.data);
+
+// ── Business (Homewick) ────────────────────────────────────────────
+// NOTE: /business/summary and /business/contractors send money in CENTS.
+// /business/pnl sends DOLLARS (same convention as transactions:
+// amount < 0 = money in).
+
+export interface BusinessRevenueMonth {
+  month: string; // "2026-03"
+  membership_cents: number;
+  one_off_cents: number;
+}
+
+export interface BusinessSummary {
+  available: boolean;
+  error?: string;
+  mrr_cents: number;
+  active_members: number;
+  paused_members: number;
+  pending_cancellation: number;
+  canceled_members: number;
+  new_members_this_month: number;
+  ytd_revenue_cents: number;
+  revenue_by_month: BusinessRevenueMonth[];
+  as_of: string;
+}
+
+export interface BusinessContractor {
+  id: string;
+  name: string;
+  is_active: boolean;
+  hired_on: string | null;
+  pay_percent: number | null;
+  ytd_paid_cents: number;
+  unpaid_cents: number;
+  last_paid_at: string | null;
+  needs_1099: boolean;
+}
+
+export interface BusinessContractorsResponse {
+  available: boolean;
+  error?: string;
+  contractors: BusinessContractor[];
+  total_ytd_paid_cents: number;
+  count_needing_1099: number;
+  as_of: string;
+}
+
+export interface BusinessPnlAccount {
+  id: number;
+  name: string;
+  balance: number;
+}
+
+export interface BusinessPnlMonth {
+  month: string;
+  income: number;
+  expenses: number;
+}
+
+export interface BusinessPnlTransaction {
+  id: number;
+  date: string;
+  name: string;
+  amount: number; // dollars; amount < 0 = money in
+  category: string | null;
+}
+
+export interface BusinessPnl {
+  has_business_accounts: boolean;
+  accounts: BusinessPnlAccount[];
+  mtd_income: number;
+  mtd_expenses: number;
+  mtd_net: number;
+  monthly: BusinessPnlMonth[];
+  recent: BusinessPnlTransaction[];
+}
+
+export const getBusinessSummary = () =>
+  api.get<BusinessSummary>("/business/summary").then((r) => r.data);
+
+export const getBusinessContractors = () =>
+  api.get<BusinessContractorsResponse>("/business/contractors").then((r) => r.data);
+
+export const getBusinessPnl = () =>
+  api.get<BusinessPnl>("/business/pnl").then((r) => r.data);

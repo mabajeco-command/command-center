@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite:///./mabajeco.db"
     ANTHROPIC_API_KEY: str = ""
     FINNHUB_API_KEY: str = ""
+    HOMEWICK_DATABASE_URL: str = ""
 
     model_config = {"env_file": ".env"}
 

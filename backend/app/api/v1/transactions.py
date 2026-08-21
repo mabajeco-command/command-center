@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from thefuzz import fuzz
 
 from app.core.database import get_db
-from app.models.account import Account
+from app.models.account import Account, personal_transactions_only
 from app.models.merchant_category_memory import MerchantCategoryMemory
 from app.models.transaction import Transaction
 from app.schemas.transaction import (
@@ -170,6 +170,10 @@ def transaction_summary(
     )
     if account_id is not None:
         query = query.filter(Transaction.account_id == account_id)
+    else:
+        # Business accounts have their own P&L (/business/pnl) — keep the
+        # personal summary personal
+        query = query.filter(personal_transactions_only())
 
     # Plaid convention: positive = money out, negative = money in
     # Internal transfers are excluded from both totals
@@ -339,6 +343,7 @@ def get_calendar(db: Session = Depends(get_db)):
             ).label("income"),
         )
         .filter(Transaction.pending == False)  # noqa: E712
+        .filter(personal_transactions_only())
         .group_by("year", "month")
         .order_by(extract("year", Transaction.date).desc(), extract("month", Transaction.date).desc())
         .all()
@@ -375,6 +380,7 @@ def get_calendar_month(year: int, month: int, db: Session = Depends(get_db)):
         Transaction.date >= first_day,
         Transaction.date <= last_day,
         Transaction.pending == False,  # noqa: E712
+        personal_transactions_only(),
     )
 
     # Totals (internal transfers excluded)
@@ -491,6 +497,7 @@ def get_spending_trends(
             Transaction.date >= month_start,
             Transaction.date <= month_end,
             Transaction.pending == False,  # noqa: E712
+            personal_transactions_only(),
         ).all()
 
         by_category: dict[str, float] = {}

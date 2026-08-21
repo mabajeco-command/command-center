@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LineChart,
   Line,
@@ -14,6 +14,7 @@ import { useNavigate } from "react-router-dom";
 import {
   createManualAccount,
   updateManualAccount,
+  getAccounts,
   ManualAccountCreate,
   ManualAccountUpdate,
 } from "../services/api";
@@ -77,6 +78,15 @@ export default function Accounts() {
 
   const networth = useNetworthCurrent();
   const history = useNetworthHistory("30d");
+
+  // Account details carry the is_business flag (breakdown rows do not).
+  const accountsDetail = useQuery({
+    queryKey: ["accounts"],
+    queryFn: getAccounts,
+  });
+  const businessIds = new Set(
+    (accountsDetail.data ?? []).filter((a) => a.is_business).map((a) => a.id),
+  );
 
   const nw = networth.data;
   const allAccounts = [
@@ -230,6 +240,7 @@ export default function Accounts() {
                   kind="asset"
                   source={a.source}
                   lastUpdated={a.last_updated}
+                  isBusiness={businessIds.has(a.account_id)}
                   isSelected={effectiveId === a.account_id}
                   onClick={() => { setSelectedId(a.account_id); setShowAddForm(false); setUpdateBalanceId(null); }}
                 />
@@ -260,6 +271,7 @@ export default function Accounts() {
                   kind="liability"
                   source={l.source}
                   lastUpdated={l.last_updated}
+                  isBusiness={businessIds.has(l.account_id)}
                   isSelected={effectiveId === l.account_id}
                   onClick={() => { setSelectedId(l.account_id); setShowAddForm(false); setUpdateBalanceId(null); }}
                 />
@@ -495,6 +507,7 @@ function AccountListItem({
   kind,
   source,
   lastUpdated,
+  isBusiness,
   isSelected,
   onClick,
 }: {
@@ -504,6 +517,7 @@ function AccountListItem({
   kind: "asset" | "liability";
   source?: string;
   lastUpdated?: string | null;
+  isBusiness?: boolean;
   isSelected: boolean;
   onClick: () => void;
 }) {
@@ -521,7 +535,22 @@ function AccountListItem({
       }}
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ fontSize: "11px", color: "var(--text-primary)" }}>{name}</div>
+        <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+          <div style={{ fontSize: "11px", color: "var(--text-primary)" }}>{name}</div>
+          {isBusiness && (
+            <span
+              style={{
+                fontSize: "9px",
+                letterSpacing: "0.1em",
+                padding: "1px 4px",
+                color: "var(--green)",
+                border: "1px solid var(--border-active)",
+              }}
+            >
+              BIZ
+            </span>
+          )}
+        </div>
         <SourceBadge source={source} />
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: "2px" }}>

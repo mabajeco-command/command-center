@@ -9,6 +9,7 @@ const navItems = [
   { to: "/goals", label: "GOALS" },
   { to: "/bills", label: "BILLS" },
   { to: "/markets", label: "MARKETS" },
+  { to: "/business", label: "BUSINESS" },
   { to: "/advisor", label: "AI ADVISOR", isAI: true },
   { to: "/settings", label: "SETTINGS" },
 ];
