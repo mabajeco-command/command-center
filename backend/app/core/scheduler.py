@@ -114,6 +114,49 @@ def generate_weekly_digest_job():
         db.close()
 
 
+def generate_monthly_review_job():
+    """Generate the previous month's spending review on the 1st at 8am CT (idempotent)."""
+    from app.core.config import settings
+    if not settings.ANTHROPIC_API_KEY:
+        logger.warning("Skipping monthly review — ANTHROPIC_API_KEY not configured")
+        return
+
+    logger.info("Generating monthly spending review...")
+    db = SessionLocal()
+    try:
+        from app.models.monthly_review import MonthlyReview
+        from app.services.ai_service import generate_monthly_review, previous_month_label
+
+        month_label = previous_month_label()
+
+        existing = db.query(MonthlyReview).filter(MonthlyReview.month_label == month_label).first()
+        if existing:
+            logger.info(f"Monthly review already exists for {month_label}, skipping")
+            return
+
+        month_label, content = generate_monthly_review(db)
+
+        review = MonthlyReview(
+            month_label=month_label,
+            content_json=json.dumps(content),
+            created_at=_dt.datetime.now(_dt.timezone.utc),
+        )
+        db.add(review)
+        try:
+            db.commit()
+        except IntegrityError:
+            # Another writer created this month's review concurrently
+            db.rollback()
+            logger.info(f"Monthly review already exists for {month_label}, skipping")
+            return
+        logger.info(f"Monthly review generated: {month_label}")
+
+    except Exception as e:
+        logger.error(f"Monthly review generation failed: {e}")
+    finally:
+        db.close()
+
+
 def start_scheduler():
     # Daily Plaid sync — 9am Central
     scheduler.add_job(
@@ -136,10 +179,18 @@ def start_scheduler():
         id="weekly_digest",
         replace_existing=True,
     )
+    # Monthly spending review — 1st of every month, 8am Central
+    scheduler.add_job(
+        generate_monthly_review_job,
+        CronTrigger(day=1, hour=8, minute=0, timezone=CENTRAL_TZ),
+        id="monthly_review",
+        replace_existing=True,
+    )
     scheduler.start()
     logger.info(
         "Scheduler started — Plaid sync daily 9am CT, "
-        "net worth snapshot midnight CT, weekly digest Monday 8am CT"
+        "net worth snapshot midnight CT, weekly digest Monday 8am CT, "
+        "monthly review 1st of month 8am CT"
     )
 
 

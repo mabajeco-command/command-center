@@ -721,6 +721,383 @@ def generate_weekly_digest(db: Session) -> dict:
         }
 
 
+def _strip_code_fences(text: str) -> str:
+    """Strip markdown code fences from a Claude response (fence-tolerant parse)."""
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else text[3:]
+        if text.endswith("```"):
+            text = text[:-3].strip()
+    return text
+
+
+# ── Shame-Free Budget Coach ─────────────────────────────────────────
+
+
+def _budget_coach_context(db: Session) -> dict:
+    """Real spending context for the budget coach prompt: top 5 personal
+    spending categories over the last 90 days (with monthly averages) and
+    the most frequent recent merchants (for trigger relevance)."""
+    from app.api.v1.transactions import _non_transfer
+    from app.services.recurring_service import normalize_name
+
+    today = _dt.date.today()
+    start = today - _dt.timedelta(days=90)
+
+    base = db.query(Transaction).filter(
+        Transaction.date >= start,
+        Transaction.date <= today,
+        Transaction.pending == False,  # noqa: E712
+        Transaction.amount > 0,
+        _non_transfer(),
+        personal_transactions_only(),
+    )
+
+    cat_rows = (
+        base.filter(Transaction.category.isnot(None))
+        .with_entities(Transaction.category, func.sum(Transaction.amount))
+        .group_by(Transaction.category)
+        .order_by(func.sum(Transaction.amount).desc())
+        .limit(5)
+        .all()
+    )
+    top_categories = [
+        {
+            "category": cat,
+            "total_90d": round(float(amt), 2),
+            "monthly_avg": round(float(amt) / 3, 2),
+        }
+        for cat, amt in cat_rows
+    ]
+
+    # Frequent recent merchants — grouped by normalized name so the coach can
+    # connect the spending trigger to real places money actually goes.
+    merchant_groups: dict[str, dict] = {}
+    for t in base.all():
+        key = normalize_name(t.merchant_name or t.name)
+        if not key:
+            continue
+        g = merchant_groups.setdefault(
+            key, {"name": t.merchant_name or t.name, "count": 0, "total": 0.0, "category": t.category or "OTHER"}
+        )
+        g["count"] += 1
+        g["total"] += float(t.amount)
+    top_merchants = sorted(merchant_groups.values(), key=lambda m: m["count"], reverse=True)[:10]
+    for m in top_merchants:
+        m["total"] = round(m["total"], 2)
+
+    return {"top_categories": top_categories, "frequent_merchants": top_merchants}
+
+
+def generate_budget_coach_plan(
+    monthly_income: float,
+    fixed_expenses: float,
+    spending_trigger: str,
+    db: Session,
+) -> dict:
+    """Generate a shame-free budget coach plan via Claude.
+
+    Returns the parsed plan dict, or raises ValueError on unparseable output
+    (caller must NOT persist in that case)."""
+    ctx = _budget_coach_context(db)
+
+    system = (
+        "You are a practical, shame-free financial coach. Hard rules:\n"
+        "- No guilt, no judgment, no moralizing language. Never scold, never "
+        "imply the person is bad with money, never use words like 'should have', "
+        "'wasteful', 'bad habit', or 'guilty pleasure'.\n"
+        "- Spending triggers are human, not character flaws. Work WITH them: "
+        "build room for them into the plan instead of banning them.\n"
+        "- Tailor the 50/30/20 rule to the ACTUAL numbers given. If fixed "
+        "expenses exceed 50% of income, say so plainly and adapt the split "
+        "honestly (e.g. 60/25/15 or whatever fits) rather than pretending "
+        "50/30/20 works. The allocation note should explain any adaptation.\n"
+        "- Be specific: use the person's real dollar amounts, categories, and "
+        "merchants. No generic advice.\n"
+        "- decline_scripts are short, kind, ready-to-say sentences for turning "
+        "down spending situations tied to the trigger (e.g. invitations to eat "
+        "out) without shame or over-explaining."
+    )
+
+    schema = json.dumps({
+        "summary": "2-4 sentence warm, practical overview of the plan",
+        "allocation": {
+            "needs_pct": 0, "wants_pct": 0, "savings_pct": 0,
+            "needs_amount": 0, "wants_amount": 0, "savings_amount": 0,
+            "note": "1-2 sentences explaining how/why the split was adapted to their numbers",
+        },
+        "category_limits": [
+            {"category": "CATEGORY", "monthly_limit": 0, "rationale": "why this limit is realistic"}
+        ],
+        "weekly_review": ["short weekly check-in step", "..."],
+        "guilt_free_rules": ["a rule that makes some spending explicitly okay", "..."],
+        "decline_scripts": ["a kind ready-to-say sentence", "..."],
+    }, indent=2)
+
+    user_msg = (
+        f"Build my budget plan.\n\n"
+        f"MY INPUTS:\n"
+        f"- Monthly income: ${monthly_income:,.2f}\n"
+        f"- Fixed expenses (bills, rent, etc.): ${fixed_expenses:,.2f}\n"
+        f"- My biggest spending trigger: {spending_trigger}\n\n"
+        f"MY REAL SPENDING (last 90 days, personal accounts only):\n"
+        f"- Top 5 categories (with monthly averages): {json.dumps(ctx['top_categories'])}\n"
+        f"- Most frequent recent merchants (use these to connect the plan to my "
+        f"trigger where relevant): {json.dumps(ctx['frequent_merchants'])}\n\n"
+        f"Percentages in allocation must sum to 100 and amounts must be "
+        f"consistent with my income. category_limits should cover my real top "
+        f"categories. weekly_review is 3-5 items, guilt_free_rules 3-5 items, "
+        f"decline_scripts 3-5 items.\n\n"
+        f"Return ONLY valid JSON matching this exact schema — no markdown, "
+        f"no code fences, no extra text:\n{schema}"
+    )
+
+    response = client.messages.create(
+        model=MODEL,
+        max_tokens=3072,
+        system=system,
+        messages=[{"role": "user", "content": user_msg}],
+    )
+
+    text = _strip_code_fences(response.content[0].text)
+    try:
+        plan = json.loads(text)
+    except json.JSONDecodeError:
+        logger.warning("Failed to parse budget coach plan JSON from Claude response")
+        raise ValueError("AI returned an unparseable budget plan — please try again.")
+    if not isinstance(plan, dict):
+        raise ValueError("AI returned an unparseable budget plan — please try again.")
+    return plan
+
+
+# ── Monthly Spending Review ─────────────────────────────────────────
+
+
+def previous_month_label(today: _dt.date | None = None) -> str:
+    """Label of the previous full calendar month, e.g. '2026-08'."""
+    today = today or _dt.date.today()
+    prev_last = today.replace(day=1) - _dt.timedelta(days=1)
+    return prev_last.strftime("%Y-%m")
+
+
+def _month_bounds(label: str) -> tuple[_dt.date, _dt.date]:
+    import calendar
+
+    year, month = int(label[:4]), int(label[5:7])
+    return (
+        _dt.date(year, month, 1),
+        _dt.date(year, month, calendar.monthrange(year, month)[1]),
+    )
+
+
+def compute_monthly_review_stats(db: Session) -> dict:
+    """Server-side stats for the previous full calendar month.
+
+    All money math is personal (non-business accounts) and non-transfer."""
+    from app.api.v1.budgets import _compute_status
+    from app.api.v1.transactions import _non_transfer
+    from app.services.recurring_service import normalize_name
+
+    month_label = previous_month_label()
+    start, end = _month_bounds(month_label)
+    prior_label = previous_month_label(start)
+    prior_start, prior_end = _month_bounds(prior_label)
+
+    def _personal_query(s: _dt.date, e: _dt.date):
+        return db.query(Transaction).filter(
+            Transaction.date >= s,
+            Transaction.date <= e,
+            Transaction.pending == False,  # noqa: E712
+            _non_transfer(),
+            personal_transactions_only(),
+        )
+
+    # Totals for the reviewed month
+    month_q = _personal_query(start, end)
+    total_spending = round(float(
+        month_q.filter(Transaction.amount > 0)
+        .with_entities(func.coalesce(func.sum(Transaction.amount), 0))
+        .scalar()
+    ), 2)
+    total_income = round(abs(float(
+        month_q.filter(Transaction.amount < 0)
+        .with_entities(func.coalesce(func.sum(Transaction.amount), 0))
+        .scalar()
+    )), 2)
+
+    # Per-category spend vs the month before
+    def _cat_spend(s: _dt.date, e: _dt.date) -> dict[str, float]:
+        rows = (
+            _personal_query(s, e)
+            .filter(Transaction.amount > 0)
+            .with_entities(func.coalesce(Transaction.category, "OTHER"), func.sum(Transaction.amount))
+            .group_by(func.coalesce(Transaction.category, "OTHER"))
+            .all()
+        )
+        return {cat: round(float(amt), 2) for cat, amt in rows}
+
+    cur_cats = _cat_spend(start, end)
+    prior_cats = _cat_spend(prior_start, prior_end)
+    categories = [
+        {
+            "category": cat,
+            "spent": cur_cats.get(cat, 0.0),
+            "prior": prior_cats.get(cat, 0.0),
+            "delta": round(cur_cats.get(cat, 0.0) - prior_cats.get(cat, 0.0), 2),
+        }
+        for cat in sorted(set(cur_cats) | set(prior_cats), key=lambda c: cur_cats.get(c, 0.0), reverse=True)
+    ]
+
+    # Budget statuses computed FOR the reviewed month (full month elapsed)
+    days_in_month = (end - start).days + 1
+    budgets_list = []
+    for b in db.query(Budget).filter(Budget.is_active == True).all():  # noqa: E712
+        spent = cur_cats.get(b.category, 0.0)
+        limit = float(b.monthly_limit)
+        if limit > 0:
+            status, _projected = _compute_status(spent, limit, days_in_month, days_in_month)
+        else:
+            status = "EXCEEDED" if spent > 0 else "ON_TRACK"
+        budgets_list.append({
+            "category": b.category,
+            "limit": limit,
+            "spent": spent,
+            "remaining": round(limit - spent, 2),
+            "status": status,
+        })
+
+    # Repeated transactions (count >= 2 in the month, by normalized name)
+    # and likely duplicate charges (same name + amount within 2 days)
+    spend_txns = month_q.filter(Transaction.amount > 0).order_by(Transaction.date.asc()).all()
+    groups: dict[str, list] = {}
+    for t in spend_txns:
+        key = normalize_name(t.merchant_name or t.name)
+        if key:
+            groups.setdefault(key, []).append(t)
+
+    repeated = []
+    duplicates = []
+    for key, ts in groups.items():
+        display_name = ts[-1].merchant_name or ts[-1].name
+        if len(ts) >= 2:
+            total = sum(float(t.amount) for t in ts)
+            repeated.append({
+                "name": display_name,
+                "count": len(ts),
+                "total": round(total, 2),
+                "avg": round(total / len(ts), 2),
+            })
+
+        # Duplicate detection: same amount, dates within 2 days of each other
+        by_amount: dict[float, list] = {}
+        for t in ts:
+            by_amount.setdefault(round(float(t.amount), 2), []).append(t)
+        for amt, same_amt in by_amount.items():
+            if len(same_amt) < 2:
+                continue
+            same_amt.sort(key=lambda t: t.date)
+            cluster = [same_amt[0]]
+            for t in same_amt[1:]:
+                if (t.date - cluster[-1].date).days <= 2:
+                    cluster.append(t)
+                else:
+                    if len(cluster) >= 2:
+                        duplicates.append({
+                            "name": display_name,
+                            "amount": amt,
+                            "dates": [c.date.isoformat() for c in cluster],
+                        })
+                    cluster = [t]
+            if len(cluster) >= 2:
+                duplicates.append({
+                    "name": display_name,
+                    "amount": amt,
+                    "dates": [c.date.isoformat() for c in cluster],
+                })
+
+    repeated.sort(key=lambda r: r["total"], reverse=True)
+
+    return {
+        "month": month_label,
+        "prior_month": prior_label,
+        "total_income": total_income,
+        "total_spending": total_spending,
+        "net": round(total_income - total_spending, 2),
+        "categories": categories,
+        "budgets": budgets_list,
+        "repeated_transactions": repeated,
+        "possible_duplicates": duplicates,
+    }
+
+
+def generate_monthly_review(db: Session) -> tuple[str, dict]:
+    """Generate the AI monthly spending review for the previous calendar month.
+
+    Returns (month_label, content) where content = {"stats": ..., "review": ...}.
+    Raises ValueError on unparseable AI output (caller must NOT persist)."""
+    stats = compute_monthly_review_stats(db)
+    month_label = stats["month"]
+
+    system = (
+        "You are a concise, direct financial reviewer writing a monthly "
+        "spending review for a personal finance dashboard. Ground every "
+        "statement in the numbers provided — never invent figures. Be "
+        "specific with dollar amounts. Keep every field short and useful. "
+        "No moralizing; state facts and practical next steps."
+    )
+
+    schema = json.dumps({
+        "headline": "one punchy sentence about the month (max 15 words)",
+        "summary": "2-4 sentences summarizing income, spending, and net",
+        "overspending": [
+            {"category": "CATEGORY", "spent": 0, "vs_prior": 0, "advice": "one practical sentence"}
+        ],
+        "cut_backs": [
+            {"area": "...", "monthly_savings_estimate": 0, "how": "one specific sentence"}
+        ],
+        "repeated_charges": [
+            {"name": "...", "count": 0, "total": 0, "note": "one short observation"}
+        ],
+        "possible_duplicates": [
+            {"name": "...", "amount": 0, "dates": ["YYYY-MM-DD"], "note": "one short sentence — worth double-checking?"}
+        ],
+        "wins": ["a genuine positive from the data", "..."],
+    }, indent=2)
+
+    user_msg = (
+        f"Write the monthly spending review for {month_label} (personal "
+        f"accounts, transfers excluded).\n\n"
+        f"COMPUTED STATS (the only source of truth):\n{json.dumps(stats)}\n\n"
+        f"Notes:\n"
+        f"- overspending: categories with notable increases vs {stats['prior_month']} "
+        f"or EXCEEDED/WARNING budgets; vs_prior is the dollar delta vs the prior month.\n"
+        f"- repeated_charges: pick the most notable entries from repeated_transactions.\n"
+        f"- possible_duplicates: only echo entries from possible_duplicates above; "
+        f"if there are none, return an empty array.\n"
+        f"- wins: 2-4 items, real positives only.\n\n"
+        f"Return ONLY valid JSON matching this exact schema — no markdown, "
+        f"no code fences, no extra text:\n{schema}"
+    )
+
+    response = client.messages.create(
+        model=MODEL,
+        max_tokens=3072,
+        system=system,
+        messages=[{"role": "user", "content": user_msg}],
+    )
+
+    text = _strip_code_fences(response.content[0].text)
+    try:
+        review = json.loads(text)
+    except json.JSONDecodeError:
+        logger.warning("Failed to parse monthly review JSON from Claude response")
+        raise ValueError("AI returned an unparseable monthly review — please try again.")
+    if not isinstance(review, dict):
+        raise ValueError("AI returned an unparseable monthly review — please try again.")
+
+    return month_label, {"stats": stats, "review": review}
+
+
 def insight_chat(
     insight_title: str,
     insight_detail: str,

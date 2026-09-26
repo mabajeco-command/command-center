@@ -750,6 +750,141 @@ export const markDigestRead = (id: number) =>
 export const dismissDigest = (id: number) =>
   api.post(`/ai/digests/${id}/dismiss`).then((r) => r.data);
 
+// ── AI Budget Coach ────────────────────────────────────────────────
+// POST /budgets/coach runs a live Claude call — allow up to 90s.
+const AI_GENERATION_TIMEOUT_MS = 90_000;
+
+export interface BudgetCoachAllocation {
+  needs_pct: number;
+  wants_pct: number;
+  savings_pct: number;
+  needs_amount: number;
+  wants_amount: number;
+  savings_amount: number;
+  note: string;
+}
+
+export interface BudgetCoachCategoryLimit {
+  category: string;
+  monthly_limit: number;
+  rationale: string;
+}
+
+export interface BudgetCoachPlanContent {
+  summary: string;
+  allocation: BudgetCoachAllocation;
+  category_limits: BudgetCoachCategoryLimit[];
+  weekly_review: string[];
+  guilt_free_rules: string[];
+  decline_scripts: string[];
+}
+
+export interface BudgetCoachPlan {
+  id: number;
+  monthly_income: number;
+  fixed_expenses: number;
+  spending_trigger: string;
+  content: BudgetCoachPlanContent;
+  created_at: string;
+}
+
+export interface BudgetCoachResponse {
+  plan: BudgetCoachPlan | null;
+  defaults: {
+    suggested_income: number;
+    suggested_fixed_expenses: number;
+  };
+}
+
+export interface BudgetCoachRequest {
+  monthly_income: number;
+  fixed_expenses: number;
+  spending_trigger: string;
+}
+
+export const getBudgetCoach = () =>
+  api.get<BudgetCoachResponse>("/budgets/coach").then((r) => r.data);
+
+export const generateBudgetCoach = (data: BudgetCoachRequest) =>
+  api
+    .post<{ plan: BudgetCoachPlan }>("/budgets/coach", data, {
+      timeout: AI_GENERATION_TIMEOUT_MS,
+    })
+    .then((r) => r.data);
+
+// ── AI Monthly Review ──────────────────────────────────────────────
+
+export interface MonthlyReviewCategoryStat {
+  category: string;
+  spent: number;
+  prior: number;
+  delta: number;
+}
+
+export interface MonthlyReviewStats {
+  total_income: number;
+  total_spending: number;
+  net: number;
+  categories: MonthlyReviewCategoryStat[];
+}
+
+export interface MonthlyReviewOverspending {
+  category: string;
+  spent: number;
+  vs_prior: number;
+  advice: string;
+}
+
+export interface MonthlyReviewCutBack {
+  area: string;
+  monthly_savings_estimate: number;
+  how: string;
+}
+
+export interface MonthlyReviewRepeatedCharge {
+  name: string;
+  count: number;
+  total: number;
+  note: string;
+}
+
+export interface MonthlyReviewPossibleDuplicate {
+  name: string;
+  amount: number;
+  dates: string[];
+  note: string;
+}
+
+export interface MonthlyReviewContent {
+  stats: MonthlyReviewStats;
+  review: {
+    headline: string;
+    summary: string;
+    overspending: MonthlyReviewOverspending[];
+    cut_backs: MonthlyReviewCutBack[];
+    repeated_charges: MonthlyReviewRepeatedCharge[];
+    possible_duplicates: MonthlyReviewPossibleDuplicate[];
+    wins: string[];
+  };
+}
+
+export interface MonthlyReview {
+  id: number;
+  month_label: string; // "2026-09" = month reviewed
+  content: MonthlyReviewContent;
+  created_at: string;
+}
+
+export const getMonthlyReview = () =>
+  api.get<MonthlyReview | null>("/ai/monthly-review").then((r) => r.data);
+
+export const generateMonthlyReview = () =>
+  api
+    .post<MonthlyReview>("/ai/monthly-review/generate", undefined, {
+      timeout: AI_GENERATION_TIMEOUT_MS,
+    })
+    .then((r) => r.data);
+
 // ── Business (Homewick) ────────────────────────────────────────────
 // NOTE: /business/summary and /business/contractors send money in CENTS.
 // /business/pnl sends DOLLARS (same convention as transactions:

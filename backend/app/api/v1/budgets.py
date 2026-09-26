@@ -1,14 +1,23 @@
 import calendar
 import datetime as _dt
+import json
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import get_db
+from app.models.account import personal_transactions_only
+from app.models.bill import Bill
 from app.models.budget import Budget
+from app.models.budget_plan import BudgetPlan
 from app.models.transaction import Transaction
 from app.schemas.budget import BudgetCreate, BudgetOut, BudgetSummaryOut, BudgetUpdate
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/budgets", tags=["budgets"])
 
@@ -133,6 +142,129 @@ def delete_budget(budget_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Budget not found")
     db.delete(budget)
     db.commit()
+
+
+# ── Shame-Free Budget Coach ────────────────────────────────────────
+
+
+class CoachRequest(BaseModel):
+    monthly_income: float
+    fixed_expenses: float
+    spending_trigger: str
+
+
+def _plan_to_dict(plan: BudgetPlan) -> dict:
+    return {
+        "id": plan.id,
+        "monthly_income": plan.monthly_income,
+        "fixed_expenses": plan.fixed_expenses,
+        "spending_trigger": plan.spending_trigger,
+        "content": json.loads(plan.plan_json) if plan.plan_json else {},
+        "created_at": plan.created_at.isoformat() if plan.created_at else None,
+    }
+
+
+def _coach_defaults(db: Session) -> dict:
+    """Suggested inputs computed from real data.
+
+    suggested_income: average monthly income over the last 3 full calendar
+    months (personal accounts, non-transfer, income = amount < 0).
+    suggested_fixed_expenses: sum of tracked bills; falls back to the
+    recurring-transactions monthly expense estimate when no bills exist."""
+    from app.api.v1.transactions import _non_transfer
+
+    today = _dt.date.today()
+    first_of_current = today.replace(day=1)
+    end = first_of_current - _dt.timedelta(days=1)  # last day of previous month
+    start = first_of_current
+    for _ in range(3):
+        start = (start - _dt.timedelta(days=1)).replace(day=1)
+
+    income_total = abs(float(
+        db.query(func.coalesce(func.sum(Transaction.amount), 0))
+        .filter(
+            Transaction.date >= start,
+            Transaction.date <= end,
+            Transaction.pending == False,  # noqa: E712
+            Transaction.amount < 0,
+            _non_transfer(),
+            personal_transactions_only(),
+        )
+        .scalar()
+    ))
+    suggested_income = round(income_total / 3, 2)
+
+    bills_total = float(
+        db.query(func.coalesce(func.sum(Bill.amount), 0)).scalar()
+    )
+    if bills_total > 0:
+        suggested_fixed = round(bills_total, 2)
+    else:
+        from app.services.recurring_service import build_recurring_summary, detect_recurring
+
+        summary = build_recurring_summary(detect_recurring(db))
+        suggested_fixed = round(float(summary["total_monthly_recurring_expenses"]), 2)
+
+    return {
+        "suggested_income": suggested_income,
+        "suggested_fixed_expenses": suggested_fixed,
+    }
+
+
+@router.get("/coach")
+def get_coach_plan(db: Session = Depends(get_db)):
+    """Latest budget coach plan (or null) plus suggested inputs from real data."""
+    latest = db.query(BudgetPlan).order_by(BudgetPlan.id.desc()).first()
+    return {
+        "plan": _plan_to_dict(latest) if latest else None,
+        "defaults": _coach_defaults(db),
+    }
+
+
+@router.post("/coach")
+def create_coach_plan(body: CoachRequest, db: Session = Depends(get_db)):
+    """Generate a new shame-free budget plan via Claude and persist it.
+
+    Every generation is kept; the latest row is the active plan."""
+    if not settings.ANTHROPIC_API_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="AI features unavailable — ANTHROPIC_API_KEY not configured.",
+        )
+    if not body.spending_trigger.strip():
+        raise HTTPException(status_code=400, detail="spending_trigger cannot be empty.")
+    if body.monthly_income <= 0:
+        raise HTTPException(status_code=400, detail="monthly_income must be positive.")
+    if body.fixed_expenses < 0:
+        raise HTTPException(status_code=400, detail="fixed_expenses cannot be negative.")
+
+    from app.services.ai_service import generate_budget_coach_plan
+
+    try:
+        content = generate_budget_coach_plan(
+            monthly_income=body.monthly_income,
+            fixed_expenses=body.fixed_expenses,
+            spending_trigger=body.spending_trigger.strip(),
+            db=db,
+        )
+    except ValueError as e:
+        # Unparseable AI output — do NOT persist garbage
+        raise HTTPException(status_code=502, detail=str(e))
+    except Exception:
+        logger.exception("Failed to generate budget coach plan")
+        raise HTTPException(status_code=500, detail="Failed to generate budget plan.")
+
+    plan = BudgetPlan(
+        monthly_income=body.monthly_income,
+        fixed_expenses=body.fixed_expenses,
+        spending_trigger=body.spending_trigger.strip(),
+        plan_json=json.dumps(content),
+    )
+    db.add(plan)
+    db.commit()
+    db.refresh(plan)
+
+    return {"plan": _plan_to_dict(plan)}
 
 
 @router.get("/summary", response_model=BudgetSummaryOut)

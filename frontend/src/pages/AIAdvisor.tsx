@@ -18,6 +18,7 @@ import {
   type ScenarioResponse,
 } from "../services/api";
 import { useAIInsights, useTaxInsights } from "../hooks/useAI";
+import { useMonthlyReview } from "../hooks/useMonthlyReview";
 
 interface Message {
   id: number;
@@ -43,7 +44,38 @@ const KEY_NUMBER_COLORS: Record<string, { color: string; alpha: string }> = {
 
 const KN_FALLBACK = { color: "var(--text-muted)", alpha: "#4a6a4a33" };
 
-type TabType = "insights" | "scenarios" | "tax";
+type TabType = "insights" | "scenarios" | "tax" | "review";
+
+const TAB_LABELS: Record<TabType, string> = {
+  insights: "INSIGHTS",
+  scenarios: "SCENARIOS",
+  tax: "TAX",
+  review: "MONTHLY REVIEW",
+};
+
+const fmtFull = (n: number) =>
+  new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(n);
+
+// "2026-09" -> "SEPTEMBER 2026"
+const monthLabelToText = (label: string) => {
+  const [y, m] = label.split("-").map(Number);
+  if (!y || !m) return label.toUpperCase();
+  return new Date(y, m - 1, 1)
+    .toLocaleDateString("en-US", { month: "long", year: "numeric" })
+    .toUpperCase();
+};
+
+// Label of the month before the current one, e.g. "2026-08"
+const previousMonthLabel = () => {
+  const now = new Date();
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  return `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, "0")}`;
+};
 
 const PRESET_SCENARIOS = [
   { label: "Buy a house", scenario: "What if I buy a $400K house with 20% down?" },
@@ -101,6 +133,12 @@ export default function AIAdvisor() {
 
   // Tax insights — only fetched while the TAX tab is active
   const taxQuery = useTaxInsights(activeTab === "tax");
+
+  // Monthly review — fetched on page load (also powers the READY pill on the
+  // INSIGHTS tab); auto-generates once via the hook when the GET returns null.
+  const { query: reviewQuery, generate: reviewGenerate } = useMonthlyReview();
+  const review = reviewQuery.data ?? null;
+  const reviewReady = review !== null && review.month_label === previousMonthLabel();
 
   // Separate chat histories
   const [generalMessages, setGeneralMessages] = useState<Message[]>([
@@ -1045,10 +1083,34 @@ export default function AIAdvisor() {
           fontSize: "11px",
           letterSpacing: "0.1em",
           color: "var(--text-muted)",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: "12px",
         }}
       >
-        ASK ADVISOR // POWERED BY{" "}
-        <span style={{ color: "var(--amber)" }}>CLAUDE</span> · READS YOUR LIVE DATA
+        <span>
+          ASK ADVISOR // POWERED BY{" "}
+          <span style={{ color: "var(--amber)" }}>CLAUDE</span> · READS YOUR LIVE DATA
+        </span>
+        {reviewReady && (
+          <button
+            onClick={() => setActiveTab("review")}
+            style={{
+              fontSize: "11px",
+              letterSpacing: "0.1em",
+              padding: "1px 8px",
+              color: "var(--green)",
+              border: "1px solid var(--border-active)",
+              borderRadius: "10px",
+              background: "transparent",
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+            }}
+          >
+            ● MONTHLY REVIEW READY
+          </button>
+        )}
       </div>
 
       {/* Messages */}
@@ -1398,6 +1460,282 @@ export default function AIAdvisor() {
     );
   };
 
+  const renderMonthlyReview = () => {
+    const generating = review === null && reviewGenerate.isPending;
+
+    if (reviewQuery.isLoading || generating || (review === null && !reviewQuery.isError && !reviewGenerate.isError)) {
+      return (
+        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <div style={{ fontSize: "12px", color: "var(--text-muted)", letterSpacing: "0.15em" }}>
+            REVIEWING LAST MONTH'S SPENDING...
+          </div>
+        </div>
+      );
+    }
+
+    if (reviewQuery.isError || (review === null && reviewGenerate.isError)) {
+      return (
+        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: "12px" }}>
+          <div style={{ fontSize: "12px", color: "var(--red)" }}>
+            Failed to load the monthly review. Please try again.
+          </div>
+          <button
+            onClick={() => {
+              if (reviewQuery.isError) reviewQuery.refetch();
+              else reviewGenerate.mutate();
+            }}
+            style={{
+              fontSize: "11px",
+              letterSpacing: "0.1em",
+              padding: "6px 14px",
+              color: "var(--amber)",
+              border: "1px solid var(--border-amber)",
+              background: "var(--bg-amber)",
+              cursor: "pointer",
+            }}
+          >
+            RETRY
+          </button>
+        </div>
+      );
+    }
+
+    if (!review) return null;
+
+    const { stats, review: rev } = review.content;
+    const allZero = stats.total_income === 0 && stats.total_spending === 0 && stats.net === 0;
+    const sectionLabel = (color = "var(--text-muted)"): React.CSSProperties => ({
+      fontSize: "11px",
+      letterSpacing: "0.15em",
+      color,
+      marginBottom: "8px",
+    });
+
+    return (
+      <div style={{ flex: 1, overflow: "auto", padding: "20px 24px" }}>
+        {/* Header */}
+        <div style={{ marginBottom: "16px" }}>
+          <div style={{ fontSize: "14px", fontWeight: 800, color: "var(--amber)", letterSpacing: "0.15em" }}>
+            {monthLabelToText(review.month_label)} // REVIEW
+          </div>
+          <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px" }}>
+            Generated:{" "}
+            {new Date(review.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+          </div>
+        </div>
+
+        {/* Headline + summary */}
+        <div style={{ fontSize: "16px", color: "var(--text-primary)", lineHeight: "1.4", marginBottom: "8px" }}>
+          {rev.headline}
+        </div>
+        <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.6", marginBottom: "16px", maxWidth: "680px" }}>
+          {rev.summary}
+        </div>
+
+        {/* Empty-data honesty */}
+        {allZero && (
+          <div
+            style={{
+              fontSize: "11px",
+              color: "var(--text-muted)",
+              border: "1px solid var(--border-default)",
+              padding: "8px 12px",
+              marginBottom: "16px",
+              maxWidth: "680px",
+              lineHeight: "1.5",
+              letterSpacing: "0.03em",
+            }}
+          >
+            NO TRANSACTIONS WERE RECORDED FOR THIS MONTH — the numbers below are real zeros, not estimates.
+          </div>
+        )}
+
+        {/* Stat cells */}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr 1fr",
+            gap: "1px",
+            background: "var(--border-subtle)",
+            border: "1px solid var(--border-default)",
+            maxWidth: "520px",
+            marginBottom: "20px",
+          }}
+        >
+          <div style={{ background: "var(--bg-page)", padding: "10px 12px" }}>
+            <div style={{ fontSize: "11px", letterSpacing: "0.1em", color: "var(--text-muted)", marginBottom: "4px" }}>INCOME</div>
+            <div style={{ fontSize: "18px", color: "var(--green)" }}>{fmtFull(stats.total_income)}</div>
+          </div>
+          <div style={{ background: "var(--bg-page)", padding: "10px 12px" }}>
+            <div style={{ fontSize: "11px", letterSpacing: "0.1em", color: "var(--text-muted)", marginBottom: "4px" }}>SPENDING</div>
+            <div style={{ fontSize: "18px", color: "var(--red)" }}>{fmtFull(stats.total_spending)}</div>
+          </div>
+          <div style={{ background: "var(--bg-page)", padding: "10px 12px" }}>
+            <div style={{ fontSize: "11px", letterSpacing: "0.1em", color: "var(--text-muted)", marginBottom: "4px" }}>NET</div>
+            <div style={{ fontSize: "18px", color: stats.net >= 0 ? "var(--green)" : "var(--red)" }}>
+              {stats.net >= 0 ? "+" : "-"}{fmtFull(Math.abs(stats.net))}
+            </div>
+          </div>
+        </div>
+
+        {/* Overspending */}
+        {rev.overspending.length > 0 && (
+          <div style={{ marginBottom: "20px", maxWidth: "680px" }}>
+            <div style={sectionLabel("var(--red)")}>OVERSPENDING</div>
+            {rev.overspending.map((o, i) => (
+              <div
+                key={i}
+                style={{
+                  border: "1px solid #cc333344",
+                  borderLeft: "2px solid var(--red)",
+                  background: "#cc333311",
+                  padding: "10px 12px",
+                  marginBottom: "8px",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "4px" }}>
+                  <span style={{ fontSize: "12px", color: "var(--text-primary)", letterSpacing: "0.05em" }}>
+                    {o.category.toUpperCase()}
+                  </span>
+                  <span style={{ fontSize: "12px", color: "var(--red)" }}>
+                    {fmtFull(o.spent)}{" "}
+                    <span style={{ fontSize: "11px" }}>
+                      ({o.vs_prior >= 0 ? "+" : "-"}{fmtFull(Math.abs(o.vs_prior))} vs prior)
+                    </span>
+                  </span>
+                </div>
+                <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.5" }}>{o.advice}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Cut backs */}
+        {rev.cut_backs.length > 0 && (
+          <div style={{ marginBottom: "20px", maxWidth: "680px" }}>
+            <div style={sectionLabel("var(--amber)")}>WHERE TO CUT BACK</div>
+            {rev.cut_backs.map((c, i) => (
+              <div
+                key={i}
+                style={{
+                  border: "1px solid var(--border-amber)",
+                  borderLeft: "2px solid var(--amber)",
+                  background: "var(--bg-amber)",
+                  padding: "10px 12px",
+                  marginBottom: "8px",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "4px" }}>
+                  <span style={{ fontSize: "12px", color: "var(--text-primary)", letterSpacing: "0.05em" }}>
+                    {c.area.toUpperCase()}
+                  </span>
+                  <span style={{ fontSize: "12px", color: "var(--amber)" }}>~{fmtFull(c.monthly_savings_estimate)}/MO</span>
+                </div>
+                <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.5" }}>{c.how}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Repeated charges */}
+        {rev.repeated_charges.length > 0 && (
+          <div style={{ marginBottom: "20px", maxWidth: "680px" }}>
+            <div style={sectionLabel()}>REPEATED CHARGES</div>
+            <div style={{ border: "1px solid var(--border-default)" }}>
+              <div
+                style={{
+                  background: "var(--bg-card)",
+                  padding: "5px 12px",
+                  borderBottom: "1px solid var(--border-default)",
+                  display: "grid",
+                  gridTemplateColumns: "180px 60px 90px 1fr",
+                  gap: "8px",
+                  fontSize: "11px",
+                  letterSpacing: "0.1em",
+                  color: "var(--text-muted)",
+                }}
+              >
+                <span>NAME</span>
+                <span>COUNT</span>
+                <span>TOTAL</span>
+                <span>NOTE</span>
+              </div>
+              {rev.repeated_charges.map((r, i) => (
+                <div
+                  key={i}
+                  style={{
+                    padding: "6px 12px",
+                    borderBottom: i < rev.repeated_charges.length - 1 ? "1px solid var(--border-subtle)" : "none",
+                    display: "grid",
+                    gridTemplateColumns: "180px 60px 90px 1fr",
+                    gap: "8px",
+                    fontSize: "11px",
+                    alignItems: "baseline",
+                  }}
+                >
+                  <span style={{ color: "var(--text-primary)" }}>{r.name}</span>
+                  <span style={{ color: "var(--amber)" }}>×{r.count}</span>
+                  <span style={{ color: "var(--text-primary)" }}>{fmtFull(r.total)}</span>
+                  <span style={{ color: "var(--text-muted)", lineHeight: "1.5" }}>{r.note}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Possible duplicates — only when present */}
+        {rev.possible_duplicates.length > 0 && (
+          <div style={{ marginBottom: "20px", maxWidth: "680px" }}>
+            <div style={sectionLabel("var(--red)")}>POSSIBLE DUPLICATE CHARGES</div>
+            {rev.possible_duplicates.map((d, i) => (
+              <div
+                key={i}
+                style={{
+                  border: "1px solid #cc333344",
+                  borderLeft: "2px solid var(--red)",
+                  padding: "10px 12px",
+                  marginBottom: "8px",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "4px" }}>
+                  <span style={{ fontSize: "12px", color: "var(--text-primary)" }}>{d.name}</span>
+                  <span style={{ fontSize: "12px", color: "var(--red)" }}>{fmtFull(d.amount)}</span>
+                </div>
+                <div style={{ fontSize: "11px", color: "var(--red)", letterSpacing: "0.05em", marginBottom: "4px" }}>
+                  {d.dates.join(" · ")}
+                </div>
+                <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.5" }}>{d.note}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Wins — always last */}
+        {rev.wins.length > 0 && (
+          <div style={{ marginBottom: "20px", maxWidth: "680px" }}>
+            <div style={sectionLabel("var(--green)")}>WINS</div>
+            {rev.wins.map((w, i) => (
+              <div
+                key={i}
+                style={{
+                  fontSize: "12px",
+                  color: "var(--text-primary)",
+                  lineHeight: "1.5",
+                  paddingLeft: "10px",
+                  borderLeft: "2px solid var(--green)",
+                  marginBottom: "6px",
+                }}
+              >
+                <span style={{ color: "var(--green)", marginRight: "6px" }}>✓</span>
+                {w}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 90px)" }}>
       {/* Tab bar */}
@@ -1408,7 +1746,7 @@ export default function AIAdvisor() {
           background: "var(--bg-card)",
         }}
       >
-        {(["insights", "scenarios", "tax"] as TabType[]).map((tab) => (
+        {(["insights", "scenarios", "tax", "review"] as TabType[]).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
@@ -1424,7 +1762,7 @@ export default function AIAdvisor() {
               transition: "all 0.15s",
             }}
           >
-            {tab.toUpperCase()}
+            {TAB_LABELS[tab]}
           </button>
         ))}
       </div>
@@ -1629,7 +1967,7 @@ export default function AIAdvisor() {
         >
           {renderScenarios()}
         </div>
-      ) : (
+      ) : activeTab === "tax" ? (
         <div
           style={{
             flex: 1,
@@ -1639,6 +1977,17 @@ export default function AIAdvisor() {
           }}
         >
           {renderTax()}
+        </div>
+      ) : (
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            flexDirection: "column",
+            background: "var(--bg-ai)",
+          }}
+        >
+          {renderMonthlyReview()}
         </div>
       )}
     </div>
