@@ -8,7 +8,6 @@ import NetWorth from "./pages/NetWorth";
 import Goals from "./pages/Goals";
 import AIAdvisor from "./pages/AIAdvisor";
 import Bills from "./pages/Bills";
-import Markets from "./pages/Markets";
 import Business from "./pages/Business";
 import SettingsPage from "./pages/SettingsPage";
 
@@ -24,8 +23,6 @@ export default function App() {
           <Route path="/networth" element={<NetWorth />} />
           <Route path="/goals" element={<Goals />} />
           <Route path="/bills" element={<Bills />} />
-          <Route path="/investments" element={<Navigate to="/markets" replace />} />
-          <Route path="/markets" element={<Markets />} />
           <Route path="/business" element={<Business />} />
           <Route path="/advisor" element={<AIAdvisor />} />
           <Route path="/settings" element={<SettingsPage />} />
