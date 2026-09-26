@@ -6,6 +6,7 @@ import {
   XAxis,
   YAxis,
   ResponsiveContainer,
+  Tooltip,
 } from "recharts";
 import { useNetworthCurrent, useNetworthHistory } from "../hooks/useNetworth";
 import { useTransactions, useTransactionSummary } from "../hooks/useTransactions";
@@ -400,6 +401,19 @@ export default function Accounts() {
                         tickLine={false}
                         tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
                         width={45}
+                      />
+                      <Tooltip
+                        cursor={{ stroke: "var(--border-default)", strokeDasharray: "4 4" }}
+                        contentStyle={{
+                          backgroundColor: "var(--bg-dropdown)",
+                          border: "1px solid var(--border-default)",
+                          fontSize: "11px",
+                        }}
+                        labelStyle={{ color: "var(--text-muted)" }}
+                        formatter={(value: number) => [
+                          new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value),
+                          "NET WORTH",
+                        ]}
                       />
                       <Line
                         type="monotone"

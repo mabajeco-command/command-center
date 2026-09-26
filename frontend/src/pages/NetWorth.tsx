@@ -6,6 +6,7 @@ import {
   CartesianGrid,
   Area,
   AreaChart,
+  Tooltip,
 } from "recharts";
 import { useNetworthCurrent, useNetworthHistory, useSnapshot, useMilestones } from "../hooks/useNetworth";
 import { useNavigate } from "react-router-dom";
@@ -183,6 +184,16 @@ export default function NetWorth() {
                   tickLine={false}
                   tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
                   width={55}
+                />
+                <Tooltip
+                  cursor={{ stroke: "var(--border-default)", strokeDasharray: "4 4" }}
+                  contentStyle={{
+                    backgroundColor: "var(--bg-dropdown)",
+                    border: "1px solid var(--border-default)",
+                    fontSize: "11px",
+                  }}
+                  labelStyle={{ color: "var(--text-muted)" }}
+                  formatter={(value: number) => [fmt(value), "NET WORTH"]}
                 />
                 <Area
                   type="monotone"
