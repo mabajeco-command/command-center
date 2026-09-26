@@ -4,6 +4,7 @@ import {
   XAxis,
   YAxis,
   ResponsiveContainer,
+  Tooltip,
 } from "recharts";
 import { useState } from "react";
 import { useNetworthCurrent, useNetworthHistory, useWealthScore } from "../hooks/useNetworth";
@@ -215,6 +216,19 @@ export default function Dashboard() {
                     tickLine={false}
                     tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
                     width={50}
+                  />
+                  <Tooltip
+                    cursor={{ stroke: "var(--border-default)", strokeDasharray: "4 4" }}
+                    contentStyle={{
+                      backgroundColor: "var(--bg-dropdown)",
+                      border: "1px solid var(--border-default)",
+                      fontSize: "11px",
+                    }}
+                    labelStyle={{ color: "var(--text-muted)" }}
+                    formatter={(value: number) => [
+                      new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value),
+                      "NET WORTH",
+                    ]}
                   />
                   <Line
                     type="monotone"
