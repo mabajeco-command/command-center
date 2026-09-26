@@ -4,7 +4,7 @@ import logging
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.models.account import Account
+from app.models.account import Account, personal_transactions_only
 from app.models.net_worth_snapshot import NetWorthSnapshot
 
 logger = logging.getLogger(__name__)
@@ -178,10 +178,12 @@ def calculate_wealth_score(db: Session) -> dict:
     # Estimate monthly expenses from last 90 days of transactions
     # (internal transfers excluded)
     non_transfer = func.coalesce(Transaction.category, "") != "TRANSFER"
+    # Homewick business activity has its own P&L — keep personal stats personal
+    personal_only = personal_transactions_only()
     ninety_days_ago = _dt.date.today() - _dt.timedelta(days=90)
     spending_90d = (
         db.query(func.coalesce(func.sum(Transaction.amount), 0))
-        .filter(Transaction.date >= ninety_days_ago, Transaction.amount > 0, non_transfer)
+        .filter(Transaction.date >= ninety_days_ago, Transaction.amount > 0, non_transfer, personal_only)
         .scalar()
     )
     monthly_expenses = float(spending_90d) / 3.0 if spending_90d else 1.0
@@ -197,12 +199,12 @@ def calculate_wealth_score(db: Session) -> dict:
     thirty_days_ago = _dt.date.today() - _dt.timedelta(days=30)
     income_30d = abs(float(
         db.query(func.coalesce(func.sum(Transaction.amount), 0))
-        .filter(Transaction.date >= thirty_days_ago, Transaction.amount < 0, non_transfer)
+        .filter(Transaction.date >= thirty_days_ago, Transaction.amount < 0, non_transfer, personal_only)
         .scalar() or 0
     ))
     spending_30d = float(
         db.query(func.coalesce(func.sum(Transaction.amount), 0))
-        .filter(Transaction.date >= thirty_days_ago, Transaction.amount > 0, non_transfer)
+        .filter(Transaction.date >= thirty_days_ago, Transaction.amount > 0, non_transfer, personal_only)
         .scalar() or 0
     )
     monthly_savings = income_30d - spending_30d

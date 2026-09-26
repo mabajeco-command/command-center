@@ -21,6 +21,7 @@ class AccountOut(BaseModel):
     notes: Optional[str] = None
     interest_rate: Optional[float] = None
     min_payment: Optional[float] = None
+    is_business: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -41,6 +42,12 @@ class ManualAccountCreate(BaseModel):
     interest_rate: Optional[float] = None
     min_payment: Optional[float] = None
     notes: Optional[str] = None
+
+
+class AccountFlagsUpdate(BaseModel):
+    """Flags togglable on any account (Plaid or manual)."""
+
+    is_business: Optional[bool] = None
 
 
 class ManualAccountUpdate(BaseModel):

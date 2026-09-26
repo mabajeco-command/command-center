@@ -53,6 +53,7 @@ export interface AccountDetail {
   notes: string | null;
   interest_rate: number | null;
   min_payment: number | null;
+  is_business: boolean;
 }
 
 export interface ManualAccountCreate {
@@ -448,6 +449,9 @@ export const createManualAccount = (data: ManualAccountCreate) =>
 export const updateManualAccount = (id: number, data: ManualAccountUpdate) =>
   api.patch<AccountDetail>(`/accounts/manual/${id}`, data).then((r) => r.data);
 
+export const setAccountBusiness = (id: number, is_business: boolean) =>
+  api.patch<AccountDetail>(`/accounts/${id}`, { is_business }).then((r) => r.data);
+
 // Goals
 export const getGoals = (params?: { status?: string; goal_type?: string }) =>
   api.get<Goal[]>("/goals", { params }).then((r) => r.data);
@@ -571,118 +575,6 @@ export const updateBudget = (id: number, data: { monthly_limit?: number; is_acti
 export const deleteBudget = (id: number) =>
   api.delete(`/budgets/${id}`);
 
-// Markets
-export interface MarketIndex {
-  symbol: string;
-  name: string;
-  price: number;
-  change: number;
-  change_pct: number;
-}
-
-export interface MarketHeadline {
-  headline: string;
-  summary: string;
-  source: string;
-  url: string;
-  datetime: number;
-}
-
-export interface WatchlistItemData {
-  symbol: string;
-  name: string;
-  price: number;
-  change: number;
-  change_pct: number;
-  high: number;
-  low: number;
-  sparkline: number[];
-}
-
-export interface StockCandles {
-  // Accumulated from daily quotes (Finnhub free tier has no candles)
-  closes: number[];
-  dates: string[];
-  supported: boolean;
-  source?: string;
-}
-
-export interface CompanyProfile {
-  name: string | null;
-  ticker: string | null;
-  logo: string | null;
-  industry: string | null;
-  market_cap: number | null;
-  exchange: string | null;
-  currency: string | null;
-  ipo: string | null;
-  weburl: string | null;
-}
-
-export interface StockQuote {
-  symbol: string;
-  price: number;
-  change: number;
-  change_pct: number;
-  high: number;
-  low: number;
-  open: number;
-  prev_close: number;
-  timestamp: number;
-}
-
-export interface StockDetail {
-  symbol: string;
-  quote: StockQuote;
-  candles: StockCandles;
-  news: MarketHeadline[];
-  profile: CompanyProfile;
-}
-
-export interface SymbolLookupResult {
-  symbol: string;
-  name: string;
-  price: number;
-  change: number;
-  change_pct: number;
-  high: number;
-  low: number;
-  industry?: string;
-  exchange?: string;
-}
-
-export interface AIStockAnalysis {
-  symbol: string;
-  analysis: string;
-  sentiment: "BULLISH" | "BEARISH" | "NEUTRAL";
-  key_points: string[];
-  disclaimer: string;
-}
-
-export const getMarketIndices = () =>
-  api.get<{ indices: MarketIndex[] }>("/markets/indices").then((r) => r.data);
-
-export const getMarketNews = () =>
-  api.get<{ headlines: MarketHeadline[] }>("/markets/news").then((r) => r.data);
-
-export const getWatchlist = () =>
-  api.get<{ watchlist: WatchlistItemData[] }>("/markets/watchlist").then((r) => r.data);
-
-export const addToWatchlist = (symbol: string) =>
-  api.post("/markets/watchlist", { symbol }).then((r) => r.data);
-
-export const removeFromWatchlist = (symbol: string) =>
-  api.delete(`/markets/watchlist/${symbol}`).then((r) => r.data);
-
-export const getStockDetail = (symbol: string) =>
-  api.get<StockDetail>(`/markets/quote/${symbol}`).then((r) => r.data);
-
-export const lookupSymbol = (symbol: string) =>
-  api.get<SymbolLookupResult>(`/markets/lookup/${symbol}`).then((r) => r.data);
-
-export const getAIStockAnalysis = (symbol: string) =>
-  api.post<AIStockAnalysis>("/markets/ai-analysis", { symbol }).then((r) => r.data);
-
 // Retirement Projector
 export interface RetirementProjectionRequest {
   current_age: number;
@@ -787,64 +679,6 @@ export const getRetirementAIAnalysis = (data: {
   contribution_gap: number;
 }) => api.post<RetirementAIAnalysis>("/retirement/ai-analysis", data).then((r) => r.data);
 
-// Investments
-export interface InvestmentHolding {
-  ticker: string | null;
-  name: string;
-  type: string;
-  value: number;
-  quantity: number;
-  price: number;
-  cost_basis: number | null;
-  gain_loss: number | null;
-  gain_loss_pct: number | null;
-  account: string;
-  weight: number;
-  price_source: "live" | "last_sync";
-}
-
-export interface HoldingsResponse {
-  holdings: InvestmentHolding[];
-  total_portfolio_value: number;
-  total_gain_loss: number;
-  total_gain_loss_pct: number;
-  live_pricing_count: number;
-  as_of: string;
-}
-
-export interface AllocationEntry {
-  value: number;
-  pct: number;
-  target: number;
-}
-
-export interface AllocationResponse {
-  allocation: Record<string, AllocationEntry>;
-  target_allocation: string;
-  user_age: number;
-  rebalancing_needed: boolean;
-  drift_threshold_exceeded: string[];
-}
-
-export interface PortfolioAnalysis {
-  analysis: string;
-  recommendations: string[];
-  risk_flags: string[];
-  tokens_used?: number;
-}
-
-export const getInvestmentHoldings = () =>
-  api.get<HoldingsResponse>("/investments/holdings").then((r) => r.data);
-
-export const getInvestmentAllocation = (user_age?: number) =>
-  api.get<AllocationResponse>("/investments/allocation", { params: user_age ? { user_age } : {} }).then((r) => r.data);
-
-export const getPortfolioAnalysis = (user_age?: number) =>
-  api.get<PortfolioAnalysis>("/investments/analysis", { params: user_age ? { user_age } : {} }).then((r) => r.data);
-
-export const syncInvestments = () =>
-  api.post<{ holdings_synced: number }>("/investments/sync").then((r) => r.data);
-
 // Weekly Digest
 export interface DigestSections {
   headline: string;
@@ -915,3 +749,88 @@ export const markDigestRead = (id: number) =>
 
 export const dismissDigest = (id: number) =>
   api.post(`/ai/digests/${id}/dismiss`).then((r) => r.data);
+
+// ── Business (Homewick) ────────────────────────────────────────────
+// NOTE: /business/summary and /business/contractors send money in CENTS.
+// /business/pnl sends DOLLARS (same convention as transactions:
+// amount < 0 = money in).
+
+export interface BusinessRevenueMonth {
+  month: string; // "2026-03"
+  membership_cents: number;
+  one_off_cents: number;
+}
+
+export interface BusinessSummary {
+  available: boolean;
+  error?: string;
+  mrr_cents: number;
+  active_members: number;
+  paused_members: number;
+  pending_cancellation: number;
+  canceled_members: number;
+  new_members_this_month: number;
+  ytd_revenue_cents: number;
+  revenue_by_month: BusinessRevenueMonth[];
+  as_of: string;
+}
+
+export interface BusinessContractor {
+  id: string;
+  name: string;
+  is_active: boolean;
+  hired_on: string | null;
+  pay_percent: number | null;
+  ytd_paid_cents: number;
+  unpaid_cents: number;
+  last_paid_at: string | null;
+  needs_1099: boolean;
+}
+
+export interface BusinessContractorsResponse {
+  available: boolean;
+  error?: string;
+  contractors: BusinessContractor[];
+  total_ytd_paid_cents: number;
+  count_needing_1099: number;
+  as_of: string;
+}
+
+export interface BusinessPnlAccount {
+  id: number;
+  name: string;
+  balance: number;
+}
+
+export interface BusinessPnlMonth {
+  month: string;
+  income: number;
+  expenses: number;
+}
+
+export interface BusinessPnlTransaction {
+  id: number;
+  date: string;
+  name: string;
+  amount: number; // dollars; amount < 0 = money in
+  category: string | null;
+}
+
+export interface BusinessPnl {
+  has_business_accounts: boolean;
+  accounts: BusinessPnlAccount[];
+  mtd_income: number;
+  mtd_expenses: number;
+  mtd_net: number;
+  monthly: BusinessPnlMonth[];
+  recent: BusinessPnlTransaction[];
+}
+
+export const getBusinessSummary = () =>
+  api.get<BusinessSummary>("/business/summary").then((r) => r.data);
+
+export const getBusinessContractors = () =>
+  api.get<BusinessContractorsResponse>("/business/contractors").then((r) => r.data);
+
+export const getBusinessPnl = () =>
+  api.get<BusinessPnl>("/business/pnl").then((r) => r.data);

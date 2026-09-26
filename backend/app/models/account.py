@@ -28,6 +28,23 @@ class Account(Base):
     notes: Mapped[Optional[str]] = mapped_column(String(500))
     interest_rate: Mapped[Optional[float]] = mapped_column(Numeric(6, 3))
     min_payment: Mapped[Optional[float]] = mapped_column(Numeric(10, 2))
+    is_business: Mapped[bool] = mapped_column(default=False, server_default="0")
 
     institution: Mapped[Optional["Institution"]] = relationship(back_populates="accounts")  # noqa: F821
     transactions: Mapped[list["Transaction"]] = relationship(back_populates="account")  # noqa: F821
+
+
+def personal_transactions_only():
+    """Filter clause excluding transactions of business-flagged accounts.
+
+    Business (Homewick) activity has its own P&L view — it must not inflate
+    personal income/spending aggregates. Net worth and raw transaction lists
+    still include business accounts; they are the owner's assets.
+    """
+    from sqlalchemy import select
+
+    from app.models.transaction import Transaction
+
+    return Transaction.account_id.notin_(
+        select(Account.id).where(Account.is_business == True)  # noqa: E712
+    )

@@ -7,6 +7,7 @@ from app.core.database import get_db
 from app.models.account import Account
 from app.models.transaction import Transaction
 from app.schemas.account import (
+    AccountFlagsUpdate,
     AccountOut,
     AccountSummary,
     ManualAccountCreate,
@@ -140,6 +141,29 @@ def get_account(account_id: int, db: Session = Depends(get_db)):
     )
     if not account:
         raise HTTPException(status_code=404, detail="Account not found")
+    return _account_to_out(account)
+
+
+@router.patch("/{account_id}", response_model=AccountOut)
+def update_account_flags(account_id: int, body: AccountFlagsUpdate, db: Session = Depends(get_db)):
+    """Toggle account flags (e.g. is_business) on ANY account, Plaid or manual.
+
+    Balance/detail edits stay manual-only via PATCH /accounts/manual/{id}.
+    """
+    account = (
+        db.query(Account)
+        .options(joinedload(Account.institution))
+        .filter_by(id=account_id)
+        .first()
+    )
+    if not account:
+        raise HTTPException(status_code=404, detail="Account not found")
+
+    if body.is_business is not None:
+        account.is_business = body.is_business
+
+    db.commit()
+    db.refresh(account)
     return _account_to_out(account)
 
 
