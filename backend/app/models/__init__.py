@@ -9,6 +9,8 @@ from app.models.digest import Digest
 from app.models.merchant_category_memory import MerchantCategoryMemory
 from app.models.plaid_item import PlaidItem
 from app.models.bill import Bill
+from app.models.budget_plan import BudgetPlan
+from app.models.monthly_review import MonthlyReview
 
 __all__ = [
     "Institution",
@@ -22,4 +24,6 @@ __all__ = [
     "MerchantCategoryMemory",
     "PlaidItem",
     "Bill",
+    "BudgetPlan",
+    "MonthlyReview",
 ]

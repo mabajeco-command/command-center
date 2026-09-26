@@ -11,7 +11,17 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.digest import Digest
-from app.services.ai_service import generate_insights, chat, insight_chat, scenario_analysis, tax_insights, generate_weekly_digest
+from app.models.monthly_review import MonthlyReview
+from app.services.ai_service import (
+    generate_insights,
+    chat,
+    insight_chat,
+    scenario_analysis,
+    tax_insights,
+    generate_weekly_digest,
+    generate_monthly_review,
+    previous_month_label,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -258,6 +268,75 @@ def generate_weekly_digest_endpoint(db: Session = Depends(get_db)):
         db.commit()
 
     return _digest_to_dict(digest)
+
+
+# ── Monthly Spending Review ─────────────────────────────────────────
+
+def _review_to_dict(review: MonthlyReview) -> dict:
+    return {
+        "id": review.id,
+        "month_label": review.month_label,
+        "content": json.loads(review.content_json) if review.content_json else {},
+        "created_at": review.created_at.isoformat() if review.created_at else None,
+    }
+
+
+@router.get("/monthly-review")
+def monthly_review_endpoint(db: Session = Depends(get_db)):
+    """Read-only: return the latest monthly review, or null if none exists."""
+    latest = (
+        db.query(MonthlyReview)
+        .order_by(MonthlyReview.id.desc())
+        .first()
+    )
+    if not latest:
+        return None
+    return _review_to_dict(latest)
+
+
+@router.post("/monthly-review/generate")
+def generate_monthly_review_endpoint(db: Session = Depends(get_db)):
+    """Generate the previous calendar month's review idempotently
+    (returns the existing row if present — no second Claude call)."""
+    if not settings.ANTHROPIC_API_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="AI features unavailable — ANTHROPIC_API_KEY not configured.",
+        )
+
+    month_label = previous_month_label()
+
+    existing = db.query(MonthlyReview).filter(MonthlyReview.month_label == month_label).first()
+    if existing:
+        return _review_to_dict(existing)
+
+    try:
+        month_label, content = generate_monthly_review(db)
+    except ValueError as e:
+        # Unparseable AI output — do NOT persist garbage
+        raise HTTPException(status_code=502, detail=str(e))
+    except Exception:
+        logger.exception("Failed to generate monthly review")
+        raise HTTPException(status_code=500, detail="Failed to generate monthly review.")
+
+    review = MonthlyReview(
+        month_label=month_label,
+        content_json=json.dumps(content),
+        created_at=_dt.datetime.now(_dt.timezone.utc),
+    )
+    db.add(review)
+    try:
+        db.commit()
+    except IntegrityError:
+        # Another writer created this month's review concurrently — return theirs
+        db.rollback()
+        existing = db.query(MonthlyReview).filter(MonthlyReview.month_label == month_label).first()
+        if existing:
+            return _review_to_dict(existing)
+        raise HTTPException(status_code=500, detail="Failed to save monthly review.")
+    db.refresh(review)
+
+    return _review_to_dict(review)
 
 
 @router.get("/digests")

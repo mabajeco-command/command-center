@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useGoals, useCreateGoal, useDeleteGoal } from "../hooks/useGoals";
 import { useBudgetSummary, useCreateBudget, useUpdateBudget, useDeleteBudget } from "../hooks/useBudgets";
+import { useBudgetCoach, useGenerateBudgetCoach } from "../hooks/useBudgetCoach";
 import { useNetworthCurrent } from "../hooks/useNetworth";
 import { useNavigate } from "react-router-dom";
 import {
@@ -665,6 +666,9 @@ export default function Goals() {
               </span>
             </div>
           )}
+
+          {/* AI Budget Coach */}
+          <BudgetCoachPanel />
         </div>
       )}
     </div>
@@ -1088,6 +1092,354 @@ function BudgetRow({
           </span>
         )}
       </span>
+    </div>
+  );
+}
+
+function BudgetCoachPanel() {
+  const coach = useBudgetCoach();
+  const generate = useGenerateBudgetCoach();
+
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({ income: "", fixed: "", trigger: "" });
+  const prefilledRef = useRef(false);
+
+  const plan = coach.data?.plan ?? null;
+
+  // Pre-fill the form once: from the stored plan inputs when a plan exists,
+  // otherwise from the backend-suggested defaults.
+  useEffect(() => {
+    if (coach.isSuccess && coach.data && !prefilledRef.current) {
+      prefilledRef.current = true;
+      const p = coach.data.plan;
+      if (p) {
+        setForm({
+          income: String(p.monthly_income),
+          fixed: String(p.fixed_expenses),
+          trigger: p.spending_trigger,
+        });
+      } else {
+        setForm({
+          income: String(coach.data.defaults.suggested_income),
+          fixed: String(coach.data.defaults.suggested_fixed_expenses),
+          trigger: "",
+        });
+      }
+    }
+  }, [coach.isSuccess, coach.data]);
+
+  const canGenerate = form.income !== "" && form.fixed !== "" && form.trigger.trim() !== "";
+
+  const handleGenerate = () => {
+    if (!canGenerate || generate.isPending) return;
+    generate.mutate(
+      {
+        monthly_income: parseFloat(form.income),
+        fixed_expenses: parseFloat(form.fixed),
+        spending_trigger: form.trigger.trim(),
+      },
+      { onSuccess: () => setShowForm(false) }
+    );
+  };
+
+  const sectionLabel: React.CSSProperties = {
+    fontSize: "11px",
+    letterSpacing: "0.15em",
+    color: "var(--text-muted)",
+    marginBottom: "8px",
+  };
+
+  const renderForm = () => (
+    <div style={{ padding: "12px 16px", maxWidth: "520px" }}>
+      <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "12px", lineHeight: "1.5" }}>
+        A budget built for your real life — no shame, no guilt.
+      </div>
+      <div style={{ display: "flex", gap: "16px", marginBottom: "8px" }}>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "2px" }}>
+            MONTHLY INCOME
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+            <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>$</span>
+            <input
+              type="number"
+              value={form.income}
+              onChange={(e) => setForm({ ...form, income: e.target.value })}
+              style={{ ...inputStyle, marginBottom: 0, flex: 1 }}
+            />
+          </div>
+        </div>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "2px" }}>
+            FIXED MONTHLY EXPENSES
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+            <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>$</span>
+            <input
+              type="number"
+              value={form.fixed}
+              onChange={(e) => setForm({ ...form, fixed: e.target.value })}
+              style={{ ...inputStyle, marginBottom: 0, flex: 1 }}
+            />
+          </div>
+        </div>
+      </div>
+      <div style={{ marginBottom: "10px" }}>
+        <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "2px" }}>
+          MY BIGGEST SPENDING TRIGGER
+        </div>
+        <textarea
+          value={form.trigger}
+          onChange={(e) => setForm({ ...form, trigger: e.target.value })}
+          placeholder="late-night food delivery when I'm stressed"
+          rows={2}
+          style={{ ...inputStyle, marginBottom: 0, resize: "vertical", fontFamily: "inherit" }}
+        />
+      </div>
+      <button
+        onClick={handleGenerate}
+        disabled={generate.isPending || !canGenerate}
+        style={{ ...btnStyle, opacity: canGenerate || generate.isPending ? 1 : 0.5 }}
+      >
+        {generate.isPending ? "COACHING IN PROGRESS..." : "GENERATE MY PLAN"}
+      </button>
+      {generate.isPending && (
+        <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "6px", letterSpacing: "0.05em" }}>
+          Your coach is building a plan around your real numbers — this takes about a minute.
+        </div>
+      )}
+      {generate.isError && !generate.isPending && (
+        <div style={{ fontSize: "11px", color: "var(--red)", marginTop: "6px" }}>
+          ERROR: FAILED TO GENERATE PLAN —{" "}
+          <span onClick={handleGenerate} style={{ cursor: "pointer", textDecoration: "underline" }}>
+            RETRY
+          </span>
+        </div>
+      )}
+      {plan && !generate.isPending && (
+        <button
+          onClick={() => setShowForm(false)}
+          style={{
+            ...btnStyle,
+            marginTop: "6px",
+            color: "var(--text-muted)",
+            border: "1px solid var(--border-default)",
+          }}
+        >
+          CANCEL — KEEP CURRENT PLAN
+        </button>
+      )}
+    </div>
+  );
+
+  const renderPlan = () => {
+    if (!plan) return null;
+    const alloc = plan.content.allocation;
+    const cells = [
+      { label: "NEEDS", pct: alloc.needs_pct, amount: alloc.needs_amount, color: "var(--text-primary)" },
+      { label: "WANTS", pct: alloc.wants_pct, amount: alloc.wants_amount, color: "var(--amber)" },
+      { label: "SAVINGS", pct: alloc.savings_pct, amount: alloc.savings_amount, color: "var(--green)" },
+    ];
+
+    return (
+      <div style={{ padding: "12px 16px" }}>
+        {/* Summary */}
+        <div style={{ fontSize: "12px", color: "var(--text-primary)", lineHeight: "1.6", marginBottom: "16px", maxWidth: "640px" }}>
+          {plan.content.summary}
+        </div>
+
+        {/* Allocation */}
+        <div style={sectionLabel}>ALLOCATION</div>
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr 1fr",
+            gap: "1px",
+            background: "var(--border-subtle)",
+            border: "1px solid var(--border-default)",
+            maxWidth: "520px",
+            marginBottom: "6px",
+          }}
+        >
+          {cells.map((c) => (
+            <div key={c.label} style={{ background: "var(--bg-page)", padding: "10px 12px" }}>
+              <div style={{ fontSize: "11px", letterSpacing: "0.1em", color: "var(--text-muted)", marginBottom: "4px" }}>
+                {c.label}
+              </div>
+              <div style={{ fontSize: "22px", color: c.color }}>{c.pct}%</div>
+              <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>{fmt(c.amount)}/mo</div>
+            </div>
+          ))}
+        </div>
+        <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "16px", maxWidth: "520px", lineHeight: "1.5" }}>
+          {alloc.note}
+        </div>
+
+        {/* Category limits */}
+        {plan.content.category_limits.length > 0 && (
+          <>
+            <div style={sectionLabel}>CATEGORY LIMITS</div>
+            <div style={{ border: "1px solid var(--border-default)", maxWidth: "640px", marginBottom: "16px" }}>
+              <div
+                style={{
+                  background: "var(--bg-panel)",
+                  padding: "5px 12px",
+                  borderBottom: "1px solid var(--border-default)",
+                  display: "grid",
+                  gridTemplateColumns: "140px 100px 1fr",
+                  gap: "8px",
+                  fontSize: "11px",
+                  letterSpacing: "0.1em",
+                  color: "var(--text-muted)",
+                }}
+              >
+                <span>CATEGORY</span>
+                <span>LIMIT</span>
+                <span>WHY</span>
+              </div>
+              {plan.content.category_limits.map((c, i) => (
+                <div
+                  key={i}
+                  style={{
+                    padding: "6px 12px",
+                    borderBottom: i < plan.content.category_limits.length - 1 ? "1px solid var(--border-subtle)" : "none",
+                    display: "grid",
+                    gridTemplateColumns: "140px 100px 1fr",
+                    gap: "8px",
+                    fontSize: "11px",
+                    alignItems: "baseline",
+                  }}
+                >
+                  <span style={{ color: "var(--text-primary)" }}>{c.category}</span>
+                  <span style={{ color: "var(--text-primary)" }}>{fmt(c.monthly_limit)}</span>
+                  <span style={{ color: "var(--text-muted)", lineHeight: "1.5" }}>{c.rationale}</span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {/* Weekly review ritual */}
+        {plan.content.weekly_review.length > 0 && (
+          <>
+            <div style={sectionLabel}>WEEKLY REVIEW RITUAL</div>
+            <div style={{ marginBottom: "16px", maxWidth: "640px" }}>
+              {plan.content.weekly_review.map((step, i) => (
+                <div key={i} style={{ display: "flex", gap: "10px", fontSize: "12px", marginBottom: "6px", lineHeight: "1.5" }}>
+                  <span style={{ color: "var(--text-muted)", flexShrink: 0 }}>{String(i + 1).padStart(2, "0")}</span>
+                  <span style={{ color: "var(--text-primary)" }}>{step}</span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {/* Guilt-free rules */}
+        {plan.content.guilt_free_rules.length > 0 && (
+          <>
+            <div style={sectionLabel}>GUILT-FREE RULES</div>
+            <div style={{ marginBottom: "16px", maxWidth: "640px" }}>
+              {plan.content.guilt_free_rules.map((rule, i) => (
+                <div
+                  key={i}
+                  style={{
+                    fontSize: "12px",
+                    color: "var(--text-primary)",
+                    lineHeight: "1.5",
+                    paddingLeft: "10px",
+                    borderLeft: "2px solid var(--green)",
+                    marginBottom: "6px",
+                  }}
+                >
+                  <span style={{ color: "var(--green)", marginRight: "6px" }}>✓</span>
+                  {rule}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {/* Decline scripts */}
+        {plan.content.decline_scripts.length > 0 && (
+          <>
+            <div style={sectionLabel}>HOW TO SAY NO</div>
+            <div style={{ marginBottom: "16px", maxWidth: "640px" }}>
+              {plan.content.decline_scripts.map((script, i) => (
+                <div
+                  key={i}
+                  style={{
+                    fontSize: "12px",
+                    color: "var(--text-primary)",
+                    fontStyle: "italic",
+                    lineHeight: "1.5",
+                    padding: "6px 10px",
+                    border: "1px solid var(--border-default)",
+                    background: "var(--bg-panel)",
+                    marginBottom: "6px",
+                  }}
+                >
+                  “{script}”
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {/* Footer */}
+        <div style={{ display: "flex", alignItems: "center", gap: "16px", paddingTop: "8px", borderTop: "1px solid var(--border-subtle)" }}>
+          <span style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.05em" }}>
+            GENERATED{" "}
+            {new Date(plan.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).toUpperCase()}
+          </span>
+          <button
+            onClick={() => {
+              setForm({
+                income: String(plan.monthly_income),
+                fixed: String(plan.fixed_expenses),
+                trigger: plan.spending_trigger,
+              });
+              setShowForm(true);
+            }}
+            style={{ ...btnStyle, width: "auto", padding: "4px 12px" }}
+          >
+            UPDATE PLAN
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div style={{ borderTop: "1px solid var(--border-default)", marginTop: "8px" }}>
+      <div
+        style={{
+          background: "var(--bg-panel)",
+          borderBottom: "1px solid var(--border-default)",
+          padding: "5px 16px",
+          fontSize: "11px",
+          letterSpacing: "0.15em",
+          color: "var(--green)",
+        }}
+      >
+        SHAME-FREE BUDGET // AI COACH
+      </div>
+
+      {coach.isLoading ? (
+        <div style={{ padding: "24px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px", letterSpacing: "0.1em" }}>
+          FETCHING COACH...
+        </div>
+      ) : coach.isError ? (
+        <div style={{ padding: "24px 16px", textAlign: "center", fontSize: "12px" }}>
+          <div style={{ color: "var(--red)", marginBottom: "8px" }}>ERROR: FAILED TO LOAD BUDGET COACH</div>
+          <button onClick={() => coach.refetch()} style={{ ...btnStyle, width: "auto", padding: "4px 12px" }}>
+            RETRY
+          </button>
+        </div>
+      ) : plan && !showForm ? (
+        renderPlan()
+      ) : (
+        renderForm()
+      )}
     </div>
   );
 }
