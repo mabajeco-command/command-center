@@ -14,7 +14,7 @@ from app.models.digest import Digest
 from app.models.monthly_review import MonthlyReview
 from app.services.ai_service import (
     generate_insights,
-    chat,
+    chat_with_tools,
     insight_chat,
     scenario_analysis,
     tax_insights,
@@ -70,6 +70,23 @@ class ChatResponse(BaseModel):
     tokens_used: int
 
 
+class ChatAction(BaseModel):
+    tool: str
+    summary: str
+    status: str  # done | error | needs_confirmation
+    detail: Optional[str] = None
+    read: bool = False
+
+
+class ChatActionResponse(BaseModel):
+    # "response" is kept for the existing frontend (reads data.response);
+    # "reply" + "actions" are the additive agentic fields.
+    response: str
+    reply: str
+    actions: list[ChatAction] = []
+    tokens_used: int
+
+
 class ScenarioRequest(BaseModel):
     scenario: str
     time_horizons: list[int] = [1, 5, 10]
@@ -104,7 +121,7 @@ def get_insights(db: Session = Depends(get_db)):
     )
 
 
-@router.post("/chat", response_model=ChatResponse)
+@router.post("/chat", response_model=ChatActionResponse)
 def chat_endpoint(body: ChatRequest, db: Session = Depends(get_db)):
     if not settings.ANTHROPIC_API_KEY:
         raise HTTPException(
@@ -116,12 +133,17 @@ def chat_endpoint(body: ChatRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
 
     try:
-        response_text, tokens = chat(body.message, body.history, db)
+        reply, actions, tokens = chat_with_tools(body.message, body.history, db)
     except Exception as e:
         logger.exception("Failed to get chat response")
         raise HTTPException(status_code=500, detail="Failed to get AI response.")
 
-    return ChatResponse(response=response_text, tokens_used=tokens)
+    return ChatActionResponse(
+        response=reply,
+        reply=reply,
+        actions=[ChatAction(**a) for a in actions],
+        tokens_used=tokens,
+    )
 
 
 @router.post("/scenario")

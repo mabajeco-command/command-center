@@ -372,6 +372,107 @@ def chat(message: str, history: list[dict], db: Session) -> tuple[str, int]:
     return text, tokens
 
 
+ACTION_POLICY = """
+
+## Taking Actions
+You have tools that can read and CHANGE this dashboard's data (budgets, goals,
+bills, transaction categories, account flags, syncs, net worth snapshots).
+Rules:
+- Take an action only when the user asks for it or clearly approves it. For
+  purely informational questions, just answer — do not call write tools.
+- Use the read tools (search/list) first when you need an id, a category, or
+  current values. Never invent amounts, ids, or categories — if the user did
+  not give a number, ask instead of guessing.
+- Destructive tools (delete_budget, delete_goal, delete_bill) require
+  confirmation: call them WITHOUT confirmed=true first, tell the user exactly
+  what would be deleted, and pass confirmed=true ONLY after the user says yes
+  in this chat. If the user already explicitly confirmed in their latest
+  message (e.g. "yes, delete it"), you may pass confirmed=true directly.
+- After acting, summarize exactly what changed using the real numbers from the
+  tool results.
+- If a tool returns an error, tell the user plainly what failed and why.
+- You CANNOT move money anywhere. No transfers, payments, trades, or
+  withdrawals exist in this app — actions are local bookkeeping edits plus a
+  read-only bank data sync. Say so plainly if asked to move money."""
+
+
+def chat_with_tools(message: str, history: list[dict], db: Session) -> tuple[str, list[dict], int]:
+    """Agentic chat: Claude answers with full financial context and may take
+    actions via advisor tools. Returns (reply_text, actions, tokens_used).
+
+    History stays text-only role/content pairs — tool blocks live only inside
+    this loop and are never returned to the caller.
+    """
+    from app.services import advisor_tools
+
+    ctx = build_financial_context(db)
+    system = _build_system_prompt(ctx) + ACTION_POLICY
+
+    messages = []
+    for msg in history:
+        messages.append({"role": msg["role"], "content": msg["content"]})
+    messages.append({"role": "user", "content": message})
+
+    MAX_ITERATIONS = 8
+    MAX_TOOL_CALLS = 15
+
+    actions: list[dict] = []
+    tokens = 0
+    tool_calls = 0
+    reply = ""
+
+    # One extra pass is allowed past the iteration cap: it is forced to
+    # tool_choice=none so the model must close with text.
+    for iteration in range(MAX_ITERATIONS + 1):
+        capped = iteration >= MAX_ITERATIONS or tool_calls >= MAX_TOOL_CALLS
+        kwargs: dict = dict(
+            model=MODEL,
+            max_tokens=2048,
+            system=system,
+            messages=messages,
+            tools=advisor_tools.TOOLS,
+        )
+        if capped:
+            # Final no-tools call to get a closing text reply
+            kwargs["tool_choice"] = {"type": "none"}
+
+        response = client.messages.create(**kwargs)
+        tokens += response.usage.output_tokens
+
+        text_parts = [b.text for b in response.content if b.type == "text"]
+
+        if response.stop_reason != "tool_use":
+            reply = "\n".join(text_parts).strip()
+            break
+
+        # Execute every tool_use block, then feed results back
+        tool_results = []
+        for block in response.content:
+            if block.type != "tool_use":
+                continue
+            tool_calls += 1
+            result, action = advisor_tools.execute_tool(db, block.name, block.input or {})
+            actions.append(action)
+            tool_results.append({
+                "type": "tool_result",
+                "tool_use_id": block.id,
+                "content": json.dumps(result, default=str),
+            })
+
+        messages.append({"role": "assistant", "content": response.content})
+        messages.append({"role": "user", "content": tool_results})
+
+    if not reply:
+        # Defensive: every path above should produce text, but never return empty
+        done = [a["summary"] for a in actions if a["status"] == "done" and not a.get("read")]
+        reply = (
+            "Here's what I completed: " + "; ".join(done)
+            if done else "I wasn't able to complete that — please try again."
+        )
+
+    return reply, actions, tokens
+
+
 def scenario_analysis(scenario: str, time_horizons: list[int], db: Session) -> dict:
     """Analyze a financial scenario using Claude with real financial data."""
     ctx = build_financial_context(db)
