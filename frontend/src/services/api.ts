@@ -536,11 +536,36 @@ export interface AIChatResponse {
   tokens_used: number;
 }
 
+// An action the advisor took (or attempted) while answering a general chat
+// message. `read: true` marks read-only lookups; everything else is a write.
+export interface AdvisorAction {
+  tool: string;
+  summary: string;
+  status: "done" | "error" | "needs_confirmation";
+  detail: string | null;
+  read?: boolean;
+}
+
+export interface AdvisorChatResponse {
+  reply: string;
+  actions: AdvisorAction[];
+  tokens_used?: number;
+}
+
 export const getAIInsights = () =>
   api.post<AIInsightsResponse>("/ai/insights").then((r) => r.data);
 
 export const sendAIChat = (message: string, history: { role: string; content: string }[]) =>
-  api.post<AIChatResponse>("/ai/chat", { message, history }).then((r) => r.data);
+  api.post<AdvisorChatResponse>("/ai/chat", { message, history }).then((r) => {
+    // Tolerate the legacy response shape ({response} instead of {reply})
+    // so the chat never renders an empty bubble if the shapes drift
+    const raw = r.data as AdvisorChatResponse & { response?: string };
+    return {
+      ...raw,
+      reply: raw.reply ?? raw.response ?? "",
+      actions: raw.actions ?? [],
+    };
+  });
 
 export const sendInsightChat = (
   insight_id: string,

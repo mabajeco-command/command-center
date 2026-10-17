@@ -10,21 +10,25 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   sendAIChat,
   sendInsightChat,
   analyzeScenario,
+  type AdvisorAction,
   type AIInsight,
   type ScenarioResponse,
 } from "../services/api";
 import { useAIInsights, useTaxInsights } from "../hooks/useAI";
 import { useMonthlyReview } from "../hooks/useMonthlyReview";
+import { invalidateAfterAdvisorActions } from "../lib/advisorActions";
 
 interface Message {
   id: number;
   role: "ai" | "user";
   text: string;
   timestamp: string;
+  actions?: AdvisorAction[];
 }
 
 const TAG_COLORS: Record<string, { color: string; border: string }> = {
@@ -102,7 +106,23 @@ const SUGGESTED_PROMPTS = [
   "Am I on track for my goals?",
   "What should I pay off first?",
   "How much can I save this month?",
+  "Set up a food budget for me",
+  "Recategorize a merchant",
 ];
+
+const ACTION_CHIP_STYLES: Record<
+  AdvisorAction["status"],
+  { color: string; border: string; background: string; prefix: string }
+> = {
+  done: { color: "var(--green)", border: "#05966944", background: "#05966911", prefix: "✓" },
+  error: { color: "var(--red)", border: "#cc333344", background: "#cc333311", prefix: "✗" },
+  needs_confirmation: {
+    color: "var(--amber)",
+    border: "var(--border-amber)",
+    background: "var(--bg-amber)",
+    prefix: "?",
+  },
+};
 
 const ts = () =>
   new Date().toLocaleTimeString("en-US", {
@@ -112,6 +132,7 @@ const ts = () =>
   });
 
 export default function AIAdvisor() {
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialQuestion = searchParams.get("q");
   const sentInitialRef = useRef(false);
@@ -239,28 +260,36 @@ export default function AIAdvisor() {
       }));
 
     try {
-      let data;
+      let replyText: string;
+      let actions: AdvisorAction[] = [];
       if (selectedInsight) {
-        data = await sendInsightChat(
+        const data = await sendInsightChat(
           selectedInsight.id,
           selectedInsight.title,
           selectedInsight.detail,
           msg,
           history,
         );
+        replyText = data.response;
       } else {
-        data = await sendAIChat(msg, history);
+        const data = await sendAIChat(msg, history);
+        replyText = data.reply;
+        actions = data.actions ?? [];
       }
       const aiMsg: Message = {
         id: nextId.current++,
         role: "ai",
-        text: data.response,
+        text: replyText,
         timestamp: ts(),
+        ...(actions.length > 0 ? { actions } : {}),
       };
       if (selectedInsight) {
         setInsightMessages((prev) => [...prev, aiMsg]);
       } else {
         setGeneralMessages((prev) => [...prev, aiMsg]);
+        // Pages showing budgets/goals/bills/etc. should reflect any writes
+        // the advisor just made.
+        invalidateAfterAdvisorActions(queryClient, actions);
       }
     } catch {
       const errMsg: Message = {
@@ -1072,6 +1101,70 @@ export default function AIAdvisor() {
     );
   };
 
+  // ACTIONS block shown above an assistant reply that performed tool calls.
+  // Read-only lookups collapse into a single muted line; writes render as
+  // status-colored receipt chips.
+  const renderActions = (actions: AdvisorAction[]) => {
+    const reads = actions.filter((a) => a.read);
+    const writes = actions.filter((a) => !a.read);
+
+    return (
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "flex-start",
+          gap: "4px",
+          marginBottom: "6px",
+        }}
+      >
+        {reads.length > 0 && (
+          <div
+            style={{
+              fontSize: "11px",
+              color: "var(--text-muted)",
+              letterSpacing: "0.08em",
+            }}
+          >
+            LOOKED UP: {reads.length} {reads.length === 1 ? "QUERY" : "QUERIES"}
+          </div>
+        )}
+        {writes.map((action, i) => {
+          const chip = ACTION_CHIP_STYLES[action.status] ?? ACTION_CHIP_STYLES.error;
+          return (
+            <div
+              key={i}
+              style={{
+                fontSize: "11px",
+                letterSpacing: "0.08em",
+                padding: "3px 8px",
+                color: chip.color,
+                border: `1px solid ${chip.border}`,
+                background: chip.background,
+                textTransform: "uppercase",
+                lineHeight: "1.5",
+              }}
+            >
+              {chip.prefix} {action.summary}
+              {action.status === "needs_confirmation" && " — CONFIRM IN CHAT"}
+              {action.status === "error" && action.detail && (
+                <div
+                  style={{
+                    color: "var(--text-muted)",
+                    textTransform: "none",
+                    letterSpacing: "0.03em",
+                  }}
+                >
+                  {action.detail}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   const renderGeneralChat = () => (
     <>
       {/* Chat header */}
@@ -1091,7 +1184,8 @@ export default function AIAdvisor() {
       >
         <span>
           ASK ADVISOR // POWERED BY{" "}
-          <span style={{ color: "var(--amber)" }}>CLAUDE</span> · READS YOUR LIVE DATA
+          <span style={{ color: "var(--amber)" }}>CLAUDE</span> · READS YOUR LIVE DATA ·
+          CAN MANAGE BUDGETS, GOALS &amp; BILLS ON REQUEST
         </span>
         {reviewReady && (
           <button
@@ -1136,6 +1230,7 @@ export default function AIAdvisor() {
             >
               {msg.role === "ai" ? "AI ADVISOR" : "YOU"} · {msg.timestamp}
             </div>
+            {msg.role === "ai" && msg.actions && msg.actions.length > 0 && renderActions(msg.actions)}
             <div
               style={{
                 background: msg.role === "ai" ? "var(--bg-ai-msg)" : "var(--bg-active)",
