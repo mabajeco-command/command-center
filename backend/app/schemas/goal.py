@@ -11,6 +11,7 @@ class GoalCreate(BaseModel):
     target_amount: float = Field(..., gt=0)
     current_amount: float = Field(0, ge=0)
     target_date: Optional[_dt.date] = None
+    linked_account_id: Optional[int] = None
 
 
 class GoalUpdate(BaseModel):
@@ -21,6 +22,8 @@ class GoalUpdate(BaseModel):
     current_amount: Optional[float] = Field(None, ge=0)
     target_date: Optional[_dt.date] = None
     status: Optional[str] = Field(None, pattern="^(active|completed|paused)$")
+    # Explicit null unlinks (exclude_unset distinguishes "not sent" from null)
+    linked_account_id: Optional[int] = None
 
 
 class GoalOut(BaseModel):
@@ -35,5 +38,8 @@ class GoalOut(BaseModel):
     target_date: Optional[_dt.date]
     status: str
     progress_pct: float = 0.0
+    linked_account_id: Optional[int] = None
+    linked_account_name: Optional[str] = None
+    auto_tracked: bool = False
     created_at: _dt.datetime
     updated_at: _dt.datetime

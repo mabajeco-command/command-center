@@ -80,9 +80,10 @@ def build_financial_context(db: Session) -> dict:
         .scalar()
     ))
 
-    # Top spending categories
+    # Top spending categories — TRANSFER excluded: internal transfers are the
+    # user's own money moving between accounts, never spending.
     categories = (
-        txn_query.filter(Transaction.amount > 0, Transaction.category.isnot(None))
+        txn_query.filter(Transaction.amount > 0, Transaction.category.isnot(None), non_transfer)
         .with_entities(Transaction.category, func.sum(Transaction.amount))
         .group_by(Transaction.category)
         .order_by(func.sum(Transaction.amount).desc())
@@ -93,6 +94,13 @@ def build_financial_context(db: Session) -> dict:
         {"category": cat, "amount": round(float(amt), 2)}
         for cat, amt in categories
     ]
+
+    # Internal transfers this month (outgoing side only, to avoid double count)
+    transfers_moved = float(
+        txn_query.filter(Transaction.amount > 0, Transaction.category == "TRANSFER")
+        .with_entities(func.coalesce(func.sum(Transaction.amount), 0))
+        .scalar()
+    )
 
     # Goals
     goals = db.query(Goal).all()
@@ -146,8 +154,9 @@ def build_financial_context(db: Session) -> dict:
             "projected": projected,
         })
 
-    # Recurring transactions
-    recurring_items = detect_recurring(db)
+    # Recurring transactions — TRANSFER streams excluded from what feeds the
+    # AI: recurring transfers are savings/money movement, not bills.
+    recurring_items = [r for r in detect_recurring(db) if r["category"] != "TRANSFER"]
     recurring_summary = build_recurring_summary(recurring_items)
     recurring_list = []
     for r in recurring_items:
@@ -172,6 +181,7 @@ def build_financial_context(db: Session) -> dict:
         "cash_flow": round(total_income - total_spending, 2),
         "month": _dt.date.today().strftime("%B %Y"),
         "categories": categories_list,
+        "transfers_moved": round(transfers_moved, 2),
         "goals": goals_list,
         "liabilities": liabilities,
         "budgets": budgets_list,
@@ -243,7 +253,10 @@ Use their actual numbers. Never give generic advice.
 - Net Cash Flow: ${ctx['cash_flow']:+,.2f}
 
 ### Top Spending Categories
+(internal transfers excluded — they are not spending)
 {categories_str}
+
+Internal transfers (not spending): ${ctx.get('transfers_moved', 0):,.2f} moved between own accounts this month.
 
 ### Goals
 {goals_str}
@@ -265,11 +278,44 @@ Use their actual numbers. Never give generic advice.
 - Tone: direct, professional, like a trusted CFO
 - Flag EXCEEDED budgets as ALERT insights and WARNING budgets as WARN insights
 - Praise ON_TRACK budgets when cash flow is tight
+- TRANSFER activity is the user's own money moving between their own accounts.
+  It is NEVER spending and NEVER income — never frame transfers as an expense,
+  a cost, "eating" money, or a savings opportunity. If transfers are worth
+  mentioning at all, describe them neutrally as money moved between accounts.
 - Never say "I don't have access to" — you have everything above"""
+
+
+def _sanitize_insight_actions(insights: list) -> list:
+    """Strip invalid or non-whitelisted actions from insights (keep the
+    insight, drop the action) — a bad action from Claude must never 500."""
+    from app.services import advisor_tools
+
+    schema_by_tool = {t["name"]: t["input_schema"] for t in advisor_tools.TOOLS}
+    for insight in insights:
+        if not isinstance(insight, dict) or "action" not in insight:
+            continue
+        action = insight.get("action")
+        valid = (
+            isinstance(action, dict)
+            and action.get("tool") in advisor_tools.INSIGHT_ACTION_TOOLS
+            and isinstance(action.get("params"), dict)
+            and isinstance(action.get("label"), str)
+            and bool(action["label"].strip())
+        )
+        if valid:
+            required = schema_by_tool[action["tool"]].get("required", [])
+            valid = all(k in action["params"] for k in required)
+        if not valid:
+            if action is not None:
+                logger.warning("Stripping invalid insight action: %r", action)
+            insight.pop("action", None)
+    return insights
 
 
 def generate_insights(db: Session) -> list[dict]:
     """Call Claude to generate 6 financial insights from live data."""
+    from app.services import advisor_tools
+
     ctx = build_financial_context(db)
 
     if not ctx["accounts"]:
@@ -289,6 +335,12 @@ def generate_insights(db: Session) -> list[dict]:
 
     system = _build_system_prompt(ctx)
 
+    action_tool_schemas = json.dumps([
+        {"tool": t["name"], "description": t["description"], "params_schema": t["input_schema"]}
+        for t in advisor_tools.TOOLS
+        if t["name"] in advisor_tools.INSIGHT_ACTION_TOOLS
+    ])
+
     response = client.messages.create(
         model=MODEL,
         max_tokens=4096,
@@ -307,14 +359,24 @@ def generate_insights(db: Session) -> list[dict]:
                     "- subtitle: one sentence summary shown in the card\n"
                     "- detail: 3-5 sentence full explanation with specific numbers from the data\n"
                     '- key_numbers: array of 2-4 objects with { "label": string, "value": string (formatted with $ or %), "type": "positive" | "negative" | "neutral" }\n'
-                    "- opening_message: a conversational opener (2-3 sentences, references specific numbers, ends with a question to invite dialogue)\n\n"
+                    "- opening_message: a conversational opener (2-3 sentences, references specific numbers, ends with a question to invite dialogue)\n"
+                    '- action (OPTIONAL): a one-click fix the user can apply, shaped '
+                    '{ "tool": string, "params": object, "label": string }. '
+                    'label is a short imperative, e.g. "SET UP FOOD BUDGET $500/MO". '
+                    "Attach an action ONLY when a single concrete, non-destructive step "
+                    "directly fixes the insight — most insights should have NO action. "
+                    "The tool must be one of these, with params matching its schema "
+                    "exactly (use real ids/categories from the data above; never invent "
+                    "them):\n"
+                    f"{action_tool_schemas}\n\n"
                     "Example format:\n"
                     '[{"id":"insight_1","tag":"ALERT","priority":"HIGH",'
                     '"title":"Negative Net Worth",'
                     '"subtitle":"Your net worth is -$93,000 driven by auto loan",'
                     '"detail":"Your current net worth is -$93,000, driven entirely by...",'
                     '"key_numbers":[{"label":"Net Worth","value":"-$93,000","type":"negative"}],'
-                    '"opening_message":"Your net worth is currently -$93,000... What would you like to explore?"}]'
+                    '"opening_message":"Your net worth is currently -$93,000... What would you like to explore?",'
+                    '"action":{"tool":"create_budget","params":{"category":"FOOD","monthly_limit":500},"label":"SET UP FOOD BUDGET $500/MO"}}]'
                 ),
             }
         ],
@@ -330,7 +392,7 @@ def generate_insights(db: Session) -> list[dict]:
     try:
         insights = json.loads(text)
         if isinstance(insights, list):
-            return insights[:6]
+            return _sanitize_insight_actions(insights[:6])
     except json.JSONDecodeError:
         logger.warning("Failed to parse insights JSON from Claude response")
 
@@ -689,27 +751,39 @@ def generate_weekly_digest(db: Session) -> dict:
     today = _dt.date.today()
     week_start = today - _dt.timedelta(days=7)
 
-    # Weekly transactions
+    # Weekly transactions (personal accounts only)
     weekly_txns = (
         db.query(Transaction)
-        .filter(Transaction.date >= week_start, Transaction.date <= today, Transaction.pending == False)  # noqa: E712
+        .filter(
+            Transaction.date >= week_start,
+            Transaction.date <= today,
+            Transaction.pending == False,  # noqa: E712
+            personal_transactions_only(),
+        )
         .all()
     )
 
-    weekly_spending = sum(float(t.amount) for t in weekly_txns if t.amount and float(t.amount) > 0)
-    weekly_income = abs(sum(float(t.amount) for t in weekly_txns if t.amount and float(t.amount) < 0))
+    # Internal transfers are the user's own money moving — never spending/income
+    def _is_transfer(t) -> bool:
+        return (t.category or "") == "TRANSFER"
 
-    # Biggest transaction
-    biggest = max(weekly_txns, key=lambda t: abs(float(t.amount or 0)), default=None)
+    non_transfer_txns = [t for t in weekly_txns if not _is_transfer(t)]
+
+    weekly_spending = sum(float(t.amount) for t in non_transfer_txns if t.amount and float(t.amount) > 0)
+    weekly_income = abs(sum(float(t.amount) for t in non_transfer_txns if t.amount and float(t.amount) < 0))
+    weekly_transfers = sum(float(t.amount) for t in weekly_txns if _is_transfer(t) and t.amount and float(t.amount) > 0)
+
+    # Biggest transaction (transfers excluded)
+    biggest = max(non_transfer_txns, key=lambda t: abs(float(t.amount or 0)), default=None)
     biggest_info = {
         "name": biggest.name if biggest else "N/A",
         "amount": abs(float(biggest.amount)) if biggest else 0,
         "date": str(biggest.date) if biggest else None,
     } if biggest else {"name": "N/A", "amount": 0, "date": None}
 
-    # Weekly spending by category
+    # Weekly spending by category (transfers excluded)
     cat_spending = {}
-    for t in weekly_txns:
+    for t in non_transfer_txns:
         if t.amount and float(t.amount) > 0 and t.category:
             cat_spending[t.category] = cat_spending.get(t.category, 0) + float(t.amount)
 
@@ -779,6 +853,7 @@ def generate_weekly_digest(db: Session) -> dict:
         f"- Current net worth: ${ctx['net_worth']:,.2f}\n"
         f"- Weekly spending: ${weekly_spending:,.2f}\n"
         f"- Weekly income: ${weekly_income:,.2f}\n"
+        f"- Internal transfers (not spending): ${weekly_transfers:,.2f} moved between own accounts this week\n"
         f"- Biggest transaction: {biggest_info['name']} — ${biggest_info['amount']:,.2f} on {biggest_info['date']}\n"
         f"- Category spending: {json.dumps(cat_spending)}\n"
         f"- Budget performance: {json.dumps(weekly_budgets)}\n"

@@ -15,6 +15,7 @@ import {
   sendAIChat,
   sendInsightChat,
   analyzeScenario,
+  applyInsightAction,
   type AdvisorAction,
   type AIInsight,
   type ScenarioResponse,
@@ -136,6 +137,8 @@ export default function AIAdvisor() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialQuestion = searchParams.get("q");
   const sentInitialRef = useRef(false);
+  const askParam = searchParams.get("ask");
+  const sentAskRef = useRef(false);
 
   const [activeTab, setActiveTab] = useState<TabType>("insights");
   const [selectedInsight, setSelectedInsight] = useState<AIInsight | null>(null);
@@ -199,11 +202,57 @@ export default function AIAdvisor() {
     }
   }, [initialQuestion]);
 
+  // Auto-submit /advisor?ask=<text> into the general advisor chat exactly
+  // once (e.g. from the command palette), then strip the param.
+  useEffect(() => {
+    if (askParam && !sentAskRef.current) {
+      sentAskRef.current = true;
+      setActiveTab("insights");
+      setSelectedInsight(null);
+      setSelectedInsightIdx(null);
+      searchParams.delete("ask");
+      setSearchParams(searchParams, { replace: true });
+      // Slight delay to let the component fully mount
+      setTimeout(() => handleSend(askParam), 300);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askParam]);
+
+  // Per-insight one-click fix state, keyed by insight id.
+  const [applyState, setApplyState] = useState<
+    Record<string, { status: "pending" | "done" | "error"; summary?: string; detail?: string | null }>
+  >({});
+
+  const handleApplyAction = async (insight: AIInsight, key: string) => {
+    const action = insight.action;
+    if (!action) return;
+    const current = applyState[key];
+    if (current?.status === "pending" || current?.status === "done") return;
+    setApplyState((prev) => ({ ...prev, [key]: { status: "pending" } }));
+    try {
+      const res = await applyInsightAction({ tool: action.tool, params: action.params });
+      if (res.status === "done") {
+        setApplyState((prev) => ({ ...prev, [key]: { status: "done", summary: res.summary } }));
+        // Refresh the pages this fix touched (single synthetic action record).
+        invalidateAfterAdvisorActions(queryClient, [
+          { tool: res.tool, summary: res.summary, status: "done", detail: res.detail },
+        ]);
+      } else {
+        setApplyState((prev) => ({ ...prev, [key]: { status: "error", detail: res.detail } }));
+      }
+    } catch (err) {
+      const detail =
+        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? null;
+      setApplyState((prev) => ({ ...prev, [key]: { status: "error", detail } }));
+    }
+  };
+
   const refreshInsights = () => {
     // Clear selection when refreshing
     setSelectedInsight(null);
     setSelectedInsightIdx(null);
     setInsightMessages([]);
+    setApplyState({});
     insightsQuery.refetch();
   };
 
@@ -2033,6 +2082,76 @@ export default function AIAdvisor() {
                     >
                       {insight.subtitle}
                     </div>
+                    {insight.action && (() => {
+                      const applyKey = insight.id || String(idx);
+                      const state = applyState[applyKey];
+                      if (state?.status === "done") {
+                        return (
+                          <div
+                            style={{
+                              marginTop: "6px",
+                              fontSize: "11px",
+                              letterSpacing: "0.05em",
+                              padding: "3px 8px",
+                              color: "var(--green)",
+                              border: "1px solid #05966944",
+                              background: "#05966911",
+                              display: "inline-block",
+                              lineHeight: "1.4",
+                            }}
+                          >
+                            ✓ {state.summary}
+                          </div>
+                        );
+                      }
+                      return (
+                        <div style={{ marginTop: "6px" }}>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleApplyAction(insight, applyKey);
+                            }}
+                            disabled={state?.status === "pending"}
+                            style={{
+                              fontSize: "11px",
+                              letterSpacing: "0.08em",
+                              padding: "3px 8px",
+                              color:
+                                state?.status === "error" ? "var(--red)" : "var(--green)",
+                              border: `1px solid ${
+                                state?.status === "error" ? "#cc333344" : "var(--border-active)"
+                              }`,
+                              background: "transparent",
+                              cursor: state?.status === "pending" ? "wait" : "pointer",
+                              textAlign: "left",
+                            }}
+                            title={
+                              state?.status === "error" && state.detail
+                                ? state.detail
+                                : undefined
+                            }
+                          >
+                            {state?.status === "pending"
+                              ? "APPLYING..."
+                              : state?.status === "error"
+                              ? "✗ FAILED — RETRY"
+                              : `► ${insight.action.label}`}
+                          </button>
+                          {state?.status === "error" && state.detail && (
+                            <div
+                              style={{
+                                marginTop: "3px",
+                                fontSize: "11px",
+                                color: "var(--text-muted)",
+                                lineHeight: "1.4",
+                              }}
+                            >
+                              {state.detail}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 ))
               )}

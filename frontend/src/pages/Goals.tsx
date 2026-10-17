@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
-import { useGoals, useCreateGoal, useDeleteGoal } from "../hooks/useGoals";
+import { useQuery } from "@tanstack/react-query";
+import { useGoals, useCreateGoal, useUpdateGoal, useDeleteGoal } from "../hooks/useGoals";
 import { useBudgetSummary, useCreateBudget, useUpdateBudget, useDeleteBudget } from "../hooks/useBudgets";
 import { useBudgetCoach, useGenerateBudgetCoach } from "../hooks/useBudgetCoach";
 import { useNetworthCurrent } from "../hooks/useNetworth";
@@ -8,8 +9,8 @@ import {
   LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer,
   ReferenceLine, Area, ComposedChart,
 } from "recharts";
-import type { Goal, BudgetItem, RetirementProjection } from "../services/api";
-import { getRetirementProjection, getRetirementAIAnalysis, getAccountSummary } from "../services/api";
+import type { Goal, BudgetItem, RetirementProjection, AccountDetail } from "../services/api";
+import { getRetirementProjection, getRetirementAIAnalysis, getAccountSummary, getAccounts } from "../services/api";
 import { CATEGORIES } from "../lib/categories";
 
 const fmt = (n: number) =>
@@ -50,7 +51,7 @@ const STATUS_COLOR: Record<string, string> = {
 
 export default function Goals() {
   const [tab, setTab] = useState<"goals" | "budgets" | "retirement">("goals");
-  const [newGoal, setNewGoal] = useState({ name: "", target_amount: "", target_date: "", goal_type: "savings" });
+  const [newGoal, setNewGoal] = useState({ name: "", target_amount: "", target_date: "", goal_type: "savings", linked_account_id: "" });
   const [newBudget, setNewBudget] = useState({ category: "", monthly_limit: "" });
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -77,8 +78,52 @@ export default function Goals() {
 
   const goals = useGoals();
   const createGoal = useCreateGoal();
+  const updateGoalMut = useUpdateGoal();
   const deleteGoalMut = useDeleteGoal();
   const networth = useNetworthCurrent();
+
+  // Accounts for the "TRACK FROM ACCOUNT" selects (same key as Accounts page).
+  const accountsQuery = useQuery({ queryKey: ["accounts"], queryFn: getAccounts });
+  const accounts: AccountDetail[] = accountsQuery.data ?? [];
+
+  // Per-card edit state (TRACK FROM ACCOUNT + manual progress)
+  const [editingGoalId, setEditingGoalId] = useState<number | null>(null);
+  const [editGoalLink, setEditGoalLink] = useState(""); // "" = MANUAL
+  const [editGoalAmount, setEditGoalAmount] = useState("");
+  const [editGoalError, setEditGoalError] = useState("");
+
+  const startGoalEdit = (g: Goal) => {
+    setEditingGoalId(g.id);
+    setEditGoalLink(g.linked_account_id != null ? String(g.linked_account_id) : "");
+    setEditGoalAmount("");
+    setEditGoalError("");
+  };
+
+  const saveGoalEdit = (g: Goal) => {
+    const newLink = editGoalLink === "" ? null : parseInt(editGoalLink, 10);
+    const data: Partial<Goal> = {};
+    if (newLink !== (g.linked_account_id ?? null)) data.linked_account_id = newLink;
+    // Manual progress only applies when the goal ends up unlinked.
+    if (newLink === null && editGoalAmount.trim() !== "") {
+      data.current_amount = parseFloat(editGoalAmount);
+    }
+    if (Object.keys(data).length === 0) {
+      setEditingGoalId(null);
+      return;
+    }
+    setEditGoalError("");
+    updateGoalMut.mutate(
+      { id: g.id, data },
+      {
+        onSuccess: () => setEditingGoalId(null),
+        onError: (err) => {
+          const detail = (err as { response?: { data?: { detail?: string } } })
+            ?.response?.data?.detail;
+          setEditGoalError(detail || "FAILED TO UPDATE GOAL");
+        },
+      },
+    );
+  };
   const budgetSummary = useBudgetSummary();
   const createBudgetMut = useCreateBudget();
   const updateBudgetMut = useUpdateBudget();
@@ -272,6 +317,8 @@ export default function Goals() {
               const pct = Math.min(g.progress_pct, 100);
               const remaining = g.target_amount - g.current_amount;
               const isConfirming = confirmDeleteId === g.id;
+              const isEditingGoal = editingGoalId === g.id;
+              const editLinkIsAccount = editGoalLink !== "";
               return (
                 <div
                   key={g.id}
@@ -282,28 +329,44 @@ export default function Goals() {
                     position: "relative",
                   }}
                 >
-                  {/* Delete button */}
+                  {/* Edit + delete buttons */}
                   {!isConfirming && (
-                    <button
-                      onClick={() => setConfirmDeleteId(g.id)}
-                      style={{
-                        position: "absolute",
-                        top: "8px",
-                        right: "10px",
-                        fontSize: "11px",
-                        color: "var(--red)",
-                        background: "transparent",
-                        border: "1px solid var(--border-red)",
-                        padding: "1px 6px",
-                        cursor: "pointer",
-                        letterSpacing: "0.05em",
-                        opacity: 0.7,
-                      }}
-                      onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
-                      onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.7")}
-                    >
-                      ×
-                    </button>
+                    <div style={{ position: "absolute", top: "8px", right: "10px", display: "flex", gap: "6px" }}>
+                      <button
+                        onClick={() => (isEditingGoal ? setEditingGoalId(null) : startGoalEdit(g))}
+                        style={{
+                          fontSize: "11px",
+                          color: "var(--text-muted)",
+                          background: "transparent",
+                          border: "1px solid var(--border-default)",
+                          padding: "1px 6px",
+                          cursor: "pointer",
+                          letterSpacing: "0.05em",
+                          opacity: 0.7,
+                        }}
+                        onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
+                        onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.7")}
+                      >
+                        {isEditingGoal ? "CANCEL" : "EDIT"}
+                      </button>
+                      <button
+                        onClick={() => setConfirmDeleteId(g.id)}
+                        style={{
+                          fontSize: "11px",
+                          color: "var(--red)",
+                          background: "transparent",
+                          border: "1px solid var(--border-red)",
+                          padding: "1px 6px",
+                          cursor: "pointer",
+                          letterSpacing: "0.05em",
+                          opacity: 0.7,
+                        }}
+                        onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
+                        onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.7")}
+                      >
+                        ×
+                      </button>
+                    </div>
                   )}
 
                   {/* Inline delete confirmation */}
@@ -354,7 +417,7 @@ export default function Goals() {
                     </div>
                   )}
 
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px", paddingRight: isConfirming ? "160px" : "24px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px", paddingRight: isConfirming ? "160px" : "96px" }}>
                     <span
                       style={{
                         fontSize: "11px",
@@ -370,7 +433,22 @@ export default function Goals() {
                       {status.label}
                     </span>
                   </div>
-                  <div style={{ fontSize: "13px", color: "var(--text-primary)", marginBottom: "8px" }}>{g.name}</div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px", flexWrap: "wrap" }}>
+                    <span style={{ fontSize: "13px", color: "var(--text-primary)" }}>{g.name}</span>
+                    {g.auto_tracked && (
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          padding: "1px 6px",
+                          color: "var(--green)",
+                          border: "1px solid var(--border-active)",
+                          letterSpacing: "0.08em",
+                        }}
+                      >
+                        AUTO · TRACKS {(g.linked_account_name || "ACCOUNT").toUpperCase()}
+                      </span>
+                    )}
+                  </div>
                   <div style={{ display: "flex", alignItems: "baseline", gap: "8px", marginBottom: "6px" }}>
                     <span style={{ fontSize: "28px", color: typeStyle.text }}>{g.progress_pct.toFixed(0)}%</span>
                     <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
@@ -389,6 +467,60 @@ export default function Goals() {
                       </span>
                     )}
                   </div>
+
+                  {/* Inline edit: account linking + manual progress */}
+                  {isEditingGoal && (
+                    <div style={{ marginTop: "10px", paddingTop: "8px", borderTop: "1px solid var(--border-subtle)" }}>
+                      <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "2px" }}>
+                        TRACK FROM ACCOUNT
+                      </div>
+                      <select
+                        value={editGoalLink}
+                        onChange={(e) => {
+                          setEditGoalLink(e.target.value);
+                          setEditGoalError("");
+                        }}
+                        style={{ ...inputStyle, marginBottom: "6px" }}
+                      >
+                        <option value="">MANUAL</option>
+                        {accounts.map((a) => (
+                          <option key={a.id} value={String(a.id)}>
+                            {a.name.toUpperCase()}
+                          </option>
+                        ))}
+                      </select>
+                      {editLinkIsAccount ? (
+                        <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "6px", lineHeight: "1.5" }}>
+                          PROGRESS SYNCS FROM THE ACCOUNT BALANCE — MANUAL UPDATES ARE DISABLED. UNLINK (MANUAL) TO EDIT PROGRESS.
+                        </div>
+                      ) : (
+                        <>
+                          <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "2px" }}>
+                            UPDATE PROGRESS
+                          </div>
+                          <input
+                            type="number"
+                            placeholder={`CURRENT: ${fmt(g.current_amount)}`}
+                            value={editGoalAmount}
+                            onChange={(e) => setEditGoalAmount(e.target.value)}
+                            style={{ ...inputStyle, marginBottom: "6px" }}
+                          />
+                        </>
+                      )}
+                      <button
+                        onClick={() => saveGoalEdit(g)}
+                        disabled={updateGoalMut.isPending}
+                        style={btnStyle}
+                      >
+                        {updateGoalMut.isPending ? "SAVING..." : "SAVE"}
+                      </button>
+                      {editGoalError && (
+                        <div style={{ fontSize: "11px", color: "var(--red)", marginTop: "4px", lineHeight: "1.5" }}>
+                          {editGoalError}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -475,18 +607,40 @@ export default function Goals() {
                 <option value="investment">INVESTMENT</option>
                 <option value="emergency_fund">EMERGENCY FUND</option>
               </select>
+              <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "2px" }}>
+                TRACK FROM ACCOUNT
+              </div>
+              <select
+                value={newGoal.linked_account_id}
+                onChange={(e) => setNewGoal({ ...newGoal, linked_account_id: e.target.value })}
+                style={{ ...inputStyle, marginBottom: "6px" }}
+              >
+                <option value="">MANUAL</option>
+                {accounts.map((a) => (
+                  <option key={a.id} value={String(a.id)}>
+                    {a.name.toUpperCase()}
+                  </option>
+                ))}
+              </select>
               <button
                 onClick={() => {
                   if (!newGoal.name || !newGoal.target_amount) return;
-                  const data: { name: string; goal_type: string; target_amount: number; target_date?: string } = {
+                  const data: {
+                    name: string;
+                    goal_type: string;
+                    target_amount: number;
+                    target_date?: string;
+                    linked_account_id?: number;
+                  } = {
                     name: newGoal.name,
                     goal_type: newGoal.goal_type,
                     target_amount: parseFloat(newGoal.target_amount),
                   };
                   if (newGoal.target_date) data.target_date = newGoal.target_date;
+                  if (newGoal.linked_account_id) data.linked_account_id = parseInt(newGoal.linked_account_id, 10);
                   createGoal.mutate(data, {
                     onSuccess: () => {
-                      setNewGoal({ name: "", target_amount: "", target_date: "", goal_type: "savings" });
+                      setNewGoal({ name: "", target_amount: "", target_date: "", goal_type: "savings", linked_account_id: "" });
                     },
                   });
                 }}

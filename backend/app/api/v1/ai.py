@@ -36,6 +36,13 @@ class KeyNumber(BaseModel):
     type: str  # positive | negative | neutral
 
 
+class InsightAction(BaseModel):
+    """One-click fix attached to an insight — whitelisted advisor tool call."""
+    tool: str
+    params: dict = {}
+    label: str
+
+
 class InsightItem(BaseModel):
     id: str = "insight"
     tag: str = "INFO"
@@ -45,6 +52,7 @@ class InsightItem(BaseModel):
     detail: str = ""
     key_numbers: list[KeyNumber] = []
     opening_message: str = ""
+    action: Optional[InsightAction] = None
 
 
 class InsightsResponse(BaseModel):
@@ -119,6 +127,34 @@ def get_insights(db: Session = Depends(get_db)):
         insights=items,
         generated_at=_dt.datetime.now(_dt.timezone.utc).isoformat(),
     )
+
+
+class ApplyInsightActionRequest(BaseModel):
+    tool: str
+    params: dict = {}
+
+
+@router.post("/insights/apply", response_model=ChatAction)
+def apply_insight_action(body: ApplyInsightActionRequest, db: Session = Depends(get_db)):
+    """Execute a one-click insight action through the advisor tool executor.
+
+    Only the non-destructive INSIGHT_ACTION_TOOLS whitelist is allowed here —
+    anything else is rejected before execution."""
+    from app.services import advisor_tools
+
+    tool = (body.tool or "").strip()
+    if tool not in advisor_tools.INSIGHT_ACTION_TOOLS:
+        known = {t["name"] for t in advisor_tools.TOOLS}
+        if tool in known:
+            raise HTTPException(
+                status_code=403,
+                detail=f"Tool '{tool}' is not allowed as an insight action.",
+            )
+        raise HTTPException(status_code=400, detail=f"Unknown tool '{tool}'.")
+
+    logger.info("Applying insight action: %s %s", tool, body.params)
+    _result, action = advisor_tools.execute_tool(db, tool, body.params or {})
+    return ChatAction(**action)
 
 
 @router.post("/chat", response_model=ChatActionResponse)

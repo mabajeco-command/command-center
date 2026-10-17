@@ -61,6 +61,13 @@ READ_TOOLS = {
     "list_accounts",
 }
 
+# One-click fix-it insights: the only tools an insight "action" may carry and
+# that POST /ai/insights/apply will execute. All non-destructive.
+INSIGHT_ACTION_TOOLS = {
+    "create_budget", "update_budget", "create_goal", "update_goal",
+    "create_bill", "trigger_sync", "take_net_worth_snapshot",
+}
+
 
 # ── Tool schemas (Anthropic format) ──────────────────────────────────
 
@@ -134,7 +141,11 @@ TOOLS: list[dict] = [
     },
     {
         "name": "create_goal",
-        "description": "Create a financial goal.",
+        "description": (
+            "Create a financial goal. Optionally link it to an account "
+            "(linked_account_id from list_accounts) so its current amount "
+            "auto-tracks that account's live balance."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
@@ -142,13 +153,26 @@ TOOLS: list[dict] = [
                 "target_amount": {"type": "number", "description": "Target amount in dollars (> 0)"},
                 "goal_type": {"type": "string", "enum": GOAL_TYPES, "description": "Goal type (default savings)"},
                 "target_date": {"type": "string", "description": "Optional target date, YYYY-MM-DD"},
+                "linked_account_id": {
+                    "type": ["integer", "null"],
+                    "description": (
+                        "Optional account id (from list_accounts) to auto-track this "
+                        "goal from — progress then mirrors that account's balance."
+                    ),
+                },
             },
             "required": ["name", "target_amount"],
         },
     },
     {
         "name": "update_goal",
-        "description": "Update an existing goal's target amount, current amount, status, or target date.",
+        "description": (
+            "Update an existing goal's target amount, current amount, status, "
+            "target date, or linked account. Pass linked_account_id (from "
+            "list_accounts) to auto-track the goal from that account's balance, "
+            "or null to unlink it. current_amount cannot be set manually while "
+            "a goal is linked (it is auto-tracked)."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
@@ -157,6 +181,13 @@ TOOLS: list[dict] = [
                 "current_amount": {"type": "number"},
                 "status": {"type": "string", "enum": GOAL_STATUSES},
                 "target_date": {"type": "string", "description": "YYYY-MM-DD"},
+                "linked_account_id": {
+                    "type": ["integer", "null"],
+                    "description": (
+                        "Account id to auto-track this goal from (from "
+                        "list_accounts), or null to unlink and track manually."
+                    ),
+                },
             },
             "required": ["goal_id"],
         },
@@ -406,6 +437,9 @@ def _list_goals(db: Session, args: dict) -> dict:
                 "progress_pct": g.progress_pct,
                 "status": g.status,
                 "target_date": g.target_date.isoformat() if g.target_date else None,
+                "linked_account_id": g.linked_account_id,
+                "linked_account_name": g.linked_account_name,
+                "auto_tracked": g.auto_tracked,
             }
             for g in goals
         ]
@@ -470,12 +504,14 @@ def _create_goal(db: Session, args: dict) -> dict:
     goal_type = (args.get("goal_type") or "savings").strip().lower()
     if goal_type not in GOAL_TYPES:
         raise ValueError(f"goal_type must be one of {', '.join(GOAL_TYPES)}")
+    linked_account_id = args.get("linked_account_id")
     out = goals_api.create_goal(
         GoalCreate(
             name=args["name"],
             goal_type=goal_type,
             target_amount=float(args["target_amount"]),
             target_date=_parse_date(args.get("target_date"), "target_date"),
+            linked_account_id=int(linked_account_id) if linked_account_id is not None else None,
         ),
         db=db,
     )
@@ -484,7 +520,10 @@ def _create_goal(db: Session, args: dict) -> dict:
         "goal": {"id": out.id, "name": out.name, "goal_type": out.goal_type,
                  "target_amount": float(out.target_amount),
                  "current_amount": float(out.current_amount), "status": out.status,
-                 "target_date": out.target_date.isoformat() if out.target_date else None},
+                 "target_date": out.target_date.isoformat() if out.target_date else None,
+                 "linked_account_id": out.linked_account_id,
+                 "linked_account_name": out.linked_account_name,
+                 "auto_tracked": out.auto_tracked},
     }
 
 
@@ -501,8 +540,15 @@ def _update_goal(db: Session, args: dict) -> dict:
         fields["status"] = status
     if args.get("target_date") is not None:
         fields["target_date"] = _parse_date(args["target_date"], "target_date")
+    if "linked_account_id" in args:
+        # Explicit null unlinks the goal from its account
+        link = args["linked_account_id"]
+        fields["linked_account_id"] = int(link) if link is not None else None
     if not fields:
-        raise ValueError("No fields to update — pass target_amount, current_amount, status, or target_date")
+        raise ValueError(
+            "No fields to update — pass target_amount, current_amount, status, "
+            "target_date, or linked_account_id"
+        )
     out = goals_api.update_goal(int(args["goal_id"]), GoalUpdate(**fields), db=db)
     return {
         "updated": True,
@@ -511,7 +557,10 @@ def _update_goal(db: Session, args: dict) -> dict:
                  "target_amount": float(out.target_amount),
                  "current_amount": float(out.current_amount),
                  "progress_pct": out.progress_pct, "status": out.status,
-                 "target_date": out.target_date.isoformat() if out.target_date else None},
+                 "target_date": out.target_date.isoformat() if out.target_date else None,
+                 "linked_account_id": out.linked_account_id,
+                 "linked_account_name": out.linked_account_name,
+                 "auto_tracked": out.auto_tracked},
     }
 
 
@@ -760,11 +809,13 @@ def _summarize(name: str, args: dict, result: dict) -> str:
                 f"{_money(result['previous_monthly_limit'])}/mo → {_money(b['monthly_limit'])}/mo")
     if name == "create_goal":
         g = result["goal"]
-        return f"CREATED GOAL: '{g['name']}' target {_money(g['target_amount'])}"
+        linked = f" — auto-tracked from {g['linked_account_name']}" if g.get("linked_account_name") else ""
+        return f"CREATED GOAL: '{g['name']}' target {_money(g['target_amount'])}{linked}"
     if name == "update_goal":
         g = result["goal"]
+        linked = f", auto-tracked from {g['linked_account_name']}" if g.get("linked_account_name") else ""
         return (f"UPDATED GOAL: '{g['name']}' ({', '.join(result['changed_fields'])}) — "
-                f"{_money(g['current_amount'])} of {_money(g['target_amount'])}, {g['status']}")
+                f"{_money(g['current_amount'])} of {_money(g['target_amount'])}, {g['status']}{linked}")
     if name == "set_transaction_category":
         t = result["transaction"]
         return (f"RECATEGORIZED TRANSACTION #{t['id']}: '{t['name']}' "

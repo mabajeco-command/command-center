@@ -149,6 +149,9 @@ export interface Goal {
   target_date: string | null;
   status: string;
   progress_pct: number;
+  linked_account_id: number | null;
+  linked_account_name: string | null;
+  auto_tracked: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -462,8 +465,11 @@ export const createGoal = (data: {
   target_amount: number;
   target_date?: string;
   description?: string;
+  linked_account_id?: number | null;
 }) => api.post<Goal>("/goals", data).then((r) => r.data);
 
+// `linked_account_id: null` unlinks the goal (back to manual tracking).
+// Manual `current_amount` updates on an auto-tracked goal return a 400.
 export const updateGoal = (id: number, data: Partial<Goal>) =>
   api.patch<Goal>(`/goals/${id}`, data).then((r) => r.data);
 
@@ -508,11 +514,63 @@ export const updateBill = (id: number, data: { name?: string; amount?: number | 
 export const deleteBill = (id: number) =>
   api.delete(`/bills/${id}`);
 
+// Subscriptions (auto-detected recurring charges)
+export interface SubscriptionPriceChange {
+  from: number;
+  to: number;
+  pct: number;
+}
+
+export interface SubscriptionHistoryPoint {
+  date: string;
+  amount: number;
+}
+
+export interface Subscription {
+  name: string;
+  category: string;
+  cadence: string;
+  current_amount: number;
+  previous_amount: number;
+  price_change: SubscriptionPriceChange | null;
+  is_new: boolean;
+  first_seen: string;
+  last_charged: string;
+  times_charged: number;
+  monthly_cost_estimate: number;
+  annual_cost_estimate: number;
+  history: SubscriptionHistoryPoint[];
+}
+
+export interface SubscriptionTotals {
+  monthly: number;
+  annual: number;
+  count: number;
+  price_increases: number;
+  new_count: number;
+}
+
+export interface SubscriptionsResponse {
+  subscriptions: Subscription[];
+  totals: SubscriptionTotals;
+}
+
+export const getSubscriptions = () =>
+  api.get<SubscriptionsResponse>("/subscriptions").then((r) => r.data);
+
 // AI Advisor
 export interface AIKeyNumber {
   label: string;
   value: string;
   type: "positive" | "negative" | "neutral";
+}
+
+// One-click fix the advisor suggests alongside an insight. Never
+// auto-applied — the user must click the apply button.
+export interface InsightAction {
+  tool: string;
+  params: Record<string, unknown>;
+  label: string;
 }
 
 export interface AIInsight {
@@ -524,6 +582,7 @@ export interface AIInsight {
   detail: string;
   key_numbers: AIKeyNumber[];
   opening_message: string;
+  action?: InsightAction | null;
 }
 
 export interface AIInsightsResponse {
@@ -554,6 +613,16 @@ export interface AdvisorChatResponse {
 
 export const getAIInsights = () =>
   api.post<AIInsightsResponse>("/ai/insights").then((r) => r.data);
+
+export interface InsightApplyResult {
+  tool: string;
+  summary: string;
+  status: "done" | "error";
+  detail: string | null;
+}
+
+export const applyInsightAction = (data: { tool: string; params: Record<string, unknown> }) =>
+  api.post<InsightApplyResult>("/ai/insights/apply", data).then((r) => r.data);
 
 export const sendAIChat = (message: string, history: { role: string; content: string }[]) =>
   api.post<AdvisorChatResponse>("/ai/chat", { message, history }).then((r) => {

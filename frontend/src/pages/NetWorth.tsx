@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   XAxis,
   YAxis,
@@ -7,8 +7,11 @@ import {
   Area,
   AreaChart,
   Tooltip,
+  ReferenceDot,
 } from "recharts";
+import { useQuery } from "@tanstack/react-query";
 import { useNetworthCurrent, useNetworthHistory, useSnapshot, useMilestones } from "../hooks/useNetworth";
+import { getTransactions } from "../services/api";
 import { useNavigate } from "react-router-dom";
 
 const fmt = (n: number) =>
@@ -20,6 +23,86 @@ const fmt = (n: number) =>
   }).format(n);
 
 const PERIODS = ["7d", "30d", "90d", "1y", "all"] as const;
+
+// ── Chart annotations ──────────────────────────────────────────────
+
+type EventType = "payday" | "housing" | "transfer";
+
+interface ChartEvent {
+  type: EventType;
+  name: string;
+  amount: number; // raw tx amount (negative = money in)
+  dateKey: string; // formatted date matching the chart's x-axis keys
+  value: number; // net worth value at that date
+}
+
+const EVENT_COLORS: Record<EventType, string> = {
+  payday: "var(--green)",
+  housing: "var(--amber)",
+  transfer: "var(--text-muted)",
+};
+
+// Same formatting the chart uses for its x-axis keys
+const toDateKey = (d: string) =>
+  new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+function classifyEvent(category: string | null, amount: number): EventType | null {
+  const cat = (category ?? "").toUpperCase();
+  if (cat === "INCOME") return "payday";
+  if (cat === "HOUSING" && amount > 500) return "housing";
+  if (cat === "TRANSFER" && Math.abs(amount) >= 500) return "transfer";
+  if (amount < -1000) return "payday";
+  return null;
+}
+
+function eventTooltipLine(ev: ChartEvent): { text: string; color: string } {
+  const abs = fmt(Math.abs(ev.amount));
+  if (ev.type === "payday") {
+    return { text: `PAYDAY: ${ev.name.toUpperCase()} +${abs}`, color: "var(--green)" };
+  }
+  if (ev.type === "housing") {
+    return { text: `RENT: ${ev.name.toUpperCase()} -${abs}`, color: "var(--amber)" };
+  }
+  return { text: `TRANSFER: ${abs} MOVED`, color: "var(--text-muted)" };
+}
+
+function AnnotatedTooltip({
+  active,
+  payload,
+  label,
+  eventsByDate,
+}: {
+  active?: boolean;
+  payload?: { value?: number | string }[];
+  label?: string;
+  eventsByDate: Map<string, ChartEvent[]>;
+}) {
+  if (!active || !payload || payload.length === 0) return null;
+  const dayEvents = (label && eventsByDate.get(label)) || [];
+  return (
+    <div
+      style={{
+        backgroundColor: "var(--bg-dropdown)",
+        border: "1px solid var(--border-default)",
+        fontSize: "11px",
+        padding: "8px 10px",
+      }}
+    >
+      <div style={{ color: "var(--text-muted)", marginBottom: "2px" }}>{label}</div>
+      <div style={{ color: "var(--text-primary)" }}>
+        NET WORTH : {fmt(Number(payload[0].value ?? 0))}
+      </div>
+      {dayEvents.map((ev, i) => {
+        const line = eventTooltipLine(ev);
+        return (
+          <div key={i} style={{ color: line.color, marginTop: "2px" }}>
+            {line.text}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function NetWorth() {
   const [period, setPeriod] = useState<string>("30d");
@@ -47,6 +130,54 @@ export default function NetWorth() {
     }),
     value: s.net_worth,
   }));
+
+  // ── Annotations: significant transactions over the chart window ──
+  const [annotationsOn, setAnnotationsOn] = useState(true);
+  const windowStart =
+    history.data && history.data.length > 0 ? history.data[0].date.slice(0, 10) : null;
+  const today = new Date().toISOString().slice(0, 10);
+
+  const eventsQuery = useQuery({
+    queryKey: ["networth-annotations", windowStart, today],
+    queryFn: () =>
+      getTransactions({ limit: 200, start_date: windowStart!, end_date: today }),
+    enabled: !!windowStart,
+    staleTime: 60_000,
+  });
+
+  const { chartEvents, eventsByDate } = useMemo(() => {
+    const byDate = new Map<string, ChartEvent[]>();
+    const valueByDate = new Map<string, number>();
+    for (const p of chartData) valueByDate.set(p.date, p.value);
+
+    const candidates: ChartEvent[] = [];
+    for (const tx of eventsQuery.data?.items ?? []) {
+      const type = classifyEvent(tx.category, tx.amount);
+      if (!type) continue;
+      const dateKey = toDateKey(tx.date);
+      const value = valueByDate.get(dateKey);
+      if (value === undefined) continue; // date not on the chart
+      candidates.push({
+        type,
+        name: tx.merchant_name || tx.name,
+        amount: tx.amount,
+        dateKey,
+        value,
+      });
+    }
+
+    // Keep the chart clean: top 12 by magnitude
+    candidates.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
+    const kept = candidates.slice(0, 12);
+    for (const ev of kept) {
+      const arr = byDate.get(ev.dateKey);
+      if (arr) arr.push(ev);
+      else byDate.set(ev.dateKey, [ev]);
+    }
+    return { chartEvents: kept, eventsByDate: byDate };
+    // chartData is rebuilt each render; depend on its source instead
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eventsQuery.data, history.data]);
 
   const change =
     history.data && history.data.length >= 2
@@ -187,13 +318,7 @@ export default function NetWorth() {
                 />
                 <Tooltip
                   cursor={{ stroke: "var(--border-default)", strokeDasharray: "4 4" }}
-                  contentStyle={{
-                    backgroundColor: "var(--bg-dropdown)",
-                    border: "1px solid var(--border-default)",
-                    fontSize: "11px",
-                  }}
-                  labelStyle={{ color: "var(--text-muted)" }}
-                  formatter={(value: number) => [fmt(value), "NET WORTH"]}
+                  content={<AnnotatedTooltip eventsByDate={annotationsOn ? eventsByDate : new Map()} />}
                 />
                 <Area
                   type="monotone"
@@ -204,6 +329,19 @@ export default function NetWorth() {
                   dot={false}
                   activeDot={{ r: 2.5, fill: "var(--green)" }}
                 />
+                {annotationsOn &&
+                  chartEvents.map((ev, i) => (
+                    <ReferenceDot
+                      key={`${ev.dateKey}-${ev.type}-${i}`}
+                      x={ev.dateKey}
+                      y={ev.value}
+                      r={3.5}
+                      fill={EVENT_COLORS[ev.type]}
+                      stroke="var(--bg-page)"
+                      strokeWidth={1}
+                      isFront
+                    />
+                  ))}
               </AreaChart>
             </ResponsiveContainer>
           ) : (
@@ -218,6 +356,47 @@ export default function NetWorth() {
               }}
             >
               NO HISTORY DATA — TAKE A SNAPSHOT TO START TRACKING
+            </div>
+          )}
+
+          {/* Annotation legend + toggle */}
+          {chartData.length > 0 && (
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                padding: "4px 16px 0",
+                fontSize: "10px",
+                letterSpacing: "0.1em",
+                color: "var(--text-muted)",
+              }}
+            >
+              <div style={{ display: "flex", gap: "12px", opacity: annotationsOn ? 1 : 0.4 }}>
+                <span>
+                  <span style={{ color: "var(--green)" }}>●</span> PAYDAY
+                </span>
+                <span>
+                  <span style={{ color: "var(--amber)" }}>●</span> HOUSING
+                </span>
+                <span>
+                  <span style={{ color: "var(--text-muted)" }}>●</span> TRANSFER
+                </span>
+              </div>
+              <button
+                onClick={() => setAnnotationsOn((v) => !v)}
+                style={{
+                  fontSize: "10px",
+                  letterSpacing: "0.1em",
+                  padding: "2px 8px",
+                  color: annotationsOn ? "var(--green)" : "var(--text-muted)",
+                  border: "1px solid var(--border-default)",
+                  background: "transparent",
+                  cursor: "pointer",
+                }}
+              >
+                ANNOTATIONS {annotationsOn ? "ON" : "OFF"}
+              </button>
             </div>
           )}
         </div>

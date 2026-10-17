@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTransactions, useUpdateTransaction, useRecurringTransactions } from "../hooks/useTransactions";
 import { useNetworthCurrent } from "../hooks/useNetworth";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import type { Transaction, RecurringItem } from "../services/api";
 import { getAccounts } from "../services/api";
 import { CATEGORIES, getCategoryStyle } from "../lib/categories";
@@ -54,9 +54,19 @@ export default function Transactions() {
   const [tab, setTab] = useState<"transactions" | "recurring">("transactions");
   const [filter, setFilter] = useState<"all" | "income" | "expenses">("all");
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
+  // Seed search from ?search= (e.g. the Cmd+K palette), then own it locally
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialSearch = searchParams.get("search") ?? "";
+  const [searchInput, setSearchInput] = useState(initialSearch);
+  const [search, setSearch] = useState(initialSearch);
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    if (searchParams.has("search")) {
+      setSearchParams({}, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Debounce search by 300ms
   useEffect(() => {
