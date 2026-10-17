@@ -126,9 +126,9 @@ const ACTION_CHIP_STYLES: Record<
 
 const ts = () =>
   new Date().toLocaleTimeString("en-US", {
-    hour: "2-digit",
+    hour: "numeric",
     minute: "2-digit",
-    hour12: false,
+    hour12: true,
   });
 
 export default function AIAdvisor() {
