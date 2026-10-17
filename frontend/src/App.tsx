@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Layout from "./components/Layout";
+import CommandPalette from "./components/CommandPalette";
 import Dashboard from "./pages/Dashboard";
 import Accounts from "./pages/Accounts";
 import Transactions from "./pages/Transactions";
@@ -14,6 +15,7 @@ import SettingsPage from "./pages/SettingsPage";
 export default function App() {
   return (
     <BrowserRouter>
+      <CommandPalette />
       <Routes>
         <Route element={<Layout />}>
           <Route path="/" element={<Dashboard />} />

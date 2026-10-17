@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import type { Bill } from "../services/api";
+import type { Bill, Subscription } from "../services/api";
 import { createBill } from "../services/api";
 import { useBills, useCreateBill, useUpdateBill, useDeleteBill } from "../hooks/useBills";
+import { useSubscriptions } from "../hooks/useSubscriptions";
 import { fmtCurrency } from "../lib/format";
 
 const LEGACY_STORAGE_KEY = "command-center-bills";
@@ -13,6 +14,7 @@ interface LegacyBill {
 }
 
 export default function Bills() {
+  const [tab, setTab] = useState<"bills" | "subscriptions">("bills");
   const billsQuery = useBills();
   const createMut = useCreateBill();
   const updateMut = useUpdateBill();
@@ -124,7 +126,39 @@ export default function Bills() {
     cursor: "pointer",
   };
 
+  const tabStyle = (active: boolean): React.CSSProperties => ({
+    fontSize: "12px",
+    letterSpacing: "0.15em",
+    color: active ? "var(--text-primary)" : "var(--text-muted)",
+    cursor: "pointer",
+    borderBottom: active ? "2px solid var(--green)" : "2px solid transparent",
+    paddingBottom: "2px",
+  });
+
   return (
+    <div>
+      {/* Sub-tabs: BILLS | SUBSCRIPTIONS */}
+      <div
+        style={{
+          padding: "8px 16px",
+          borderBottom: "1px solid var(--border-default)",
+          display: "flex",
+          gap: "16px",
+          alignItems: "center",
+        }}
+      >
+        <span onClick={() => setTab("bills")} style={tabStyle(tab === "bills")}>
+          BILLS
+        </span>
+        <span style={{ color: "var(--border-default)", fontSize: "12px" }}>|</span>
+        <span onClick={() => setTab("subscriptions")} style={tabStyle(tab === "subscriptions")}>
+          SUBSCRIPTIONS
+        </span>
+      </div>
+
+      {tab === "subscriptions" ? (
+        <SubscriptionsTab />
+      ) : (
     <div style={{ padding: "24px 32px", maxWidth: 900 }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 24 }}>
@@ -327,6 +361,247 @@ export default function Bills() {
           </span>
         </div>
       </div>
+    </div>
+      )}
+    </div>
+  );
+}
+
+// ── Subscriptions tab ───────────────────────────────────────────────
+
+function SubscriptionsTab() {
+  const subsQuery = useSubscriptions();
+  const [expandedName, setExpandedName] = useState<string | null>(null);
+
+  const data = subsQuery.data;
+  const subs = data?.subscriptions ?? []; // rendered in delivered order
+  const totals = data?.totals;
+
+  const GRID_COLUMNS = "minmax(140px, 1fr) 100px 100px 110px 110px 220px";
+
+  const fmtDate = (d: string) => {
+    const parsed = new Date(d);
+    return isNaN(parsed.getTime())
+      ? d
+      : parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).toUpperCase();
+  };
+
+  return (
+    <div>
+      {/* Totals strip */}
+      <div
+        style={{
+          padding: "8px 16px",
+          borderBottom: "1px solid var(--border-default)",
+          fontSize: "11px",
+          letterSpacing: "0.08em",
+          color: "var(--text-muted)",
+          display: "flex",
+          gap: "6px",
+          flexWrap: "wrap",
+          alignItems: "baseline",
+        }}
+      >
+        {totals ? (
+          <>
+            <span>
+              MONTHLY <span style={{ color: "var(--text-primary)" }}>{fmtCurrency(totals.monthly)}</span>
+            </span>
+            <span>·</span>
+            <span>
+              ANNUAL <span style={{ color: "var(--text-primary)" }}>{fmtCurrency(totals.annual)}</span>
+            </span>
+            <span>·</span>
+            <span>
+              <span style={{ color: "var(--text-primary)" }}>{totals.count}</span> ACTIVE
+            </span>
+            <span>·</span>
+            <span>
+              <span style={{ color: totals.price_increases > 0 ? "var(--amber)" : "var(--text-primary)" }}>
+                {totals.price_increases}
+              </span>{" "}
+              PRICE INCREASES
+            </span>
+            <span>·</span>
+            <span>
+              <span style={{ color: totals.new_count > 0 ? "var(--green)" : "var(--text-primary)" }}>
+                {totals.new_count}
+              </span>{" "}
+              NEW
+            </span>
+          </>
+        ) : (
+          <span>{subsQuery.isLoading ? "SCANNING TRANSACTIONS..." : "—"}</span>
+        )}
+      </div>
+
+      {/* Table header */}
+      <div
+        style={{
+          background: "var(--bg-panel)",
+          padding: "5px 16px",
+          borderBottom: "1px solid var(--border-default)",
+          display: "grid",
+          gridTemplateColumns: GRID_COLUMNS,
+          gap: "8px",
+          fontSize: "11px",
+          letterSpacing: "0.1em",
+          color: "var(--text-muted)",
+        }}
+      >
+        <span>NAME</span>
+        <span>CADENCE</span>
+        <span>AMOUNT</span>
+        <span>MONTHLY EST</span>
+        <span>LAST CHARGED</span>
+        <span></span>
+      </div>
+
+      {subsQuery.isLoading ? (
+        <div style={{ padding: "40px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px", letterSpacing: "0.08em" }}>
+          DETECTING SUBSCRIPTIONS...
+        </div>
+      ) : subsQuery.isError ? (
+        <div style={{ padding: "40px 16px", textAlign: "center", fontSize: "12px", color: "var(--red)", letterSpacing: "0.08em" }}>
+          FAILED TO LOAD SUBSCRIPTIONS —{" "}
+          <span style={{ cursor: "pointer", textDecoration: "underline" }} onClick={() => subsQuery.refetch()}>
+            RETRY
+          </span>
+        </div>
+      ) : subs.length === 0 ? (
+        <div style={{ padding: "40px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px", letterSpacing: "0.08em" }}>
+          NO RECURRING SUBSCRIPTIONS DETECTED YET
+        </div>
+      ) : (
+        subs.map((s) => (
+          <SubscriptionRow
+            key={s.name}
+            sub={s}
+            gridColumns={GRID_COLUMNS}
+            expanded={expandedName === s.name}
+            onToggle={() => setExpandedName(expandedName === s.name ? null : s.name)}
+            fmtDate={fmtDate}
+          />
+        ))
+      )}
+    </div>
+  );
+}
+
+function SubscriptionRow({
+  sub,
+  gridColumns,
+  expanded,
+  onToggle,
+  fmtDate,
+}: {
+  sub: Subscription;
+  gridColumns: string;
+  expanded: boolean;
+  onToggle: () => void;
+  fmtDate: (d: string) => string;
+}) {
+  const pc = sub.price_change;
+  const pctSevere = pc != null && pc.pct > 20;
+  const chipColor = pctSevere ? "var(--red)" : "var(--amber)";
+  const chipBorder = pctSevere ? "var(--border-red)" : "var(--border-amber)";
+  // Most recent charges first, keep it light.
+  const lastCharges = [...sub.history].slice(-8).reverse();
+
+  return (
+    <div style={{ borderBottom: "1px solid var(--border-subtle)" }}>
+      <div
+        onClick={onToggle}
+        style={{
+          padding: "7px 16px",
+          display: "grid",
+          gridTemplateColumns: gridColumns,
+          gap: "8px",
+          fontSize: "11px",
+          alignItems: "center",
+          cursor: "pointer",
+          background: expanded ? "var(--bg-panel)" : "transparent",
+        }}
+      >
+        <span style={{ color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "6px" }}>
+          <span style={{ color: "var(--text-muted)" }}>{expanded ? "▾" : "▸"}</span>
+          {sub.name.toUpperCase()}
+        </span>
+        <span style={{ color: "var(--text-muted)", letterSpacing: "0.05em" }}>{sub.cadence.toUpperCase()}</span>
+        <span style={{ color: "var(--text-primary)" }}>{fmtCurrency(sub.current_amount)}</span>
+        <span style={{ color: "var(--text-primary)" }}>{fmtCurrency(sub.monthly_cost_estimate)}</span>
+        <span style={{ color: "var(--text-muted)" }}>{fmtDate(sub.last_charged)}</span>
+        <span style={{ display: "flex", gap: "6px", justifyContent: "flex-end", flexWrap: "wrap" }}>
+          {pc && (
+            <span
+              style={{
+                fontSize: "11px",
+                padding: "1px 6px",
+                color: chipColor,
+                border: `1px solid ${chipBorder}`,
+                letterSpacing: "0.03em",
+                whiteSpace: "nowrap",
+              }}
+            >
+              ▲ {fmtCurrency(pc.from)}→{fmtCurrency(pc.to)} (+{pc.pct}%)
+            </span>
+          )}
+          {sub.is_new && (
+            <span
+              style={{
+                fontSize: "11px",
+                padding: "1px 6px",
+                color: "var(--green)",
+                border: "1px solid var(--border-active)",
+                letterSpacing: "0.08em",
+              }}
+            >
+              NEW
+            </span>
+          )}
+        </span>
+      </div>
+
+      {expanded && (
+        <div style={{ padding: "6px 16px 10px 38px", background: "var(--bg-panel)" }}>
+          <div
+            style={{
+              display: "flex",
+              gap: "16px",
+              fontSize: "11px",
+              color: "var(--text-muted)",
+              letterSpacing: "0.05em",
+              marginBottom: "6px",
+            }}
+          >
+            <span>CATEGORY: {sub.category.toUpperCase()}</span>
+            <span>FIRST SEEN: {fmtDate(sub.first_seen)}</span>
+            <span>CHARGED ×{sub.times_charged}</span>
+            <span>ANNUAL EST: {fmtCurrency(sub.annual_cost_estimate)}</span>
+          </div>
+          {lastCharges.length === 0 ? (
+            <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>NO CHARGE HISTORY</div>
+          ) : (
+            <div style={{ maxWidth: "320px" }}>
+              {lastCharges.map((h, i) => (
+                <div
+                  key={`${h.date}-${i}`}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    fontSize: "11px",
+                    padding: "2px 0",
+                    borderBottom: i < lastCharges.length - 1 ? "1px solid var(--border-subtle)" : "none",
+                  }}
+                >
+                  <span style={{ color: "var(--text-muted)" }}>{fmtDate(h.date)}</span>
+                  <span style={{ color: "var(--text-primary)" }}>{fmtCurrency(h.amount)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

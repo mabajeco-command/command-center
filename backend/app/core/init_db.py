@@ -143,6 +143,16 @@ def _migrate_digests_unique_week() -> None:
         ))
 
 
+def _migrate_goal_linked_account() -> None:
+    """Add linked_account_id column to goals table if missing (self-tracking goals)."""
+    inspector = inspect(engine)
+    if "goals" in inspector.get_table_names():
+        columns = [c["name"] for c in inspector.get_columns("goals")]
+        if "linked_account_id" not in columns:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE goals ADD COLUMN linked_account_id INTEGER"))
+
+
 def init_db() -> None:
     """Create all tables in the database."""
     Base.metadata.create_all(bind=engine)
@@ -152,6 +162,7 @@ def init_db() -> None:
     _migrate_manually_categorized()
     _cleanup_stale_pending_transactions()
     _migrate_digests_unique_week()
+    _migrate_goal_linked_account()
 
 
 if __name__ == "__main__":

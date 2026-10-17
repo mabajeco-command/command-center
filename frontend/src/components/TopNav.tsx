@@ -60,10 +60,24 @@ export default function TopNav() {
         ))}
       </nav>
 
-      <span style={{ fontSize: "12px", letterSpacing: "0.08em", color: "var(--text-muted)" }}>
-        ALL SYSTEMS{" "}
-        <span style={{ color: "var(--green)" }}>NOMINAL</span>
-      </span>
+      <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+        <span
+          title="Command palette (Cmd+K / Ctrl+K)"
+          style={{
+            fontSize: "10px",
+            letterSpacing: "0.08em",
+            color: "var(--text-ghost)",
+            border: "1px solid var(--border-subtle)",
+            padding: "1px 5px",
+          }}
+        >
+          ⌘K
+        </span>
+        <span style={{ fontSize: "12px", letterSpacing: "0.08em", color: "var(--text-muted)" }}>
+          ALL SYSTEMS{" "}
+          <span style={{ color: "var(--green)" }}>NOMINAL</span>
+        </span>
+      </div>
     </div>
   );
 }

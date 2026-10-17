@@ -17,15 +17,26 @@ def normalize_name(name: str) -> str:
     return " ".join(name.split())
 
 
-def detect_recurring(db: Session) -> list[dict]:
-    """Detect recurring transactions from the last 90 days."""
-    cutoff = _dt.date.today() - _dt.timedelta(days=90)
-    transactions = (
-        db.query(Transaction)
-        .filter(Transaction.date >= cutoff, Transaction.pending == False)  # noqa: E712
-        .order_by(Transaction.date.asc())
-        .all()
+def detect_recurring_streams(
+    db: Session,
+    days: int = 90,
+    personal_only: bool = False,
+) -> list[tuple[dict, list[Transaction]]]:
+    """Detect recurring transaction streams over the last `days` days.
+
+    Returns (item, transactions) pairs where item is the summary dict
+    detect_recurring() has always produced and transactions are the stream's
+    underlying rows sorted oldest first — for callers that need charge history
+    (e.g. the subscription auditor)."""
+    cutoff = _dt.date.today() - _dt.timedelta(days=days)
+    query = db.query(Transaction).filter(
+        Transaction.date >= cutoff, Transaction.pending == False  # noqa: E712
     )
+    if personal_only:
+        from app.models.account import personal_transactions_only
+
+        query = query.filter(personal_transactions_only())
+    transactions = query.order_by(Transaction.date.asc()).all()
 
     groups: dict[str, list] = defaultdict(list)
     for tx in transactions:
@@ -33,7 +44,7 @@ def detect_recurring(db: Session) -> list[dict]:
         if key.strip():
             groups[key].append(tx)
 
-    recurring = []
+    recurring: list[tuple[dict, list[Transaction]]] = []
     for name, txs in groups.items():
         if len(txs) < 2:
             continue
@@ -67,21 +78,29 @@ def detect_recurring(db: Session) -> list[dict]:
         # Plaid: positive = expense, negative = income
         is_income = float(last_tx.amount) < 0
 
-        recurring.append({
-            "name": last_tx.merchant_name or last_tx.name,
-            "normalized_name": name,
-            "frequency": frequency,
-            "confidence": confidence,
-            "avg_amount": round(avg_amount, 2),
-            "is_income": is_income,
-            "last_date": last_tx.date.isoformat(),
-            "next_expected": next_expected.isoformat(),
-            "transaction_count": len(txs),
-            "category": last_tx.category or "OTHER",
-            "account_id": last_tx.account_id,
-        })
+        recurring.append((
+            {
+                "name": last_tx.merchant_name or last_tx.name,
+                "normalized_name": name,
+                "frequency": frequency,
+                "confidence": confidence,
+                "avg_amount": round(avg_amount, 2),
+                "is_income": is_income,
+                "last_date": last_tx.date.isoformat(),
+                "next_expected": next_expected.isoformat(),
+                "transaction_count": len(txs),
+                "category": last_tx.category or "OTHER",
+                "account_id": last_tx.account_id,
+            },
+            txs_sorted,
+        ))
 
-    return sorted(recurring, key=lambda x: x["avg_amount"], reverse=True)
+    return sorted(recurring, key=lambda pair: pair[0]["avg_amount"], reverse=True)
+
+
+def detect_recurring(db: Session) -> list[dict]:
+    """Detect recurring transactions from the last 90 days."""
+    return [item for item, _txs in detect_recurring_streams(db)]
 
 
 def _monthly_equivalent(item: dict) -> float:
