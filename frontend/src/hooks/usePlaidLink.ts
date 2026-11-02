@@ -1,5 +1,10 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { usePlaidLink as usePlaidLinkLib } from "react-plaid-link";
+import type {
+  PlaidLinkError,
+  PlaidLinkOnEventMetadata,
+  PlaidLinkOnExitMetadata,
+} from "react-plaid-link";
 import { useQueryClient } from "@tanstack/react-query";
 import api from "../services/api";
 import { syncAccounts } from "../services/api";
@@ -27,6 +32,8 @@ export function usePlaidLink(): UsePlaidLinkReturn {
   const [success, setSuccess] = useState<string | null>(null);
   const [status, setStatus] = useState<PlaidStatus>(null);
   const pendingOpen = useRef(false);
+  // Last ERROR event from Link — onExit's error can be null after "Try again"/"Exit"
+  const lastLinkError = useRef<PlaidLinkOnEventMetadata | null>(null);
   const queryClient = useQueryClient();
 
   const clearMessages = useCallback(() => {
@@ -81,17 +88,45 @@ export function usePlaidLink(): UsePlaidLinkReturn {
     [queryClient]
   );
 
-  const onExit = useCallback(() => {
-    setLinkToken(null);
-    setLoading(false);
-    setStatus(null);
-    pendingOpen.current = false;
-  }, []);
+  const onEvent = useCallback(
+    (eventName: string, metadata: PlaidLinkOnEventMetadata) => {
+      if (eventName === "ERROR" && metadata.error_code) {
+        lastLinkError.current = metadata;
+      }
+    },
+    []
+  );
+
+  const onExit = useCallback(
+    (err: PlaidLinkError | null, metadata: PlaidLinkOnExitMetadata) => {
+      const evt = lastLinkError.current;
+      lastLinkError.current = null;
+      const code = err?.error_code || evt?.error_code;
+      if (code) {
+        const institution =
+          metadata.institution?.name || evt?.institution_name || "UNKNOWN BANK";
+        const message = err?.error_message || evt?.error_message || "";
+        const requestId = metadata.request_id || evt?.request_id;
+        console.error("[Plaid Link] exit error", { err, evt, metadata });
+        setError(
+          `PLAID ERROR: ${code} — ${institution}` +
+            (message ? ` — ${message}` : "") +
+            (requestId ? ` (request_id: ${requestId})` : "")
+        );
+      }
+      setLinkToken(null);
+      setLoading(false);
+      setStatus(null);
+      pendingOpen.current = false;
+    },
+    []
+  );
 
   const { open, ready } = usePlaidLinkLib({
     token: linkToken,
     onSuccess,
     onExit,
+    onEvent,
   });
 
   // Auto-open Plaid Link once the token is set and library is ready

@@ -61,7 +61,9 @@ def create_link_token(user_id: str) -> str:
     request = LinkTokenCreateRequest(
         user=LinkTokenCreateRequestUser(client_user_id=user_id),
         client_name="Mabaje Command Center",
-        products=[Products("transactions"), Products("investments")],
+        products=[Products("transactions")],
+        # Optional so banks/cards without brokerage data (e.g. Amex) can still link
+        optional_products=[Products("investments")],
         country_codes=[CountryCode("US")],
         language="en",
     )

@@ -139,6 +139,7 @@ function Toast({
         position: "fixed",
         bottom: "40px",
         right: "16px",
+        maxWidth: "min(640px, calc(100vw - 32px))",
         zIndex: 50,
         display: "flex",
         alignItems: "center",
