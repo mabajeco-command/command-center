@@ -10,6 +10,7 @@ import {
 import { useBusinessSummary, useBusinessContractors, useBusinessPnl } from "../hooks/useBusiness";
 import { fmtCurrency } from "../lib/format";
 import type { BusinessContractor } from "../services/api";
+import { useResponsive } from "../hooks/useIsMobile";
 
 // Business summary/contractor figures arrive in CENTS; /business/pnl is dollars.
 const fromCents = (cents: number) => cents / 100;
@@ -36,18 +37,20 @@ function PanelHeader({
   right?: string;
   rightColor?: string;
 }) {
+  const { isMobile, m } = useResponsive();
   return (
     <div
       style={{
         background: "var(--bg-panel)",
         borderBottom: "1px solid var(--border-default)",
-        padding: "5px 12px",
+        padding: m("8px 12px", "5px 12px"),
         fontSize: "11px",
-        letterSpacing: "0.15em",
+        letterSpacing: m("0.06em", "0.15em"),
         color: "var(--text-muted)",
         display: "flex",
         justifyContent: "space-between",
         alignItems: "center",
+        ...(isMobile ? { flexWrap: "wrap" as const, gap: "4px 12px" } : {}),
       }}
     >
       <span>{title}</span>
@@ -95,6 +98,8 @@ function MetricCell({
   color,
   noBorder,
   isError,
+  mobileNoBorder,
+  mobileBottomBorder,
 }: {
   label: string;
   value: string;
@@ -102,19 +107,28 @@ function MetricCell({
   color: string;
   noBorder?: boolean;
   isError?: boolean;
+  /** Mobile 2x2 grid: right-column cells drop the right border. */
+  mobileNoBorder?: boolean;
+  /** Mobile 2x2 grid: top-row cells get a bottom border. */
+  mobileBottomBorder?: boolean;
 }) {
+  const { isMobile, m } = useResponsive();
+  const hideRight = isMobile ? mobileNoBorder : noBorder;
   return (
     <div
       style={{
-        borderRight: noBorder ? "none" : "1px solid var(--border-default)",
-        padding: "10px 14px",
+        borderRight: hideRight ? "none" : "1px solid var(--border-default)",
+        padding: m("10px 12px", "10px 14px"),
+        ...(isMobile
+          ? { minWidth: 0, borderBottom: mobileBottomBorder ? "1px solid var(--border-default)" : "none" }
+          : {}),
       }}
     >
       <div
         style={{
           fontSize: "11px",
           color: "var(--text-muted)",
-          letterSpacing: "0.12em",
+          letterSpacing: m("0.06em", "0.12em"),
           marginBottom: "4px",
         }}
       >
@@ -123,10 +137,10 @@ function MetricCell({
       {isError ? (
         <div style={{ fontSize: "12px", color: "var(--red)" }}>ERROR</div>
       ) : (
-        <div style={{ fontSize: "22px", letterSpacing: "0.02em", color }}>{value}</div>
+        <div style={{ fontSize: m("19px", "22px"), letterSpacing: "0.02em", color, whiteSpace: m("nowrap", undefined) }}>{value}</div>
       )}
       {!isError && sub && (
-        <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px", letterSpacing: "0.08em" }}>
+        <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px", letterSpacing: m("0.04em", "0.08em") }}>
           {sub}
         </div>
       )}
@@ -139,20 +153,29 @@ function CountCell({
   value,
   color,
   noBorder,
+  mobileNoBorder,
+  mobileBottomBorder,
 }: {
   label: string;
   value: number;
   color: string;
   noBorder?: boolean;
+  mobileNoBorder?: boolean;
+  mobileBottomBorder?: boolean;
 }) {
+  const { isMobile, m } = useResponsive();
+  const hideRight = isMobile ? mobileNoBorder : noBorder;
   return (
     <div
       style={{
-        borderRight: noBorder ? "none" : "1px solid var(--border-subtle)",
+        borderRight: hideRight ? "none" : "1px solid var(--border-subtle)",
         padding: "8px 12px",
+        ...(isMobile
+          ? { minWidth: 0, borderBottom: mobileBottomBorder ? "1px solid var(--border-subtle)" : "none" }
+          : {}),
       }}
     >
-      <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "3px" }}>
+      <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: m("0.05em", "0.1em"), marginBottom: "3px" }}>
         {label}
       </div>
       <div style={{ fontSize: "18px", color }}>{value}</div>
@@ -172,6 +195,7 @@ export default function Business() {
   const summary = useBusinessSummary();
   const contractors = useBusinessContractors();
   const pnl = useBusinessPnl();
+  const { isMobile, m } = useResponsive();
 
   const s = summary.data;
   const p = pnl.data;
@@ -200,9 +224,10 @@ export default function Business() {
           style={{
             padding: "6px 12px",
             fontSize: "11px",
-            letterSpacing: "0.1em",
+            letterSpacing: m("0.05em", "0.1em"),
             color: "var(--amber)",
             background: "var(--bg-amber)",
+            ...(isMobile ? { overflowWrap: "anywhere" as const } : {}),
             borderBottom: "1px solid var(--border-amber)",
           }}
         >
@@ -214,11 +239,12 @@ export default function Business() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "1fr 1fr 1fr 1fr",
+          gridTemplateColumns: m("minmax(0, 1fr) minmax(0, 1fr)", "1fr 1fr 1fr 1fr"),
           borderBottom: "1px solid var(--border-default)",
         }}
       >
         <MetricCell
+          mobileBottomBorder
           label="MRR"
           value={summary.isLoading ? "..." : s && s.available ? fmtCurrency(fromCents(s.mrr_cents)) : "—"}
           sub="MONTHLY RECURRING"
@@ -226,6 +252,8 @@ export default function Business() {
           isError={summary.isError}
         />
         <MetricCell
+          mobileNoBorder
+          mobileBottomBorder
           label="ACTIVE MEMBERS"
           value={summary.isLoading ? "..." : s && s.available ? String(s.active_members) : "—"}
           sub={s && s.available ? `+${s.new_members_this_month} THIS MONTH` : undefined}
@@ -244,14 +272,15 @@ export default function Business() {
           sub={p && !p.has_business_accounts ? "NO ACCOUNT TAGGED" : undefined}
           color="var(--blue)"
           noBorder
+          mobileNoBorder
           isError={pnl.isError}
         />
       </div>
 
       {/* ── Body: Members + Contractors ───────────────────────────── */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr" }}>
+      <div style={{ display: "grid", gridTemplateColumns: m("minmax(0, 1fr)", "1fr 1fr") }}>
         {/* HOMEWICK // MEMBERS */}
-        <div style={{ borderRight: "1px solid var(--border-default)" }}>
+        <div style={isMobile ? { borderBottom: "1px solid var(--border-default)", minWidth: 0 } : { borderRight: "1px solid var(--border-default)" }}>
           <PanelHeader
             title="HOMEWICK // MEMBERS"
             right={s && s.available ? `${s.active_members} ACTIVE` : ""}
@@ -267,14 +296,14 @@ export default function Business() {
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "1fr 1fr 1fr 1fr",
+                  gridTemplateColumns: m("minmax(0, 1fr) minmax(0, 1fr)", "1fr 1fr 1fr 1fr"),
                   borderBottom: "1px solid var(--border-subtle)",
                 }}
               >
-                <CountCell label="ACTIVE" value={s.active_members} color="var(--green)" />
-                <CountCell label="PAUSED" value={s.paused_members} color="var(--amber)" />
+                <CountCell label="ACTIVE" value={s.active_members} color="var(--green)" mobileBottomBorder />
+                <CountCell label="PAUSED" value={s.paused_members} color="var(--amber)" mobileNoBorder mobileBottomBorder />
                 <CountCell label="PENDING CANCEL" value={s.pending_cancellation} color="var(--amber-dark)" />
-                <CountCell label="CANCELED" value={s.canceled_members} color="var(--red)" noBorder />
+                <CountCell label="CANCELED" value={s.canceled_members} color="var(--red)" noBorder mobileNoBorder />
               </div>
               <div
                 style={{
@@ -285,12 +314,12 @@ export default function Business() {
                   borderBottom: "1px solid var(--border-subtle)",
                 }}
               >
-                <span style={{ color: "var(--text-muted)", letterSpacing: "0.1em" }}>NEW THIS MONTH</span>
+                <span style={{ color: "var(--text-muted)", letterSpacing: m("0.05em", "0.1em") }}>NEW THIS MONTH</span>
                 <span style={{ color: s.new_members_this_month > 0 ? "var(--green)" : "var(--text-primary)" }}>
                   {s.new_members_this_month > 0 ? `▲ ${s.new_members_this_month}` : s.new_members_this_month}
                 </span>
               </div>
-              <div style={{ padding: "6px 12px 0", fontSize: "10px", letterSpacing: "0.12em", color: "var(--text-muted)" }}>
+              <div style={{ padding: "6px 12px 0", fontSize: "10px", letterSpacing: m("0.06em", "0.12em"), color: "var(--text-muted)" }}>
                 REVENUE // LAST 6 MONTHS
               </div>
               {revenueChartData.length > 0 ? (
@@ -329,7 +358,7 @@ export default function Business() {
         </div>
 
         {/* CONTRACTORS // 1099 */}
-        <div>
+        <div style={isMobile ? { minWidth: 0 } : undefined}>
           <PanelHeader
             title="CONTRACTORS // 1099"
             right={
@@ -349,8 +378,8 @@ export default function Business() {
               <EmptyNote>NO CONTRACTORS YET</EmptyNote>
             ) : (
               <>
-                {/* Header row */}
-                <div
+                {/* Header row (desktop only; mobile rows are self-labelled cards) */}
+                {!isMobile && <div
                   style={{
                     display: "grid",
                     gridTemplateColumns: "1.4fr 0.9fr 0.6fr 1fr 1fr 1.1fr",
@@ -368,7 +397,7 @@ export default function Business() {
                   <span style={{ textAlign: "right" }}>YTD PAID</span>
                   <span style={{ textAlign: "right" }}>UNPAID</span>
                   <span style={{ textAlign: "right" }}>1099</span>
-                </div>
+                </div>}
                 {contractors.data.contractors.map((c) => (
                   <ContractorRow key={c.id} contractor={c} />
                 ))}
@@ -380,9 +409,10 @@ export default function Business() {
                     padding: "7px 12px",
                     fontSize: "11px",
                     borderBottom: "1px solid var(--border-subtle)",
+                    ...(isMobile ? { flexDirection: "column" as const, gap: "4px" } : {}),
                   }}
                 >
-                  <span style={{ color: "var(--text-muted)", letterSpacing: "0.08em" }}>
+                  <span style={{ color: "var(--text-muted)", letterSpacing: m("0.05em", "0.08em") }}>
                     TOTAL YTD CONTRACTOR PAY{" "}
                     <span style={{ color: "var(--text-primary)" }}>
                       {fmtCurrency(fromCents(contractors.data.total_ytd_paid_cents))}
@@ -422,38 +452,38 @@ export default function Business() {
             Link it via CONNECT ACCOUNT on the Accounts page, then flag it BUSINESS in Settings.
           </EmptyNote>
         ) : p ? (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr" }}>
+          <div style={{ display: "grid", gridTemplateColumns: m("minmax(0, 1fr)", "1fr 1fr") }}>
             {/* Left: MTD stats + chart */}
-            <div style={{ borderRight: "1px solid var(--border-default)" }}>
+            <div style={isMobile ? { borderBottom: "1px solid var(--border-default)", minWidth: 0 } : { borderRight: "1px solid var(--border-default)" }}>
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "1fr 1fr 1fr",
+                  gridTemplateColumns: m("repeat(3, minmax(0, 1fr))", "1fr 1fr 1fr"),
                   borderBottom: "1px solid var(--border-subtle)",
                 }}
               >
-                <div style={{ padding: "8px 12px", borderRight: "1px solid var(--border-subtle)" }}>
-                  <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "3px" }}>
+                <div style={{ padding: m("8px 10px", "8px 12px"), borderRight: "1px solid var(--border-subtle)" }}>
+                  <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: m("0.05em", "0.1em"), marginBottom: "3px" }}>
                     MTD IN
                   </div>
-                  <div style={{ fontSize: "16px", color: "var(--green)" }}>{fmtCurrency(p.mtd_income)}</div>
+                  <div style={{ fontSize: m("14px", "16px"), color: "var(--green)", whiteSpace: m("nowrap", undefined) }}>{fmtCurrency(p.mtd_income)}</div>
                 </div>
-                <div style={{ padding: "8px 12px", borderRight: "1px solid var(--border-subtle)" }}>
-                  <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "3px" }}>
+                <div style={{ padding: m("8px 10px", "8px 12px"), borderRight: "1px solid var(--border-subtle)" }}>
+                  <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: m("0.05em", "0.1em"), marginBottom: "3px" }}>
                     MTD OUT
                   </div>
-                  <div style={{ fontSize: "16px", color: "var(--red)" }}>{fmtCurrency(p.mtd_expenses)}</div>
+                  <div style={{ fontSize: m("14px", "16px"), color: "var(--red)", whiteSpace: m("nowrap", undefined) }}>{fmtCurrency(p.mtd_expenses)}</div>
                 </div>
-                <div style={{ padding: "8px 12px" }}>
-                  <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "3px" }}>
+                <div style={{ padding: m("8px 10px", "8px 12px") }}>
+                  <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: m("0.05em", "0.1em"), marginBottom: "3px" }}>
                     MTD NET
                   </div>
-                  <div style={{ fontSize: "16px", color: p.mtd_net >= 0 ? "var(--green)" : "var(--red)" }}>
+                  <div style={{ fontSize: m("14px", "16px"), color: p.mtd_net >= 0 ? "var(--green)" : "var(--red)", whiteSpace: m("nowrap", undefined) }}>
                     {fmtCurrency(p.mtd_net)}
                   </div>
                 </div>
               </div>
-              <div style={{ padding: "6px 12px 0", fontSize: "10px", letterSpacing: "0.12em", color: "var(--text-muted)" }}>
+              <div style={{ padding: "6px 12px 0", fontSize: "10px", letterSpacing: m("0.06em", "0.12em"), color: "var(--text-muted)" }}>
                 INCOME VS EXPENSES // LAST 6 MONTHS
               </div>
               {pnlChartData.length > 0 ? (
@@ -490,12 +520,12 @@ export default function Business() {
             </div>
 
             {/* Right: recent business transactions */}
-            <div>
+            <div style={isMobile ? { minWidth: 0 } : undefined}>
               <div
                 style={{
                   padding: "6px 12px",
                   fontSize: "10px",
-                  letterSpacing: "0.12em",
+                  letterSpacing: m("0.06em", "0.12em"),
                   color: "var(--text-muted)",
                   borderBottom: "1px solid var(--border-subtle)",
                 }}
@@ -515,9 +545,10 @@ export default function Business() {
                         display: "flex",
                         justifyContent: "space-between",
                         alignItems: "center",
+                        ...(isMobile ? { gap: "10px", minHeight: "40px" } : {}),
                       }}
                     >
-                      <div>
+                      <div style={isMobile ? { minWidth: 0, overflowWrap: "anywhere" } : undefined}>
                         <div style={{ fontSize: "13px", color: "var(--text-primary)" }}>{t.name}</div>
                         <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
                           {new Date(t.date + "T00:00:00").toLocaleDateString("en-US", {
@@ -531,6 +562,7 @@ export default function Business() {
                         style={{
                           fontSize: "13px",
                           color: t.amount < 0 ? "var(--green)" : "var(--red)",
+                          whiteSpace: m("nowrap", undefined),
                         }}
                       >
                         {t.amount < 0 ? "+" : "-"}
@@ -552,6 +584,78 @@ export default function Business() {
 
 function ContractorRow({ contractor: c }: { contractor: BusinessContractor }) {
   const ytdPaid = fromCents(c.ytd_paid_cents);
+  const { isMobile } = useResponsive();
+
+  const badge1099 = c.needs_1099 ? (
+    <span
+      style={{
+        justifySelf: "end",
+        fontSize: "9px",
+        letterSpacing: isMobile ? "0.05em" : "0.1em",
+        padding: "2px 5px",
+        color: "var(--amber)",
+        border: "1px solid var(--border-amber)",
+        background: "var(--bg-amber)",
+        ...(isMobile ? { whiteSpace: "nowrap" as const } : {}),
+      }}
+    >
+      1099 REQUIRED
+    </span>
+  ) : (
+    <span
+      style={{
+        textAlign: "right",
+        fontSize: "10px",
+        color: "var(--text-muted)",
+        letterSpacing: "0.05em",
+        ...(isMobile ? { whiteSpace: "nowrap" as const } : {}),
+      }}
+      title={`${fmtCurrency(ytdPaid)} paid toward the $${NEEDS_1099_THRESHOLD} 1099-NEC threshold`}
+    >
+      {fmtCurrency(ytdPaid, { decimals: 0 })} / ${NEEDS_1099_THRESHOLD}
+    </span>
+  );
+
+  if (isMobile) {
+    // Two-line card: name + YTD paid, then status · pay % · unpaid + 1099 status.
+    return (
+      <div style={{ padding: "8px 12px", borderBottom: "1px solid var(--border-subtle)", minHeight: "40px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "10px" }}>
+          <span style={{ fontSize: "13px", color: "var(--text-primary)", minWidth: 0, overflowWrap: "anywhere" }}>
+            {c.name}
+          </span>
+          <span style={{ fontSize: "13px", color: "var(--text-primary)", whiteSpace: "nowrap" }}>
+            {fmtCurrency(ytdPaid)} <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>YTD</span>
+          </span>
+        </div>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "10px",
+            marginTop: "4px",
+            fontSize: "11px",
+            letterSpacing: "0.05em",
+          }}
+        >
+          <span style={{ color: "var(--text-muted)", minWidth: 0 }}>
+            <span style={{ color: c.is_active ? "var(--green)" : "var(--text-muted)" }}>
+              {c.is_active ? "ACTIVE" : "INACTIVE"}
+            </span>
+            {" · "}
+            {c.pay_percent !== null ? `${c.pay_percent}%` : "—"} PAY
+            {" · "}
+            <span style={{ color: c.unpaid_cents > 0 ? "var(--amber)" : "var(--text-muted)", whiteSpace: "nowrap" }}>
+              {fmtCurrency(fromCents(c.unpaid_cents))} UNPAID
+            </span>
+          </span>
+          {badge1099}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       style={{
@@ -586,33 +690,7 @@ function ContractorRow({ contractor: c }: { contractor: BusinessContractor }) {
       >
         {fmtCurrency(fromCents(c.unpaid_cents))}
       </span>
-      {c.needs_1099 ? (
-        <span
-          style={{
-            justifySelf: "end",
-            fontSize: "9px",
-            letterSpacing: "0.1em",
-            padding: "2px 5px",
-            color: "var(--amber)",
-            border: "1px solid var(--border-amber)",
-            background: "var(--bg-amber)",
-          }}
-        >
-          1099 REQUIRED
-        </span>
-      ) : (
-        <span
-          style={{
-            textAlign: "right",
-            fontSize: "10px",
-            color: "var(--text-muted)",
-            letterSpacing: "0.05em",
-          }}
-          title={`${fmtCurrency(ytdPaid)} paid toward the $${NEEDS_1099_THRESHOLD} 1099-NEC threshold`}
-        >
-          {fmtCurrency(ytdPaid, { decimals: 0 })} / ${NEEDS_1099_THRESHOLD}
-        </span>
-      )}
+      {badge1099}
     </div>
   );
 }

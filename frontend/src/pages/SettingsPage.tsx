@@ -14,6 +14,7 @@ import { useNetworthCurrent, useSchedulerStatus, useSnapshot } from "../hooks/us
 import { useSetAccountBusiness } from "../hooks/useBusiness";
 import { useDigestHistory, useDigestDetail, useGenerateDigest } from "../hooks/useDigest";
 import ConnectAccount from "../components/ConnectAccount";
+import { useResponsive } from "../hooks/useIsMobile";
 
 type SettingsTab =
   | "accounts"
@@ -41,6 +42,7 @@ export default function SettingsPage() {
   const [confirmUnlink, setConfirmUnlink] = useState<number | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
   const queryClient = useQueryClient();
+  const { isMobile, m } = useResponsive();
 
   const networth = useNetworthCurrent();
 
@@ -75,24 +77,35 @@ export default function SettingsPage() {
   ];
 
   return (
-    <div style={{ display: "flex" }}>
-      {/* Left sidenav */}
+    <div style={{ display: "flex", ...(isMobile ? { flexDirection: "column" as const } : {}) }}>
+      {/* Left sidenav (mobile: 2-column grid of section buttons above the content) */}
       <div
-        style={{
-          width: "180px",
-          borderRight: "1px solid var(--border-default)",
-          minHeight: "calc(100vh - 90px)",
-        }}
+        style={
+          isMobile
+            ? {
+                display: "grid",
+                gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
+                borderBottom: "1px solid var(--border-default)",
+              }
+            : {
+                width: "180px",
+                borderRight: "1px solid var(--border-default)",
+                minHeight: "calc(100vh - 90px)",
+              }
+        }
       >
         {NAV_ITEMS.map((item) => (
           <div
             key={item.id}
             onClick={() => setActiveTab(item.id)}
             style={{
-              padding: "8px 12px",
-              fontSize: "12px",
-              letterSpacing: "0.08em",
+              padding: m("12px 10px", "8px 12px"),
+              fontSize: m("11px", "12px"),
+              letterSpacing: m("0.04em", "0.08em"),
               cursor: "pointer",
+              ...(isMobile
+                ? { minHeight: "44px", display: "flex", alignItems: "center", minWidth: 0 }
+                : {}),
               color:
                 item.danger
                   ? "var(--red)"
@@ -113,20 +126,21 @@ export default function SettingsPage() {
       </div>
 
       {/* Content area */}
-      <div style={{ flex: 1 }}>
+      <div style={{ flex: 1, ...(isMobile ? { minWidth: 0 } : {}) }}>
         {activeTab === "accounts" && (
           <>
             <div
               style={{
                 background: "var(--bg-panel)",
                 borderBottom: "1px solid var(--border-default)",
-                padding: "5px 12px",
+                padding: m("10px 12px", "5px 12px"),
                 fontSize: "11px",
-                letterSpacing: "0.15em",
+                letterSpacing: m("0.06em", "0.15em"),
                 color: "var(--text-muted)",
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
+                ...(isMobile ? { flexWrap: "wrap" as const, gap: "6px 12px" } : {}),
               }}
             >
               <span>CONNECTED ACCOUNTS</span>
@@ -152,12 +166,19 @@ export default function SettingsPage() {
                 <div
                   key={account.account_id}
                   style={{
-                    padding: "8px 12px",
+                    padding: m("10px 12px", "8px 12px"),
                     borderBottom: "1px solid var(--border-subtle)",
                   }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      ...(isMobile ? { flexDirection: "column" as const, alignItems: "stretch", gap: "8px" } : {}),
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", ...(isMobile ? { minWidth: 0 } : {}) }}>
                       <span
                         style={{
                           width: "6px",
@@ -166,13 +187,13 @@ export default function SettingsPage() {
                           display: "inline-block",
                         }}
                       />
-                      <div>
-                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                          <span style={{ fontSize: "11px", color: "var(--text-primary)" }}>{account.name}</span>
+                      <div style={isMobile ? { minWidth: 0 } : undefined}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", ...(isMobile ? { flexWrap: "wrap" as const } : {}) }}>
+                          <span style={{ fontSize: m("13px", "11px"), color: "var(--text-primary)", ...(isMobile ? { overflowWrap: "anywhere" as const } : {}) }}>{account.name}</span>
                           <span
                             style={{
-                              fontSize: "12px",
-                              letterSpacing: "0.1em",
+                              fontSize: m("10px", "12px"),
+                              letterSpacing: m("0.05em", "0.1em"),
                               padding: "1px 4px",
                               color: isManual ? "var(--amber)" : "var(--green)",
                               border: `1px solid ${isManual ? "var(--border-amber)" : "var(--border-active)"}`,
@@ -186,7 +207,14 @@ export default function SettingsPage() {
                         </div>
                       </div>
                     </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        ...(isMobile ? { width: "100%" } : {}),
+                      }}
+                    >
                       {(() => {
                         const isBiz = businessIds.has(account.account_id);
                         const pendingThis =
@@ -204,12 +232,13 @@ export default function SettingsPage() {
                             }
                             style={{
                               fontSize: "11px",
-                              padding: "3px 8px",
+                              padding: m("10px 12px", "3px 8px"),
                               color: isBiz ? "var(--green)" : "var(--text-muted)",
                               border: `1px solid ${isBiz ? "var(--green)" : "var(--border-default)"}`,
                               background: "transparent",
                               cursor: "pointer",
-                              letterSpacing: "0.08em",
+                              letterSpacing: m("0.05em", "0.08em"),
+                              ...(isMobile ? { flex: "1 1 auto", whiteSpace: "nowrap" as const } : {}),
                             }}
                           >
                             {pendingThis ? "SAVING..." : isBiz ? "BUSINESS" : "MARK BUSINESS"}
@@ -243,12 +272,13 @@ export default function SettingsPage() {
                           }}
                           style={{
                             fontSize: "11px",
-                            padding: "3px 8px",
+                            padding: m("10px 12px", "3px 8px"),
                             color: "var(--amber)",
                             border: "1px solid var(--border-amber)",
                             background: "transparent",
                             cursor: "pointer",
-                            letterSpacing: "0.08em",
+                            letterSpacing: m("0.05em", "0.08em"),
+                            ...(isMobile ? { flex: "1 1 auto", whiteSpace: "nowrap" as const } : {}),
                           }}
                         >
                           UPDATE
@@ -259,12 +289,13 @@ export default function SettingsPage() {
                           disabled={sync.isPending}
                           style={{
                             fontSize: "11px",
-                            padding: "3px 8px",
+                            padding: m("10px 12px", "3px 8px"),
                             color: "var(--text-muted)",
                             border: "1px solid var(--border-active)",
                             background: "transparent",
                             cursor: "pointer",
-                            letterSpacing: "0.08em",
+                            letterSpacing: m("0.05em", "0.08em"),
+                            ...(isMobile ? { flex: "1 1 auto", whiteSpace: "nowrap" as const } : {}),
                           }}
                         >
                           {sync.isPending ? "SYNCING..." : "SYNC"}
@@ -274,12 +305,13 @@ export default function SettingsPage() {
                         onClick={() => setConfirmUnlink(account.account_id)}
                         style={{
                           fontSize: "11px",
-                          padding: "3px 8px",
+                          padding: m("10px 12px", "3px 8px"),
                           color: "var(--red)",
                           border: "1px solid var(--border-red)",
                           background: "transparent",
                           cursor: "pointer",
-                          letterSpacing: "0.08em",
+                          letterSpacing: m("0.05em", "0.08em"),
+                          ...(isMobile ? { flex: "1 1 auto", whiteSpace: "nowrap" as const } : {}),
                         }}
                       >
                         {isManual ? "DELETE" : "UNLINK"}
@@ -297,15 +329,16 @@ export default function SettingsPage() {
                         alignItems: "center",
                         gap: "8px",
                         fontSize: "11px",
+                        ...(isMobile ? { flexWrap: "wrap" as const, padding: "8px" } : {}),
                       }}
                     >
-                      <span style={{ color: "var(--red)" }}>CONFIRM {isManual ? "DELETE" : "UNLINK"}?</span>
+                      <span style={{ color: "var(--red)", ...(isMobile ? { flexBasis: "100%" } : {}) }}>CONFIRM {isManual ? "DELETE" : "UNLINK"}?</span>
                       <button
                         onClick={() => unlink.mutate(account.account_id)}
                         disabled={unlink.isPending}
                         style={{
                           fontSize: "11px",
-                          padding: "2px 8px",
+                          padding: m("10px 16px", "2px 8px"),
                           color: "var(--red)",
                           border: "1px solid var(--border-red)",
                           background: "transparent",
@@ -318,7 +351,7 @@ export default function SettingsPage() {
                         onClick={() => setConfirmUnlink(null)}
                         style={{
                           fontSize: "11px",
-                          padding: "2px 8px",
+                          padding: m("10px 16px", "2px 8px"),
                           color: "var(--text-muted)",
                           border: "1px solid var(--border-default)",
                           background: "transparent",
@@ -348,9 +381,9 @@ export default function SettingsPage() {
               style={{
                 background: "var(--bg-panel)",
                 borderBottom: "1px solid var(--border-default)",
-                padding: "5px 12px",
+                padding: m("10px 12px", "5px 12px"),
                 fontSize: "11px",
-                letterSpacing: "0.15em",
+                letterSpacing: m("0.06em", "0.15em"),
                 color: "var(--text-muted)",
               }}
             >
@@ -370,9 +403,9 @@ export default function SettingsPage() {
               style={{
                 background: "var(--bg-panel)",
                 borderBottom: "1px solid var(--border-default)",
-                padding: "5px 12px",
+                padding: m("10px 12px", "5px 12px"),
                 fontSize: "11px",
-                letterSpacing: "0.15em",
+                letterSpacing: m("0.06em", "0.15em"),
                 color: "var(--text-muted)",
               }}
             >
@@ -393,9 +426,9 @@ export default function SettingsPage() {
               style={{
                 background: "var(--bg-panel)",
                 borderBottom: "1px solid var(--border-default)",
-                padding: "5px 12px",
+                padding: m("10px 12px", "5px 12px"),
                 fontSize: "11px",
-                letterSpacing: "0.15em",
+                letterSpacing: m("0.06em", "0.15em"),
                 color: "var(--text-muted)",
               }}
             >
@@ -445,9 +478,9 @@ export default function SettingsPage() {
               style={{
                 background: "var(--bg-panel)",
                 borderBottom: "1px solid var(--border-default)",
-                padding: "5px 12px",
+                padding: m("10px 12px", "5px 12px"),
                 fontSize: "11px",
-                letterSpacing: "0.15em",
+                letterSpacing: m("0.06em", "0.15em"),
                 color: "var(--red)",
               }}
             >
@@ -461,18 +494,19 @@ export default function SettingsPage() {
                 <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "6px" }}>
                   This will remove all linked bank accounts and their data.
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", ...(isMobile ? { flexWrap: "wrap" as const } : {}) }}>
                   <button
                     disabled
                     style={{
                       fontSize: "11px",
-                      padding: "5px 12px",
+                      padding: m("10px 12px", "5px 12px"),
                       color: "var(--text-disabled)",
                       border: "1px solid var(--border-default)",
                       background: "transparent",
                       cursor: "not-allowed",
-                      letterSpacing: "0.08em",
+                      letterSpacing: m("0.05em", "0.08em"),
                       opacity: 0.6,
+                      ...(isMobile ? { flex: "1 1 auto" } : {}),
                     }}
                   >
                     DISCONNECT ALL
@@ -500,18 +534,19 @@ export default function SettingsPage() {
                 <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "6px" }}>
                   Permanently delete all data including accounts, transactions, goals, and snapshots.
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", ...(isMobile ? { flexWrap: "wrap" as const } : {}) }}>
                   <button
                     disabled
                     style={{
                       fontSize: "11px",
-                      padding: "5px 12px",
+                      padding: m("10px 12px", "5px 12px"),
                       color: "var(--text-disabled)",
                       border: "1px solid var(--border-default)",
                       background: "transparent",
                       cursor: "not-allowed",
-                      letterSpacing: "0.08em",
+                      letterSpacing: m("0.05em", "0.08em"),
                       opacity: 0.6,
+                      ...(isMobile ? { flex: "1 1 auto" } : {}),
                     }}
                   >
                     RESET ALL DATA
@@ -545,6 +580,7 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
   const snapshot = useSnapshot();
   const [snapshotSaved, setSnapshotSaved] = useState(false);
   const [recatResult, setRecatResult] = useState<{ updated: number; total: number } | null>(null);
+  const { isMobile, m } = useResponsive();
 
   const recategorize = useMutation({
     mutationFn: recategorizeTransactions,
@@ -575,9 +611,9 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
         style={{
           background: "var(--bg-panel)",
           borderBottom: "1px solid var(--border-default)",
-          padding: "5px 12px",
+          padding: m("10px 12px", "5px 12px"),
           fontSize: "11px",
-          letterSpacing: "0.15em",
+          letterSpacing: m("0.06em", "0.15em"),
           color: "var(--text-muted)",
         }}
       >
@@ -608,7 +644,7 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
 
         {schedulerStatus.data && (
           <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginBottom: "10px" }}>
-            <div style={{ display: "flex", gap: "8px", fontSize: "11px" }}>
+            <div style={{ display: "flex", gap: "8px", fontSize: "11px", ...(isMobile ? { flexWrap: "wrap" as const } : {}) }}>
               <span style={{ color: "var(--text-muted)", width: "70px" }}>STATUS</span>
               <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
                 <span
@@ -624,17 +660,17 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
                 </span>
               </span>
             </div>
-            <div style={{ display: "flex", gap: "8px", fontSize: "11px" }}>
+            <div style={{ display: "flex", gap: "8px", fontSize: "11px", ...(isMobile ? { flexWrap: "wrap" as const } : {}) }}>
               <span style={{ color: "var(--text-muted)", width: "70px" }}>NEXT RUN</span>
               <span style={{ color: "var(--text-primary)" }}>{formatDate(schedulerStatus.data.next_run)}</span>
             </div>
             {schedulerStatus.data.last_run && (
-              <div style={{ display: "flex", gap: "8px", fontSize: "11px" }}>
+              <div style={{ display: "flex", gap: "8px", fontSize: "11px", ...(isMobile ? { flexWrap: "wrap" as const } : {}) }}>
                 <span style={{ color: "var(--text-muted)", width: "70px" }}>LAST RUN</span>
                 <span style={{ color: "var(--text-primary)" }}>{formatDate(schedulerStatus.data.last_run)}</span>
               </div>
             )}
-            <div style={{ display: "flex", gap: "8px", fontSize: "11px" }}>
+            <div style={{ display: "flex", gap: "8px", fontSize: "11px", ...(isMobile ? { flexWrap: "wrap" as const } : {}) }}>
               <span style={{ color: "var(--text-muted)", width: "70px" }}>SNAPSHOTS</span>
               <span style={{ color: "var(--text-primary)" }}>{schedulerStatus.data.total_snapshots} total</span>
             </div>
@@ -650,8 +686,9 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
           disabled={snapshot.isPending}
           style={{
             fontSize: "11px",
-            letterSpacing: "0.1em",
-            padding: "5px 12px",
+            letterSpacing: m("0.05em", "0.1em"),
+            ...(isMobile ? { width: "100%" } : {}),
+            padding: m("10px 12px", "5px 12px"),
             color: "var(--green)",
             border: "1px solid var(--border-active)",
             background: "transparent",
@@ -662,14 +699,23 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
         </button>
       </div>
 
-      <div style={{ padding: "0 12px", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+      <div
+        style={{
+          padding: "0 12px",
+          display: "flex",
+          gap: "8px",
+          alignItems: "center",
+          flexWrap: "wrap",
+          ...(isMobile ? { flexDirection: "column" as const, alignItems: "stretch", paddingBottom: "12px" } : {}),
+        }}
+      >
         <button
           onClick={() => sync.mutate()}
           disabled={sync.isPending}
           style={{
             fontSize: "11px",
-            letterSpacing: "0.1em",
-            padding: "5px 12px",
+            letterSpacing: m("0.05em", "0.1em"),
+            padding: m("10px 12px", "5px 12px"),
             color: "var(--green)",
             border: "1px solid var(--border-active)",
             background: "transparent",
@@ -686,8 +732,8 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
           disabled={recategorize.isPending}
           style={{
             fontSize: "11px",
-            letterSpacing: "0.1em",
-            padding: "5px 12px",
+            letterSpacing: m("0.05em", "0.1em"),
+            padding: m("10px 12px", "5px 12px"),
             color: "var(--amber)",
             border: "1px solid var(--border-amber)",
             background: "transparent",
@@ -709,6 +755,7 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
 function ExportTab() {
   const [exporting, setExporting] = useState<"transactions" | "networth" | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const { isMobile, m } = useResponsive();
 
   const downloadCsv = (filename: string, rows: (string | number | boolean | null)[][]) => {
     const escapeCell = (v: string | number | boolean | null) => {
@@ -780,12 +827,13 @@ function ExportTab() {
 
   const exportBtnStyle = (disabled: boolean): React.CSSProperties => ({
     fontSize: "11px",
-    padding: "5px 12px",
+    padding: m("10px 12px", "5px 12px"),
     color: disabled ? "var(--text-disabled)" : "var(--green)",
     border: "1px solid var(--border-active)",
     background: "transparent",
     cursor: disabled ? "not-allowed" : "pointer",
-    letterSpacing: "0.08em",
+    letterSpacing: m("0.05em", "0.08em"),
+    ...(isMobile ? { width: "100%" } : {}),
   });
 
   return (
@@ -794,9 +842,9 @@ function ExportTab() {
         style={{
           background: "var(--bg-panel)",
           borderBottom: "1px solid var(--border-default)",
-          padding: "5px 12px",
+          padding: m("10px 12px", "5px 12px"),
           fontSize: "11px",
-          letterSpacing: "0.15em",
+          letterSpacing: m("0.06em", "0.15em"),
           color: "var(--text-muted)",
         }}
       >
@@ -806,7 +854,7 @@ function ExportTab() {
         <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "12px" }}>
           EXPORT YOUR FINANCIAL DATA IN CSV FORMAT
         </div>
-        <div style={{ display: "flex", gap: "8px" }}>
+        <div style={{ display: "flex", gap: "8px", ...(isMobile ? { flexDirection: "column" as const } : {}) }}>
           <button
             onClick={exportTransactions}
             disabled={exporting !== null}
@@ -846,17 +894,19 @@ function ToggleRow({ label, defaultOn, storageKey }: { label: string; defaultOn:
     const saved = localStorage.getItem(storageKey);
     return saved === null ? defaultOn : saved === "true";
   });
+  const { isMobile } = useResponsive();
   return (
     <div
       style={{
         display: "flex",
         justifyContent: "space-between",
         alignItems: "center",
-        padding: "6px 0",
+        padding: isMobile ? "10px 0" : "6px 0",
         borderBottom: "1px solid var(--border-subtle)",
+        ...(isMobile ? { gap: "12px", minHeight: "44px", boxSizing: "border-box" as const } : {}),
       }}
     >
-      <span style={{ fontSize: "12px", color: "var(--text-primary)", letterSpacing: "0.05em" }}>
+      <span style={{ fontSize: "12px", color: "var(--text-primary)", letterSpacing: "0.05em", ...(isMobile ? { minWidth: 0 } : {}) }}>
         {label}
       </span>
       <div
@@ -868,22 +918,23 @@ function ToggleRow({ label, defaultOn, storageKey }: { label: string; defaultOn:
           })
         }
         style={{
-          width: "32px",
-          height: "16px",
+          width: isMobile ? "44px" : "32px",
+          height: isMobile ? "24px" : "16px",
           background: on ? "var(--green)" : "var(--border-active)",
           cursor: "pointer",
           position: "relative",
           display: "flex",
           alignItems: "center",
+          ...(isMobile ? { flexShrink: 0 } : {}),
         }}
       >
         <div
           style={{
-            width: "12px",
-            height: "12px",
+            width: isMobile ? "18px" : "12px",
+            height: isMobile ? "18px" : "12px",
             background: "var(--text-white)",
             position: "absolute",
-            left: on ? "18px" : "2px",
+            left: on ? (isMobile ? "23px" : "18px") : isMobile ? "3px" : "2px",
             transition: "left 0.15s",
           }}
         />
@@ -897,6 +948,7 @@ function DigestHistoryTab() {
   const generateDigest = useGenerateDigest();
   const [selectedDigestId, setSelectedDigestId] = useState<number | null>(null);
   const digestDetail = useDigestDetail(selectedDigestId);
+  const { isMobile, m } = useResponsive();
 
   return (
     <>
@@ -904,13 +956,14 @@ function DigestHistoryTab() {
         style={{
           background: "var(--bg-panel)",
           borderBottom: "1px solid var(--border-default)",
-          padding: "5px 12px",
+          padding: m("10px 12px", "5px 12px"),
           fontSize: "11px",
-          letterSpacing: "0.15em",
+          letterSpacing: m("0.06em", "0.15em"),
           color: "var(--text-muted)",
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
+          ...(isMobile ? { padding: "6px 12px" } : {}),
         }}
       >
         <span>DIGEST HISTORY</span>
@@ -920,7 +973,7 @@ function DigestHistoryTab() {
           style={{
             fontSize: "10px",
             letterSpacing: "0.08em",
-            padding: "3px 8px",
+            padding: m("10px 12px", "3px 8px"),
             color: "var(--green)",
             border: "1px solid var(--border-active)",
             background: "transparent",
@@ -950,13 +1003,14 @@ function DigestHistoryTab() {
               key={d.id}
               onClick={() => setSelectedDigestId(selectedDigestId === d.id ? null : d.id)}
               style={{
-                padding: "8px 12px",
+                padding: m("10px 12px", "8px 12px"),
                 borderBottom: "1px solid var(--border-subtle)",
                 cursor: "pointer",
                 background: selectedDigestId === d.id ? "var(--bg-active)" : "transparent",
+                ...(isMobile ? { minHeight: "44px" } : {}),
               }}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", ...(isMobile ? { gap: "10px" } : {}) }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                   {!d.is_read && (
                     <span
@@ -1002,7 +1056,7 @@ function DigestHistoryTab() {
               borderBottom: "1px solid var(--border-default)",
               background: "var(--bg-ai-head)",
               fontSize: "11px",
-              letterSpacing: "0.12em",
+              letterSpacing: m("0.06em", "0.12em"),
               color: "var(--green)",
             }}
           >
@@ -1059,19 +1113,30 @@ function DigestHistoryTab() {
 }
 
 function DigestDetailRow({ label, color, children }: { label: string; color: string; children: React.ReactNode }) {
+  const { isMobile } = useResponsive();
   return (
-    <div style={{ display: "flex", gap: "8px", marginBottom: "6px", fontSize: "11px", alignItems: "baseline" }}>
-      <span style={{ color, letterSpacing: "0.08em", minWidth: "80px" }}>{label}</span>
-      <span style={{ color: "var(--text-primary)" }}>{children}</span>
+    <div
+      style={{
+        display: "flex",
+        gap: isMobile ? "2px" : "8px",
+        marginBottom: isMobile ? "8px" : "6px",
+        fontSize: "11px",
+        alignItems: "baseline",
+        ...(isMobile ? { flexDirection: "column" as const } : {}),
+      }}
+    >
+      <span style={{ color, letterSpacing: isMobile ? "0.05em" : "0.08em", minWidth: "80px" }}>{label}</span>
+      <span style={{ color: "var(--text-primary)", ...(isMobile ? { overflowWrap: "anywhere" as const } : {}) }}>{children}</span>
     </div>
   );
 }
 
 function InputRow({ label, defaultValue, storageKey }: { label: string; defaultValue: string; storageKey: string }) {
   const [value, setValue] = useState<string>(() => localStorage.getItem(storageKey) ?? defaultValue);
+  const { isMobile } = useResponsive();
   return (
-    <div style={{ marginBottom: "8px" }}>
-      <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "3px" }}>
+    <div style={{ marginBottom: isMobile ? "12px" : "8px" }}>
+      <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: isMobile ? "0.05em" : "0.1em", marginBottom: isMobile ? "5px" : "3px" }}>
         {label}
       </div>
       <input
@@ -1082,12 +1147,13 @@ function InputRow({ label, defaultValue, storageKey }: { label: string; defaultV
           localStorage.setItem(storageKey, e.target.value);
         }}
         style={{
-          width: "250px",
+          width: isMobile ? "100%" : "250px",
           background: "var(--bg-page)",
           border: "1px solid var(--border-default)",
           color: "var(--text-primary)",
           fontSize: "12px",
-          padding: "4px 6px",
+          padding: isMobile ? "10px 8px" : "4px 6px",
+          ...(isMobile ? { boxSizing: "border-box" as const, minHeight: "44px" } : {}),
         }}
       />
     </div>

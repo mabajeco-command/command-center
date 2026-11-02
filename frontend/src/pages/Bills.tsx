@@ -4,6 +4,7 @@ import { createBill } from "../services/api";
 import { useBills, useCreateBill, useUpdateBill, useDeleteBill } from "../hooks/useBills";
 import { useSubscriptions } from "../hooks/useSubscriptions";
 import { fmtCurrency } from "../lib/format";
+import { useResponsive } from "../hooks/useIsMobile";
 
 const LEGACY_STORAGE_KEY = "command-center-bills";
 
@@ -15,6 +16,7 @@ interface LegacyBill {
 
 export default function Bills() {
   const [tab, setTab] = useState<"bills" | "subscriptions">("bills");
+  const { isMobile, m } = useResponsive();
   const billsQuery = useBills();
   const createMut = useCreateBill();
   const updateMut = useUpdateBill();
@@ -119,7 +121,8 @@ export default function Bills() {
   const btnStyle: React.CSSProperties = {
     fontSize: 10,
     letterSpacing: "0.08em",
-    padding: "4px 10px",
+    padding: m("10px 12px", "4px 10px"),
+    minHeight: m(40, undefined),
     border: "1px solid var(--border-default)",
     background: "var(--bg-surface)",
     color: "var(--text-muted)",
@@ -128,11 +131,12 @@ export default function Bills() {
 
   const tabStyle = (active: boolean): React.CSSProperties => ({
     fontSize: "12px",
-    letterSpacing: "0.15em",
+    letterSpacing: m("0.08em", "0.15em"),
     color: active ? "var(--text-primary)" : "var(--text-muted)",
     cursor: "pointer",
     borderBottom: active ? "2px solid var(--green)" : "2px solid transparent",
     paddingBottom: "2px",
+    ...(isMobile ? { padding: "10px 0 6px" } : {}),
   });
 
   return (
@@ -140,7 +144,7 @@ export default function Bills() {
       {/* Sub-tabs: BILLS | SUBSCRIPTIONS */}
       <div
         style={{
-          padding: "8px 16px",
+          padding: m("2px 12px", "8px 16px"),
           borderBottom: "1px solid var(--border-default)",
           display: "flex",
           gap: "16px",
@@ -157,16 +161,16 @@ export default function Bills() {
       </div>
 
       {tab === "subscriptions" ? (
-        <SubscriptionsTab />
+        <SubscriptionsTab isMobile={isMobile} />
       ) : (
-    <div style={{ padding: "24px 32px", maxWidth: 900 }}>
+    <div style={{ padding: m("16px 12px", "24px 32px"), maxWidth: 900 }}>
       {/* Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 24 }}>
-        <div>
-          <h1 style={{ fontSize: 13, letterSpacing: "0.12em", color: "var(--text-primary)", margin: 0, fontWeight: 500 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: m("center", "baseline"), gap: m(12, undefined), marginBottom: m(16, 24) }}>
+        <div style={{ minWidth: 0 }}>
+          <h1 style={{ fontSize: 13, letterSpacing: m("0.06em", "0.12em"), color: "var(--text-primary)", margin: 0, fontWeight: 500 }}>
             MONTHLY BILLS
           </h1>
-          <div style={{ fontSize: 11, color: "var(--text-muted)", letterSpacing: "0.08em", marginTop: 4 }}>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", letterSpacing: m("0.05em", "0.08em"), marginTop: 4 }}>
             {bills.length} BILL{bills.length !== 1 ? "S" : ""} — {filledCount} WITH AMOUNTS
           </div>
         </div>
@@ -177,6 +181,7 @@ export default function Bills() {
             color: "var(--green)",
             borderColor: "rgba(5,150,105,0.3)",
             background: "rgba(5,150,105,0.08)",
+            ...(isMobile ? { flexShrink: 0, whiteSpace: "nowrap" } : {}),
           }}
         >
           {showAdd ? "CANCEL" : "+ ADD BILL"}
@@ -189,15 +194,16 @@ export default function Bills() {
           style={{
             border: "1px solid rgba(5,150,105,0.3)",
             background: "rgba(5,150,105,0.04)",
-            padding: 16,
+            padding: m(12, 16),
             marginBottom: 20,
             display: "flex",
-            gap: 12,
+            gap: m(8, 12),
             alignItems: "center",
+            flexWrap: m("wrap", undefined),
           }}
         >
           <input
-            style={{ ...inputStyle, flex: 1 }}
+            style={{ ...inputStyle, flex: 1, ...(isMobile ? { flexBasis: "100%", minWidth: 0, padding: "8px" } : {}) }}
             placeholder="Bill name"
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
@@ -205,7 +211,7 @@ export default function Bills() {
             autoFocus
           />
           <input
-            style={{ ...inputStyle, width: 120 }}
+            style={{ ...inputStyle, width: 120, ...(isMobile ? { flex: 1, width: "auto", minWidth: 0, padding: "8px" } : {}) }}
             placeholder="Amount"
             type="number"
             step="0.01"
@@ -224,15 +230,15 @@ export default function Bills() {
         {/* Column header */}
         <div
           style={{
-            padding: "10px 16px",
+            padding: m("10px 12px", "10px 16px"),
             borderBottom: "1px solid var(--border-default)",
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
           }}
         >
-          <span style={{ fontSize: 11, letterSpacing: "0.1em", color: "var(--text-muted)" }}>BILL</span>
-          <span style={{ fontSize: 11, letterSpacing: "0.1em", color: "var(--text-muted)" }}>AMOUNT</span>
+          <span style={{ fontSize: 11, letterSpacing: m("0.06em", "0.1em"), color: "var(--text-muted)" }}>BILL</span>
+          <span style={{ fontSize: 11, letterSpacing: m("0.06em", "0.1em"), color: "var(--text-muted)" }}>AMOUNT</span>
         </div>
 
         {(billsQuery.isLoading || migrating) && (
@@ -260,17 +266,18 @@ export default function Bills() {
           <div
             key={bill.id}
             style={{
-              padding: "12px 16px",
+              padding: m("10px 12px", "12px 16px"),
               borderBottom: "1px solid var(--border-default)",
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
+              ...(isMobile ? { minHeight: 44, gap: 8, flexWrap: editingId === bill.id ? "wrap" : "nowrap" } : {}),
             }}
           >
             {editingId === bill.id ? (
               <>
                 <input
-                  style={{ ...inputStyle, flex: 1, marginRight: 12 }}
+                  style={{ ...inputStyle, flex: 1, marginRight: 12, ...(isMobile ? { flexBasis: "100%", minWidth: 0, marginRight: 0, padding: "8px" } : {}) }}
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
                   onKeyDown={(e) => {
@@ -280,7 +287,7 @@ export default function Bills() {
                   autoFocus
                 />
                 <input
-                  style={{ ...inputStyle, width: 120, marginRight: 12 }}
+                  style={{ ...inputStyle, width: 120, marginRight: 12, ...(isMobile ? { flex: 1, width: "auto", minWidth: 0, marginRight: 0, padding: "8px" } : {}) }}
                   type="number"
                   step="0.01"
                   placeholder="Amount"
@@ -309,15 +316,16 @@ export default function Bills() {
             ) : (
               <>
                 <div
-                  style={{ fontSize: 13, color: "var(--text-primary)", fontWeight: 500, cursor: "pointer", flex: 1 }}
+                  style={{ fontSize: 13, color: "var(--text-primary)", fontWeight: 500, cursor: "pointer", flex: 1, ...(isMobile ? { minWidth: 0, overflowWrap: "anywhere" } : {}) }}
                   onClick={() => startEdit(bill)}
                 >
                   {bill.name.toUpperCase()}
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: m(8, 12), flexShrink: m(0, undefined) }}>
                   <span
                     style={{
                       fontSize: 14,
+                      whiteSpace: m("nowrap", undefined),
                       fontFamily: "var(--font-mono, monospace)",
                       color: bill.amount != null ? "var(--text-primary)" : "var(--text-muted)",
                     }}
@@ -326,7 +334,7 @@ export default function Bills() {
                   </span>
                   <button
                     onClick={() => startEdit(bill)}
-                    style={{ ...btnStyle, fontSize: 9, padding: "2px 8px" }}
+                    style={{ ...btnStyle, fontSize: 9, padding: m("8px 10px", "2px 8px") }}
                   >
                     EDIT
                   </button>
@@ -339,14 +347,14 @@ export default function Bills() {
         {/* Monthly total */}
         <div
           style={{
-            padding: "14px 16px",
+            padding: m("14px 12px", "14px 16px"),
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
             background: "rgba(5,150,105,0.04)",
           }}
         >
-          <span style={{ fontSize: 12, letterSpacing: "0.1em", color: "var(--text-primary)", fontWeight: 600 }}>
+          <span style={{ fontSize: 12, letterSpacing: m("0.06em", "0.1em"), color: "var(--text-primary)", fontWeight: 600 }}>
             MONTHLY TOTAL
           </span>
           <span
@@ -369,7 +377,7 @@ export default function Bills() {
 
 // ── Subscriptions tab ───────────────────────────────────────────────
 
-function SubscriptionsTab() {
+function SubscriptionsTab({ isMobile = false }: { isMobile?: boolean }) {
   const subsQuery = useSubscriptions();
   const [expandedName, setExpandedName] = useState<string | null>(null);
 
@@ -391,10 +399,10 @@ function SubscriptionsTab() {
       {/* Totals strip */}
       <div
         style={{
-          padding: "8px 16px",
+          padding: isMobile ? "8px 12px" : "8px 16px",
           borderBottom: "1px solid var(--border-default)",
           fontSize: "11px",
-          letterSpacing: "0.08em",
+          letterSpacing: isMobile ? "0.05em" : "0.08em",
           color: "var(--text-muted)",
           display: "flex",
           gap: "6px",
@@ -435,7 +443,8 @@ function SubscriptionsTab() {
         )}
       </div>
 
-      {/* Table header */}
+      {/* Table header (hidden on mobile — rows become two-line blocks) */}
+      {!isMobile && (
       <div
         style={{
           background: "var(--bg-panel)",
@@ -456,6 +465,7 @@ function SubscriptionsTab() {
         <span>LAST CHARGED</span>
         <span></span>
       </div>
+      )}
 
       {subsQuery.isLoading ? (
         <div style={{ padding: "40px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px", letterSpacing: "0.08em" }}>
@@ -478,6 +488,7 @@ function SubscriptionsTab() {
             key={s.name}
             sub={s}
             gridColumns={GRID_COLUMNS}
+            isMobile={isMobile}
             expanded={expandedName === s.name}
             onToggle={() => setExpandedName(expandedName === s.name ? null : s.name)}
             fmtDate={fmtDate}
@@ -494,9 +505,11 @@ function SubscriptionRow({
   expanded,
   onToggle,
   fmtDate,
+  isMobile = false,
 }: {
   sub: Subscription;
   gridColumns: string;
+  isMobile?: boolean;
   expanded: boolean;
   onToggle: () => void;
   fmtDate: (d: string) => string;
@@ -508,8 +521,81 @@ function SubscriptionRow({
   // Most recent charges first, keep it light.
   const lastCharges = [...sub.history].slice(-8).reverse();
 
+  const chips = (
+    <>
+      {pc && (
+        <span
+          style={{
+            fontSize: "11px",
+            padding: "1px 6px",
+            color: chipColor,
+            border: `1px solid ${chipBorder}`,
+            letterSpacing: "0.03em",
+            whiteSpace: "nowrap",
+          }}
+        >
+          ▲ {fmtCurrency(pc.from)}→{fmtCurrency(pc.to)} (+{pc.pct}%)
+        </span>
+      )}
+      {sub.is_new && (
+        <span
+          style={{
+            fontSize: "11px",
+            padding: "1px 6px",
+            color: "var(--green)",
+            border: "1px solid var(--border-active)",
+            letterSpacing: isMobile ? "0.05em" : "0.08em",
+          }}
+        >
+          NEW
+        </span>
+      )}
+    </>
+  );
+
   return (
     <div style={{ borderBottom: "1px solid var(--border-subtle)" }}>
+      {isMobile ? (
+      <div
+        onClick={onToggle}
+        style={{
+          padding: "10px 12px",
+          minHeight: 44,
+          boxSizing: "border-box",
+          cursor: "pointer",
+          background: expanded ? "var(--bg-panel)" : "transparent",
+          fontSize: "12px",
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px" }}>
+          <span style={{ color: "var(--text-primary)", display: "flex", alignItems: "baseline", gap: "6px", minWidth: 0, overflowWrap: "anywhere" }}>
+            <span style={{ color: "var(--text-muted)" }}>{expanded ? "▾" : "▸"}</span>
+            {sub.name.toUpperCase()}
+          </span>
+          <span style={{ color: "var(--text-primary)", whiteSpace: "nowrap", flexShrink: 0 }}>{fmtCurrency(sub.current_amount)}</span>
+        </div>
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: "4px 6px",
+            marginTop: "4px",
+            paddingLeft: "16px",
+            fontSize: "11px",
+            color: "var(--text-muted)",
+            letterSpacing: "0.04em",
+          }}
+        >
+          <span>{sub.cadence.toUpperCase()}</span>
+          <span>·</span>
+          <span style={{ whiteSpace: "nowrap" }}>{fmtCurrency(sub.monthly_cost_estimate)}/MO</span>
+          <span>·</span>
+          <span style={{ whiteSpace: "nowrap" }}>{fmtDate(sub.last_charged)}</span>
+          {chips}
+        </div>
+      </div>
+      ) : (
       <div
         onClick={onToggle}
         style={{
@@ -532,42 +618,18 @@ function SubscriptionRow({
         <span style={{ color: "var(--text-primary)" }}>{fmtCurrency(sub.monthly_cost_estimate)}</span>
         <span style={{ color: "var(--text-muted)" }}>{fmtDate(sub.last_charged)}</span>
         <span style={{ display: "flex", gap: "6px", justifyContent: "flex-end", flexWrap: "wrap" }}>
-          {pc && (
-            <span
-              style={{
-                fontSize: "11px",
-                padding: "1px 6px",
-                color: chipColor,
-                border: `1px solid ${chipBorder}`,
-                letterSpacing: "0.03em",
-                whiteSpace: "nowrap",
-              }}
-            >
-              ▲ {fmtCurrency(pc.from)}→{fmtCurrency(pc.to)} (+{pc.pct}%)
-            </span>
-          )}
-          {sub.is_new && (
-            <span
-              style={{
-                fontSize: "11px",
-                padding: "1px 6px",
-                color: "var(--green)",
-                border: "1px solid var(--border-active)",
-                letterSpacing: "0.08em",
-              }}
-            >
-              NEW
-            </span>
-          )}
+          {chips}
         </span>
       </div>
+      )}
 
       {expanded && (
-        <div style={{ padding: "6px 16px 10px 38px", background: "var(--bg-panel)" }}>
+        <div style={{ padding: isMobile ? "4px 12px 10px 28px" : "6px 16px 10px 38px", background: "var(--bg-panel)" }}>
           <div
             style={{
               display: "flex",
-              gap: "16px",
+              flexWrap: isMobile ? "wrap" : undefined,
+              gap: isMobile ? "4px 12px" : "16px",
               fontSize: "11px",
               color: "var(--text-muted)",
               letterSpacing: "0.05em",

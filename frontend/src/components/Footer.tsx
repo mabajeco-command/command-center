@@ -1,36 +1,16 @@
-import { useState, useEffect, useRef } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { getSyncStatus } from "../services/api";
-
-const relativeTime = (iso: string) => {
-  const diffSec = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
-  if (diffSec < 60) return "JUST NOW";
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}M AGO`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}H AGO`;
-  return `${Math.floor(diffSec / 86400)}D AGO`;
-};
+import { relativeTime } from "../hooks/useSyncWatcher";
 
 export default function Footer() {
-  const queryClient = useQueryClient();
-
+  // Polling + post-sync refresh live in useSyncWatcher (mounted by Layout);
+  // this shares the same cache entry for display.
   const syncStatus = useQuery({
     queryKey: ["plaid", "sync-status"],
     queryFn: getSyncStatus,
-    refetchInterval: 30_000,
     staleTime: 15_000,
   });
-
-  // When a poll observes the sync finishing (true -> false), refresh all
-  // queries so every page picks up the post-sync data.
-  const prevSyncingRef = useRef<boolean | null>(null);
-  useEffect(() => {
-    const syncing = syncStatus.data?.syncing;
-    if (syncing === undefined) return;
-    if (prevSyncingRef.current === true && syncing === false) {
-      queryClient.invalidateQueries();
-    }
-    prevSyncingRef.current = syncing;
-  }, [syncStatus.data?.syncing, queryClient]);
 
   const [plaidEnv, setPlaidEnv] = useState("...");
   useEffect(() => {

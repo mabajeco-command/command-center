@@ -12,6 +12,7 @@ import {
 import type { Goal, BudgetItem, RetirementProjection, AccountDetail } from "../services/api";
 import { getRetirementProjection, getRetirementAIAnalysis, getAccountSummary, getAccounts } from "../services/api";
 import { CATEGORIES } from "../lib/categories";
+import { useResponsive } from "../hooks/useIsMobile";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -58,6 +59,7 @@ export default function Goals() {
   const [editLimit, setEditLimit] = useState("");
   const [hoveredBudgetId, setHoveredBudgetId] = useState<number | null>(null);
   const navigate = useNavigate();
+  const { isMobile, m } = useResponsive();
 
   // Retirement state
   const [retInputs, setRetInputs] = useState({
@@ -160,7 +162,7 @@ export default function Goals() {
     return (
       <div style={{ padding: "60px 16px", textAlign: "center" }}>
         <div style={{ border: "1px solid var(--border-active)", padding: "40px 20px", maxWidth: "400px", margin: "0 auto" }}>
-          <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "var(--text-primary)", marginBottom: "8px" }}>
+          <div style={{ fontSize: "12px", letterSpacing: m("0.08em", "0.15em"), color: "var(--text-primary)", marginBottom: "8px" }}>
             NO ACCOUNTS LINKED
           </div>
           <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "16px" }}>
@@ -190,23 +192,26 @@ export default function Goals() {
       {/* Page header with tabs */}
       <div
         style={{
-          padding: "8px 16px",
+          padding: m("2px 12px 6px", "8px 16px"),
           borderBottom: "1px solid var(--border-default)",
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
+          flexWrap: m("wrap", undefined),
+          rowGap: m("2px", undefined),
         }}
       >
-        <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
+        <div style={{ display: "flex", gap: m("12px", "16px"), alignItems: "center" }}>
           <span
             onClick={() => setTab("goals")}
             style={{
               fontSize: "12px",
-              letterSpacing: "0.15em",
+              letterSpacing: m("0.06em", "0.15em"),
               color: tab === "goals" ? "var(--text-primary)" : "var(--text-muted)",
               cursor: "pointer",
               borderBottom: tab === "goals" ? "2px solid var(--green)" : "2px solid transparent",
               paddingBottom: "2px",
+              ...(isMobile ? { paddingTop: "10px", paddingBottom: "6px" } : {}),
             }}
           >
             GOALS
@@ -216,11 +221,12 @@ export default function Goals() {
             onClick={() => setTab("budgets")}
             style={{
               fontSize: "12px",
-              letterSpacing: "0.15em",
+              letterSpacing: m("0.06em", "0.15em"),
               color: tab === "budgets" ? "var(--text-primary)" : "var(--text-muted)",
               cursor: "pointer",
               borderBottom: tab === "budgets" ? "2px solid var(--green)" : "2px solid transparent",
               paddingBottom: "2px",
+              ...(isMobile ? { paddingTop: "10px", paddingBottom: "6px" } : {}),
             }}
           >
             BUDGETS
@@ -241,17 +247,18 @@ export default function Goals() {
             }}
             style={{
               fontSize: "12px",
-              letterSpacing: "0.15em",
+              letterSpacing: m("0.06em", "0.15em"),
               color: tab === "retirement" ? "var(--text-primary)" : "var(--text-muted)",
               cursor: "pointer",
               borderBottom: tab === "retirement" ? "2px solid var(--green)" : "2px solid transparent",
               paddingBottom: "2px",
+              ...(isMobile ? { paddingTop: "10px", paddingBottom: "6px" } : {}),
             }}
           >
             RETIREMENT
           </span>
         </div>
-        <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+        <span style={{ fontSize: "11px", color: "var(--text-muted)", ...(isMobile ? { width: "100%", letterSpacing: "0.04em" } : {}) }}>
           {tab === "goals"
             ? goals.isLoading
               ? "FETCHING..."
@@ -287,16 +294,18 @@ export default function Goals() {
           setAILoading={setRetAILoading}
           aiRef={retAIRef}
           navigate={navigate}
+          isMobile={isMobile}
         />
       ) : tab === "goals" ? (
         /* ── GOALS TAB ──────────────────────────────────────────── */
-        <div style={{ display: "flex" }}>
+        <div style={{ display: "flex", flexDirection: m("column", undefined) }}>
           <div
             style={{
               flex: 1,
               display: "grid",
-              gridTemplateColumns: "1fr 1fr",
+              gridTemplateColumns: m("1fr", "1fr 1fr"),
               gap: "0",
+              minWidth: m(0, undefined),
             }}
           >
             {goals.isLoading && (
@@ -323,15 +332,18 @@ export default function Goals() {
                 <div
                   key={g.id}
                   style={{
-                    padding: "12px 14px",
-                    borderRight: "1px solid var(--border-default)",
+                    padding: m("12px", "12px 14px"),
+                    borderRight: m("none", "1px solid var(--border-default)"),
                     borderBottom: "1px solid var(--border-default)",
                     position: "relative",
+                    minWidth: m(0, undefined),
                   }}
                 >
                   {/* Edit + delete buttons */}
                   {!isConfirming && (
-                    <div style={{ position: "absolute", top: "8px", right: "10px", display: "flex", gap: "6px" }}>
+                    <div style={isMobile
+                      ? { display: "flex", justifyContent: "flex-end", gap: "8px", marginBottom: "8px" }
+                      : { position: "absolute", top: "8px", right: "10px", display: "flex", gap: "6px" }}>
                       <button
                         onClick={() => (isEditingGoal ? setEditingGoalId(null) : startGoalEdit(g))}
                         style={{
@@ -339,10 +351,11 @@ export default function Goals() {
                           color: "var(--text-muted)",
                           background: "transparent",
                           border: "1px solid var(--border-default)",
-                          padding: "1px 6px",
+                          padding: m("8px 14px", "1px 6px"),
                           cursor: "pointer",
                           letterSpacing: "0.05em",
                           opacity: 0.7,
+                          minHeight: m(40, undefined),
                         }}
                         onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
                         onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.7")}
@@ -356,10 +369,11 @@ export default function Goals() {
                           color: "var(--red)",
                           background: "transparent",
                           border: "1px solid var(--border-red)",
-                          padding: "1px 6px",
+                          padding: m("8px 14px", "1px 6px"),
                           cursor: "pointer",
                           letterSpacing: "0.05em",
                           opacity: 0.7,
+                          minHeight: m(40, undefined),
                         }}
                         onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
                         onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.7")}
@@ -372,7 +386,15 @@ export default function Goals() {
                   {/* Inline delete confirmation */}
                   {isConfirming && (
                     <div
-                      style={{
+                      style={isMobile ? {
+                        display: "flex",
+                        justifyContent: "flex-end",
+                        alignItems: "center",
+                        gap: "8px",
+                        fontSize: "11px",
+                        letterSpacing: "0.05em",
+                        marginBottom: "8px",
+                      } : {
                         position: "absolute",
                         top: "8px",
                         right: "10px",
@@ -395,7 +417,8 @@ export default function Goals() {
                           color: "var(--red)",
                           background: "transparent",
                           border: "1px solid var(--border-red)",
-                          padding: "1px 6px",
+                          padding: m("8px 14px", "1px 6px"),
+                          minHeight: m(40, undefined),
                           cursor: "pointer",
                         }}
                       >
@@ -408,7 +431,8 @@ export default function Goals() {
                           color: "var(--text-muted)",
                           background: "transparent",
                           border: "1px solid var(--border-default)",
-                          padding: "1px 6px",
+                          padding: m("8px 14px", "1px 6px"),
+                          minHeight: m(40, undefined),
                           cursor: "pointer",
                         }}
                       >
@@ -417,7 +441,7 @@ export default function Goals() {
                     </div>
                   )}
 
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px", paddingRight: isConfirming ? "160px" : "96px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px", paddingRight: isMobile ? 0 : isConfirming ? "160px" : "96px" }}>
                     <span
                       style={{
                         fontSize: "11px",
@@ -434,7 +458,7 @@ export default function Goals() {
                     </span>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px", flexWrap: "wrap" }}>
-                    <span style={{ fontSize: "13px", color: "var(--text-primary)" }}>{g.name}</span>
+                    <span style={{ fontSize: "13px", color: "var(--text-primary)", ...(isMobile ? { overflowWrap: "anywhere", minWidth: 0 } : {}) }}>{g.name}</span>
                     {g.auto_tracked && (
                       <span
                         style={{
@@ -442,14 +466,15 @@ export default function Goals() {
                           padding: "1px 6px",
                           color: "var(--green)",
                           border: "1px solid var(--border-active)",
-                          letterSpacing: "0.08em",
+                          letterSpacing: m("0.04em", "0.08em"),
+                          ...(isMobile ? { overflowWrap: "anywhere", maxWidth: "100%" } : {}),
                         }}
                       >
                         AUTO · TRACKS {(g.linked_account_name || "ACCOUNT").toUpperCase()}
                       </span>
                     )}
                   </div>
-                  <div style={{ display: "flex", alignItems: "baseline", gap: "8px", marginBottom: "6px" }}>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: "8px", marginBottom: "6px", flexWrap: m("wrap", undefined) }}>
                     <span style={{ fontSize: "28px", color: typeStyle.text }}>{g.progress_pct.toFixed(0)}%</span>
                     <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
                       {fmt(g.current_amount)} / {fmt(g.target_amount)}
@@ -458,7 +483,7 @@ export default function Goals() {
                   <div style={{ height: "5px", background: "var(--bar-track)", border: "1px solid var(--border-default)", marginBottom: "8px" }}>
                     <div style={{ height: "100%", width: `${pct}%`, background: typeStyle.fill }} />
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "var(--text-muted)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "var(--text-muted)", gap: m("8px", undefined), flexWrap: m("wrap", undefined) }}>
                     <span>REMAINING: {fmt(Math.max(remaining, 0))}</span>
                     {g.target_date && (
                       <span>
@@ -471,7 +496,7 @@ export default function Goals() {
                   {/* Inline edit: account linking + manual progress */}
                   {isEditingGoal && (
                     <div style={{ marginTop: "10px", paddingTop: "8px", borderTop: "1px solid var(--border-subtle)" }}>
-                      <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "2px" }}>
+                      <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: m("0.06em", "0.1em"), marginBottom: "2px" }}>
                         TRACK FROM ACCOUNT
                       </div>
                       <select
@@ -480,7 +505,7 @@ export default function Goals() {
                           setEditGoalLink(e.target.value);
                           setEditGoalError("");
                         }}
-                        style={{ ...inputStyle, marginBottom: "6px" }}
+                        style={{ ...inputStyle, marginBottom: "6px", ...(isMobile ? mobileInput : {}) }}
                       >
                         <option value="">MANUAL</option>
                         {accounts.map((a) => (
@@ -495,7 +520,7 @@ export default function Goals() {
                         </div>
                       ) : (
                         <>
-                          <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "2px" }}>
+                          <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: m("0.06em", "0.1em"), marginBottom: "2px" }}>
                             UPDATE PROGRESS
                           </div>
                           <input
@@ -503,14 +528,14 @@ export default function Goals() {
                             placeholder={`CURRENT: ${fmt(g.current_amount)}`}
                             value={editGoalAmount}
                             onChange={(e) => setEditGoalAmount(e.target.value)}
-                            style={{ ...inputStyle, marginBottom: "6px" }}
+                            style={{ ...inputStyle, marginBottom: "6px", ...(isMobile ? mobileInput : {}) }}
                           />
                         </>
                       )}
                       <button
                         onClick={() => saveGoalEdit(g)}
                         disabled={updateGoalMut.isPending}
-                        style={btnStyle}
+                        style={isMobile ? { ...btnStyle, ...mobileBtn } : btnStyle}
                       >
                         {updateGoalMut.isPending ? "SAVING..." : "SAVE"}
                       </button>
@@ -533,14 +558,14 @@ export default function Goals() {
           </div>
 
           {/* Right summary panel */}
-          <div style={{ width: "210px", borderLeft: "1px solid var(--border-default)" }}>
+          <div style={isMobile ? { width: "100%" } : { width: "210px", borderLeft: "1px solid var(--border-default)" }}>
             <div
               style={{
                 background: "var(--bg-panel)",
                 borderBottom: "1px solid var(--border-default)",
-                padding: "5px 12px",
+                padding: m("8px 12px", "5px 12px"),
                 fontSize: "11px",
-                letterSpacing: "0.15em",
+                letterSpacing: m("0.08em", "0.15em"),
                 color: "var(--text-muted)",
               }}
             >
@@ -568,52 +593,52 @@ export default function Goals() {
                 background: "var(--bg-panel)",
                 borderBottom: "1px solid var(--border-default)",
                 borderTop: "1px solid var(--border-default)",
-                padding: "5px 12px",
+                padding: m("8px 12px", "5px 12px"),
                 fontSize: "11px",
-                letterSpacing: "0.15em",
+                letterSpacing: m("0.08em", "0.15em"),
                 color: "var(--text-muted)",
               }}
             >
               ADD GOAL
             </div>
-            <div style={{ padding: "8px 12px" }}>
+            <div style={{ padding: m("10px 12px 16px", "8px 12px") }}>
               <input
                 type="text"
                 placeholder="GOAL NAME"
                 value={newGoal.name}
                 onChange={(e) => setNewGoal({ ...newGoal, name: e.target.value })}
-                style={inputStyle}
+                style={isMobile ? { ...inputStyle, ...mobileInput } : inputStyle}
               />
               <input
                 type="number"
                 placeholder="TARGET AMOUNT"
                 value={newGoal.target_amount}
                 onChange={(e) => setNewGoal({ ...newGoal, target_amount: e.target.value })}
-                style={inputStyle}
+                style={isMobile ? { ...inputStyle, ...mobileInput } : inputStyle}
               />
               <input
                 type="date"
                 value={newGoal.target_date}
                 onChange={(e) => setNewGoal({ ...newGoal, target_date: e.target.value })}
-                style={inputStyle}
+                style={isMobile ? { ...inputStyle, ...mobileInput } : inputStyle}
               />
               <select
                 value={newGoal.goal_type}
                 onChange={(e) => setNewGoal({ ...newGoal, goal_type: e.target.value })}
-                style={{ ...inputStyle, marginBottom: "6px" }}
+                style={{ ...inputStyle, marginBottom: "6px", ...(isMobile ? mobileInput : {}) }}
               >
                 <option value="savings">SAVINGS</option>
                 <option value="debt_payoff">DEBT PAYOFF</option>
                 <option value="investment">INVESTMENT</option>
                 <option value="emergency_fund">EMERGENCY FUND</option>
               </select>
-              <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "2px" }}>
+              <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: m("0.06em", "0.1em"), marginBottom: "2px" }}>
                 TRACK FROM ACCOUNT
               </div>
               <select
                 value={newGoal.linked_account_id}
                 onChange={(e) => setNewGoal({ ...newGoal, linked_account_id: e.target.value })}
-                style={{ ...inputStyle, marginBottom: "6px" }}
+                style={{ ...inputStyle, marginBottom: "6px", ...(isMobile ? mobileInput : {}) }}
               >
                 <option value="">MANUAL</option>
                 {accounts.map((a) => (
@@ -645,7 +670,7 @@ export default function Goals() {
                   });
                 }}
                 disabled={createGoal.isPending || !newGoal.name || !newGoal.target_amount}
-                style={btnStyle}
+                style={isMobile ? { ...btnStyle, ...mobileBtn } : btnStyle}
               >
                 {createGoal.isPending ? "CREATING..." : "+ CREATE GOAL"}
               </button>
@@ -663,30 +688,31 @@ export default function Goals() {
           {/* Add budget bar */}
           <div
             style={{
-              padding: "8px 16px",
+              padding: m("10px 12px", "8px 16px"),
               borderBottom: "1px solid var(--border-default)",
               display: "flex",
               alignItems: "center",
               gap: "8px",
+              flexWrap: m("wrap", undefined),
             }}
           >
-            <span style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em" }}>CATEGORY</span>
+            <span style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: m("0.06em", "0.1em"), ...(isMobile ? { width: "64px" } : {}) }}>CATEGORY</span>
             <select
               value={newBudget.category}
               onChange={(e) => setNewBudget({ ...newBudget, category: e.target.value })}
-              style={{ ...inputStyle, width: "140px", marginBottom: 0 }}
+              style={{ ...inputStyle, width: "140px", marginBottom: 0, ...(isMobile ? { ...mobileInput, width: "auto", flex: "1 1 calc(100% - 72px)", minWidth: 0 } : {}) }}
             >
               {availableCategories.map((c) => (
                 <option key={c} value={c}>{c}</option>
               ))}
             </select>
-            <span style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em" }}>LIMIT</span>
+            <span style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: m("0.06em", "0.1em"), ...(isMobile ? { width: "64px" } : {}) }}>LIMIT</span>
             <input
               type="number"
               placeholder="$0"
               value={newBudget.monthly_limit}
               onChange={(e) => setNewBudget({ ...newBudget, monthly_limit: e.target.value })}
-              style={{ ...inputStyle, width: "100px", marginBottom: 0 }}
+              style={{ ...inputStyle, width: "100px", marginBottom: 0, ...(isMobile ? { ...mobileInput, width: "auto", flex: "1 1 0", minWidth: 0 } : {}) }}
             />
             <button
               onClick={() => {
@@ -706,7 +732,7 @@ export default function Goals() {
                 !newBudget.monthly_limit ||
                 !availableCategories.includes(newBudget.category)
               }
-              style={{ ...btnStyle, width: "auto", padding: "4px 12px" }}
+              style={{ ...btnStyle, width: "auto", padding: m("8px 16px", "4px 12px"), minHeight: m(40, undefined) }}
             >
               {createBudgetMut.isPending ? "ADDING..." : "+ ADD"}
             </button>
@@ -715,7 +741,8 @@ export default function Goals() {
             )}
           </div>
 
-          {/* Budget header row */}
+          {/* Budget header row (hidden on mobile — rows stack) */}
+          {!isMobile && (
           <div
             style={{
               background: "var(--bg-panel)",
@@ -737,6 +764,7 @@ export default function Goals() {
             <span>PACE</span>
             <span></span>
           </div>
+          )}
 
           {/* Budget rows */}
           {budgetSummary.isLoading ? (
@@ -774,6 +802,7 @@ export default function Goals() {
                 }}
                 onCancelEdit={() => setEditingId(null)}
                 onDelete={() => deleteBudgetMut.mutate(b.id)}
+                isMobile={isMobile}
               />
             ))
           )}
@@ -782,16 +811,17 @@ export default function Goals() {
           {bs && bs.unbudgeted_spending > 0 && (
             <div
               style={{
-                padding: "8px 16px",
+                padding: m("10px 12px", "8px 16px"),
                 borderTop: "1px solid var(--border-default)",
                 fontSize: "12px",
                 color: "var(--text-muted)",
+                ...(isMobile ? { overflowWrap: "anywhere", lineHeight: "1.5" } : {}),
               }}
             >
-              <span style={{ letterSpacing: "0.1em", fontSize: "11px" }}>UNBUDGETED SPENDING: </span>
+              <span style={{ letterSpacing: m("0.06em", "0.1em"), fontSize: "11px" }}>UNBUDGETED SPENDING: </span>
               <span style={{ color: "var(--amber)" }}>{fmt(bs.unbudgeted_spending)}</span>
               {bs.unbudgeted_categories.length > 0 && (
-                <span style={{ marginLeft: "12px" }}>
+                <span style={isMobile ? { display: "block", marginTop: "4px", fontSize: "11px" } : { marginLeft: "12px" }}>
                   {bs.unbudgeted_categories.map((c) => `${c.category} (${fmt(c.spent)})`).join(", ")}
                 </span>
               )}
@@ -802,11 +832,12 @@ export default function Goals() {
           {bs && budgetsList.length > 0 && (
             <div
               style={{
-                padding: "8px 16px",
+                padding: m("10px 12px", "8px 16px"),
                 borderTop: "1px solid var(--border-default)",
                 display: "flex",
-                gap: "24px",
+                gap: m("4px 16px", "24px"),
                 fontSize: "12px",
+                flexWrap: m("wrap", undefined),
               }}
             >
               <span style={{ color: "var(--text-muted)" }}>
@@ -822,7 +853,7 @@ export default function Goals() {
           )}
 
           {/* AI Budget Coach */}
-          <BudgetCoachPanel />
+          <BudgetCoachPanel isMobile={isMobile} />
         </div>
       )}
     </div>
@@ -846,6 +877,7 @@ function RetirementTab({
   setAILoading,
   aiRef,
   navigate,
+  isMobile = false,
 }: {
   inputs: { current_age: string; retirement_age: string; current_savings: string; monthly_contribution: string; expected_return: string; monthly_budget: string };
   setInputs: React.Dispatch<React.SetStateAction<typeof inputs>>;
@@ -861,7 +893,9 @@ function RetirementTab({
   setAILoading: (b: boolean) => void;
   aiRef: React.RefObject<HTMLDivElement>;
   navigate: (path: string) => void;
+  isMobile?: boolean;
 }) {
+  const m = <T,>(mobile: T, desktop: T): T => (isMobile ? mobile : desktop);
   const canCalculate =
     inputs.current_age && inputs.retirement_age && inputs.current_savings &&
     inputs.monthly_contribution && inputs.expected_return && inputs.monthly_budget;
@@ -913,27 +947,28 @@ function RetirementTab({
   const surplus = projection ? projection.total_at_retirement - projection.required_nest_egg : 0;
 
   return (
-    <div style={{ padding: "16px" }}>
-      <div style={{ fontSize: "11px", letterSpacing: "0.15em", color: "var(--text-muted)", marginBottom: "16px" }}>
+    <div style={{ padding: m("12px", "16px") }}>
+      <div style={{ fontSize: "11px", letterSpacing: m("0.08em", "0.15em"), color: "var(--text-muted)", marginBottom: m("12px", "16px") }}>
         RETIREMENT PROJECTOR
       </div>
 
-      <div style={{ display: "flex", gap: "24px", marginBottom: "24px" }}>
+      <div style={{ display: "flex", flexDirection: m("column", undefined), gap: "24px", marginBottom: "24px" }}>
         {/* Inputs */}
-        <div style={{ width: "240px" }}>
-          <div style={{ fontSize: "11px", letterSpacing: "0.1em", color: "var(--text-muted)", marginBottom: "8px" }}>INPUTS</div>
-          <RetInput label="CURRENT AGE" value={inputs.current_age} onChange={(v) => setInputs({ ...inputs, current_age: v })} />
-          <RetInput label="RETIREMENT AGE" value={inputs.retirement_age} onChange={(v) => setInputs({ ...inputs, retirement_age: v })} />
-          <RetInput label="CURRENT SAVINGS" value={inputs.current_savings} onChange={(v) => setInputs({ ...inputs, current_savings: v })} prefix="$" />
-          <RetInput label="MONTHLY CONTRIBUTION" value={inputs.monthly_contribution} onChange={(v) => setInputs({ ...inputs, monthly_contribution: v })} prefix="$" />
-          <RetInput label="EXPECTED RETURN" value={inputs.expected_return} onChange={(v) => setInputs({ ...inputs, expected_return: v })} suffix="%" />
-          <RetInput label="MONTHLY BUDGET (RETIREMENT)" value={inputs.monthly_budget} onChange={(v) => setInputs({ ...inputs, monthly_budget: v })} prefix="$" />
+        <div style={{ width: m("100%", "240px") }}>
+          <div style={{ fontSize: "11px", letterSpacing: m("0.06em", "0.1em"), color: "var(--text-muted)", marginBottom: "8px" }}>INPUTS</div>
+          <RetInput isMobile={isMobile} label="CURRENT AGE" value={inputs.current_age} onChange={(v) => setInputs({ ...inputs, current_age: v })} />
+          <RetInput isMobile={isMobile} label="RETIREMENT AGE" value={inputs.retirement_age} onChange={(v) => setInputs({ ...inputs, retirement_age: v })} />
+          <RetInput isMobile={isMobile} label="CURRENT SAVINGS" value={inputs.current_savings} onChange={(v) => setInputs({ ...inputs, current_savings: v })} prefix="$" />
+          <RetInput isMobile={isMobile} label="MONTHLY CONTRIBUTION" value={inputs.monthly_contribution} onChange={(v) => setInputs({ ...inputs, monthly_contribution: v })} prefix="$" />
+          <RetInput isMobile={isMobile} label="EXPECTED RETURN" value={inputs.expected_return} onChange={(v) => setInputs({ ...inputs, expected_return: v })} suffix="%" />
+          <RetInput isMobile={isMobile} label="MONTHLY BUDGET (RETIREMENT)" value={inputs.monthly_budget} onChange={(v) => setInputs({ ...inputs, monthly_budget: v })} prefix="$" />
 
           <button
             onClick={handleCalculate}
             disabled={loading || !canCalculate}
             style={{
               ...btnStyle,
+              ...(isMobile ? mobileBtn : {}),
               marginTop: "8px",
               opacity: canCalculate ? 1 : 0.5,
             }}
@@ -945,8 +980,8 @@ function RetirementTab({
 
         {/* Projection Summary */}
         {projection && (
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: "11px", letterSpacing: "0.1em", color: "var(--text-muted)", marginBottom: "8px" }}>
+          <div style={{ flex: 1, minWidth: m(0, undefined) }}>
+            <div style={{ fontSize: "11px", letterSpacing: m("0.06em", "0.1em"), color: "var(--text-muted)", marginBottom: "8px" }}>
               PROJECTION SUMMARY
             </div>
 
@@ -955,8 +990,8 @@ function RetirementTab({
                 <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "2px" }}>
                   AT RETIREMENT ({inputs.retirement_age})
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <span style={{ fontSize: "28px", color: "var(--text-primary)" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: m("wrap", undefined) }}>
+                  <span style={{ fontSize: m("24px", "28px"), color: "var(--text-primary)" }}>
                     {fmt(projection.total_at_retirement)}
                   </span>
                   <span style={{
@@ -972,7 +1007,7 @@ function RetirementTab({
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "16px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: m("1fr 1fr", "1fr 1fr 1fr"), gap: m("12px", "16px") }}>
               <div>
                 <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "2px" }}>REQUIRED (4% RULE)</div>
                 <div style={{ fontSize: "16px", color: "var(--text-primary)" }}>{fmt(projection.required_nest_egg)}</div>
@@ -1012,11 +1047,11 @@ function RetirementTab({
       {/* Chart */}
       {projection && projection.yearly_projection.length > 0 && (
         <div style={{ marginBottom: "24px" }}>
-          <div style={{ fontSize: "11px", letterSpacing: "0.1em", color: "var(--text-muted)", marginBottom: "8px" }}>
+          <div style={{ fontSize: "11px", letterSpacing: m("0.06em", "0.1em"), color: "var(--text-muted)", marginBottom: "8px" }}>
             PROJECTION CHART
           </div>
           <div style={{ border: "1px solid var(--border-default)", padding: "12px 8px 4px" }}>
-            <ResponsiveContainer width="100%" height={260}>
+            <ResponsiveContainer width="100%" height={m(210, 260)}>
               <ComposedChart data={projection.yearly_projection}>
                 <XAxis
                   dataKey="age"
@@ -1033,7 +1068,7 @@ function RetirementTab({
                   tick={{ fill: "var(--text-muted)", fontSize: 10 }}
                   tickLine={{ stroke: "var(--border-default)" }}
                   axisLine={{ stroke: "var(--border-default)" }}
-                  width={65}
+                  width={m(52, 65)}
                 />
                 <Tooltip
                   contentStyle={{
@@ -1052,7 +1087,7 @@ function RetirementTab({
                   strokeWidth={1.5}
                   label={{
                     value: `Target: ${fmt(projection.required_nest_egg)}`,
-                    position: "right",
+                    position: m("insideTopLeft", "right"),
                     fill: "var(--amber)",
                     fontSize: 10,
                   }}
@@ -1081,7 +1116,7 @@ function RetirementTab({
       {/* AI Analysis */}
       {(aiLoading || ai) && (
         <div ref={aiRef} style={{ marginBottom: "16px" }}>
-          <div style={{ fontSize: "11px", letterSpacing: "0.1em", color: "var(--text-muted)", marginBottom: "8px" }}>
+          <div style={{ fontSize: "11px", letterSpacing: m("0.06em", "0.1em"), color: "var(--text-muted)", marginBottom: "8px" }}>
             AI ANALYSIS
           </div>
           <div style={{
@@ -1091,6 +1126,7 @@ function RetirementTab({
             fontSize: "12px",
             lineHeight: "1.6",
             color: "var(--text-primary)",
+            ...(isMobile ? { padding: "12px", overflowWrap: "anywhere" } : {}),
           }}>
             {aiLoading ? (
               <span style={{ color: "var(--text-muted)", letterSpacing: "0.1em", fontSize: "11px" }}>
@@ -1105,8 +1141,9 @@ function RetirementTab({
               onClick={() => navigate("/advisor")}
               style={{
                 ...btnStyle,
-                width: "auto",
-                padding: "4px 12px",
+                width: m("100%", "auto"),
+                padding: m("10px 12px", "4px 12px"),
+                minHeight: m(40, undefined),
                 marginTop: "8px",
                 color: "var(--amber)",
                 border: "1px solid var(--border-ai)",
@@ -1127,12 +1164,14 @@ function RetInput({
   onChange,
   prefix,
   suffix,
+  isMobile = false,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   prefix?: string;
   suffix?: string;
+  isMobile?: boolean;
 }) {
   return (
     <div style={{ marginBottom: "6px" }}>
@@ -1145,7 +1184,7 @@ function RetInput({
           type="number"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          style={{ ...inputStyle, marginBottom: 0, flex: 1 }}
+          style={{ ...inputStyle, marginBottom: 0, flex: 1, ...(isMobile ? { ...mobileInput, minWidth: 0 } : {}) }}
         />
         {suffix && <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>{suffix}</span>}
       </div>
@@ -1164,6 +1203,7 @@ function BudgetRow({
   onSaveEdit,
   onCancelEdit,
   onDelete,
+  isMobile = false,
 }: {
   budget: BudgetItem;
   isEditing: boolean;
@@ -1175,6 +1215,7 @@ function BudgetRow({
   onSaveEdit: () => void;
   onCancelEdit: () => void;
   onDelete: () => void;
+  isMobile?: boolean;
 }) {
   const statusColor = STATUS_COLOR[budget.status] || "var(--text-muted)";
   const pct = Math.min(budget.percent_used, 100);
@@ -1183,6 +1224,77 @@ function BudgetRow({
     budget.status === "EXCEEDED"
       ? `Over by ${fmt(Math.abs(budget.remaining))}`
       : `${fmt(budget.projected_spending)}/mo projected`;
+
+  const limitCell = isEditing ? (
+    <span style={{ display: "flex", gap: "4px", alignItems: "center" }}>
+      <input
+        type="number"
+        value={editLimit}
+        onChange={(e) => onEditChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") onSaveEdit();
+          if (e.key === "Escape") onCancelEdit();
+        }}
+        autoFocus
+        style={{ ...inputStyle, width: "70px", marginBottom: 0, fontSize: "12px", ...(isMobile ? { ...mobileInput, width: "96px" } : {}) }}
+      />
+    </span>
+  ) : (
+    <span
+      onClick={onStartEdit}
+      style={{ color: "var(--text-primary)", cursor: "pointer", ...(isMobile ? { textDecoration: "underline dotted", textUnderlineOffset: "3px" } : {}) }}
+    >
+      {fmt(budget.monthly_limit)}
+    </span>
+  );
+
+  if (isMobile) {
+    // Stacked two-line row: category + spent / limit, then remaining · status · pace bar.
+    return (
+      <div
+        onMouseEnter={() => onHover(true)}
+        onMouseLeave={() => onHover(false)}
+        style={{
+          padding: "10px 12px",
+          borderBottom: "1px solid var(--border-subtle)",
+          fontSize: "12px",
+          minHeight: "44px",
+          boxSizing: "border-box",
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+          <span style={{ color: "var(--text-primary)", minWidth: 0, overflowWrap: "anywhere" }}>{budget.category}</span>
+          <span style={{ display: "flex", alignItems: "center", gap: "4px", whiteSpace: "nowrap", flexShrink: 0 }}>
+            <span style={{ color: "var(--text-primary)" }}>{fmt(budget.spent_this_month)}</span>
+            <span style={{ color: "var(--text-muted)" }}>/</span>
+            {limitCell}
+            {isHovered && !isEditing && (
+              <span
+                onClick={onDelete}
+                style={{ color: "var(--red)", cursor: "pointer", fontSize: "13px", padding: "6px 4px 6px 10px" }}
+              >
+                ×
+              </span>
+            )}
+          </span>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: "4px 8px", marginTop: "6px", fontSize: "11px", flexWrap: "wrap" }}>
+          <span style={{ color: budget.remaining >= 0 ? "var(--green)" : "var(--red)", whiteSpace: "nowrap" }}>
+            {budget.remaining >= 0 ? fmt(budget.remaining) : `-${fmt(Math.abs(budget.remaining))}`} LEFT
+          </span>
+          <span style={{ color: "var(--text-muted)" }}>·</span>
+          <span style={{ color: statusColor, letterSpacing: "0.04em", whiteSpace: "nowrap" }}>
+            {budget.status.replace("_", " ")}
+          </span>
+          <span style={{ color: "var(--text-muted)" }}>·</span>
+          <span style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>{paceText}</span>
+        </div>
+        <div style={{ height: "5px", background: "var(--bar-track)", border: "1px solid var(--border-default)", marginTop: "6px" }}>
+          <div style={{ height: "100%", width: `${pct}%`, background: statusColor }} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -1250,7 +1362,8 @@ function BudgetRow({
   );
 }
 
-function BudgetCoachPanel() {
+function BudgetCoachPanel({ isMobile = false }: { isMobile?: boolean }) {
+  const m = <T,>(mobile: T, desktop: T): T => (isMobile ? mobile : desktop);
   const coach = useBudgetCoach();
   const generate = useGenerateBudgetCoach();
 
@@ -1298,19 +1411,19 @@ function BudgetCoachPanel() {
 
   const sectionLabel: React.CSSProperties = {
     fontSize: "11px",
-    letterSpacing: "0.15em",
+    letterSpacing: m("0.08em", "0.15em"),
     color: "var(--text-muted)",
     marginBottom: "8px",
   };
 
   const renderForm = () => (
-    <div style={{ padding: "12px 16px", maxWidth: "520px" }}>
+    <div style={{ padding: m("12px", "12px 16px"), maxWidth: "520px" }}>
       <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "12px", lineHeight: "1.5" }}>
         A budget built for your real life — no shame, no guilt.
       </div>
-      <div style={{ display: "flex", gap: "16px", marginBottom: "8px" }}>
+      <div style={{ display: "flex", flexDirection: m("column", undefined), gap: m("8px", "16px"), marginBottom: "8px" }}>
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "2px" }}>
+          <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: m("0.06em", "0.1em"), marginBottom: "2px" }}>
             MONTHLY INCOME
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
@@ -1319,12 +1432,12 @@ function BudgetCoachPanel() {
               type="number"
               value={form.income}
               onChange={(e) => setForm({ ...form, income: e.target.value })}
-              style={{ ...inputStyle, marginBottom: 0, flex: 1 }}
+              style={{ ...inputStyle, marginBottom: 0, flex: 1, ...(isMobile ? { ...mobileInput, minWidth: 0 } : {}) }}
             />
           </div>
         </div>
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "2px" }}>
+          <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: m("0.06em", "0.1em"), marginBottom: "2px" }}>
             FIXED MONTHLY EXPENSES
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
@@ -1333,13 +1446,13 @@ function BudgetCoachPanel() {
               type="number"
               value={form.fixed}
               onChange={(e) => setForm({ ...form, fixed: e.target.value })}
-              style={{ ...inputStyle, marginBottom: 0, flex: 1 }}
+              style={{ ...inputStyle, marginBottom: 0, flex: 1, ...(isMobile ? { ...mobileInput, minWidth: 0 } : {}) }}
             />
           </div>
         </div>
       </div>
       <div style={{ marginBottom: "10px" }}>
-        <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "2px" }}>
+        <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: m("0.06em", "0.1em"), marginBottom: "2px" }}>
           MY BIGGEST SPENDING TRIGGER
         </div>
         <textarea
@@ -1347,13 +1460,13 @@ function BudgetCoachPanel() {
           onChange={(e) => setForm({ ...form, trigger: e.target.value })}
           placeholder="late-night food delivery when I'm stressed"
           rows={2}
-          style={{ ...inputStyle, marginBottom: 0, resize: "vertical", fontFamily: "inherit" }}
+          style={{ ...inputStyle, marginBottom: 0, resize: "vertical", fontFamily: "inherit", ...(isMobile ? { padding: "8px", boxSizing: "border-box" } : {}) }}
         />
       </div>
       <button
         onClick={handleGenerate}
         disabled={generate.isPending || !canGenerate}
-        style={{ ...btnStyle, opacity: canGenerate || generate.isPending ? 1 : 0.5 }}
+        style={{ ...btnStyle, ...(isMobile ? mobileBtn : {}), opacity: canGenerate || generate.isPending ? 1 : 0.5 }}
       >
         {generate.isPending ? "COACHING IN PROGRESS..." : "GENERATE MY PLAN"}
       </button>
@@ -1375,6 +1488,7 @@ function BudgetCoachPanel() {
           onClick={() => setShowForm(false)}
           style={{
             ...btnStyle,
+            ...(isMobile ? mobileBtn : {}),
             marginTop: "6px",
             color: "var(--text-muted)",
             border: "1px solid var(--border-default)",
@@ -1396,7 +1510,7 @@ function BudgetCoachPanel() {
     ];
 
     return (
-      <div style={{ padding: "12px 16px" }}>
+      <div style={{ padding: m("12px", "12px 16px") }}>
         {/* Summary */}
         <div style={{ fontSize: "12px", color: "var(--text-primary)", lineHeight: "1.6", marginBottom: "16px", maxWidth: "640px" }}>
           {plan.content.summary}
@@ -1416,12 +1530,12 @@ function BudgetCoachPanel() {
           }}
         >
           {cells.map((c) => (
-            <div key={c.label} style={{ background: "var(--bg-page)", padding: "10px 12px" }}>
-              <div style={{ fontSize: "11px", letterSpacing: "0.1em", color: "var(--text-muted)", marginBottom: "4px" }}>
+            <div key={c.label} style={{ background: "var(--bg-page)", padding: m("8px", "10px 12px"), minWidth: m(0, undefined) }}>
+              <div style={{ fontSize: "11px", letterSpacing: m("0.05em", "0.1em"), color: "var(--text-muted)", marginBottom: "4px" }}>
                 {c.label}
               </div>
-              <div style={{ fontSize: "22px", color: c.color }}>{c.pct}%</div>
-              <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>{fmt(c.amount)}/mo</div>
+              <div style={{ fontSize: m("20px", "22px"), color: c.color }}>{c.pct}%</div>
+              <div style={{ fontSize: m("11px", "12px"), color: "var(--text-muted)", overflowWrap: m("anywhere", undefined) }}>{fmt(c.amount)}/mo</div>
             </div>
           ))}
         </div>
@@ -1434,6 +1548,7 @@ function BudgetCoachPanel() {
           <>
             <div style={sectionLabel}>CATEGORY LIMITS</div>
             <div style={{ border: "1px solid var(--border-default)", maxWidth: "640px", marginBottom: "16px" }}>
+              {!isMobile && (
               <div
                 style={{
                   background: "var(--bg-panel)",
@@ -1451,7 +1566,23 @@ function BudgetCoachPanel() {
                 <span>LIMIT</span>
                 <span>WHY</span>
               </div>
-              {plan.content.category_limits.map((c, i) => (
+              )}
+              {plan.content.category_limits.map((c, i) => isMobile ? (
+                <div
+                  key={i}
+                  style={{
+                    padding: "8px 12px",
+                    borderBottom: i < plan.content.category_limits.length - 1 ? "1px solid var(--border-subtle)" : "none",
+                    fontSize: "12px",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
+                    <span style={{ color: "var(--text-primary)", minWidth: 0, overflowWrap: "anywhere" }}>{c.category}</span>
+                    <span style={{ color: "var(--text-primary)", whiteSpace: "nowrap" }}>{fmt(c.monthly_limit)}</span>
+                  </div>
+                  <div style={{ color: "var(--text-muted)", lineHeight: "1.5", fontSize: "11px", marginTop: "2px" }}>{c.rationale}</div>
+                </div>
+              ) : (
                 <div
                   key={i}
                   style={{
@@ -1540,7 +1671,7 @@ function BudgetCoachPanel() {
         )}
 
         {/* Footer */}
-        <div style={{ display: "flex", alignItems: "center", gap: "16px", paddingTop: "8px", borderTop: "1px solid var(--border-subtle)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: m("8px 16px", "16px"), paddingTop: "8px", borderTop: "1px solid var(--border-subtle)", flexWrap: m("wrap", undefined) }}>
           <span style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.05em" }}>
             GENERATED{" "}
             {new Date(plan.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).toUpperCase()}
@@ -1554,7 +1685,7 @@ function BudgetCoachPanel() {
               });
               setShowForm(true);
             }}
-            style={{ ...btnStyle, width: "auto", padding: "4px 12px" }}
+            style={{ ...btnStyle, width: "auto", padding: m("10px 14px", "4px 12px"), minHeight: m(40, undefined) }}
           >
             UPDATE PLAN
           </button>
@@ -1569,9 +1700,9 @@ function BudgetCoachPanel() {
         style={{
           background: "var(--bg-panel)",
           borderBottom: "1px solid var(--border-default)",
-          padding: "5px 16px",
+          padding: m("8px 12px", "5px 16px"),
           fontSize: "11px",
-          letterSpacing: "0.15em",
+          letterSpacing: m("0.06em", "0.15em"),
           color: "var(--green)",
         }}
       >
@@ -1615,6 +1746,19 @@ const inputStyle: React.CSSProperties = {
   fontSize: "12px",
   padding: "4px 6px",
   marginBottom: "4px",
+};
+
+// Mobile-only overrides (applied when isMobile): taller tap targets.
+const mobileInput: React.CSSProperties = {
+  padding: "8px",
+  minHeight: "40px",
+  boxSizing: "border-box",
+};
+
+const mobileBtn: React.CSSProperties = {
+  padding: "10px 0",
+  minHeight: "40px",
+  letterSpacing: "0.06em",
 };
 
 const btnStyle: React.CSSProperties = {
