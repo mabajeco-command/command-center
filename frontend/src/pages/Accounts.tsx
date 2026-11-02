@@ -20,7 +20,7 @@ import {
   ManualAccountCreate,
   ManualAccountUpdate,
 } from "../services/api";
-import { getMonthRange, parseServerDate } from "../lib/format";
+import { getMonthRange, parseServerDate, parseLocalDate } from "../lib/format";
 import { getCategoryStyle } from "../lib/categories";
 import { useResponsive } from "../hooks/useIsMobile";
 import {
@@ -481,7 +481,7 @@ export default function Accounts() {
                   title={label}
                   subtitle={
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                      {new Date(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                      {parseLocalDate(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
                       {t.category && <CategoryPill category={t.category} />}
                     </span>
                   }

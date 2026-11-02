@@ -1,4 +1,4 @@
-import { useState, useEffect, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useState, useEffect, type CSSProperties, type ReactNode } from "react";
 
 import { useQuery } from "@tanstack/react-query";
 import { useTransactions, useUpdateTransaction, useRecurringTransactions } from "../hooks/useTransactions";
@@ -29,6 +29,7 @@ import {
   type Tone,
 } from "../components/ui";
 import { Icon } from "../components/icons";
+import { dayLabel, parseLocalDate, toLocalYMD } from "../lib/format";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -118,6 +119,44 @@ function Amount({ inflow, value, style }: { inflow: boolean; value: number; styl
   );
 }
 
+type DatePreset = "all" | "today" | "yesterday" | "7d" | "30d" | "month" | "lastmonth" | "custom";
+
+const DATE_PRESETS: { value: DatePreset; label: string }[] = [
+  { value: "all", label: "Any date" },
+  { value: "today", label: "Today" },
+  { value: "yesterday", label: "Yesterday" },
+  { value: "7d", label: "Last 7 days" },
+  { value: "30d", label: "Last 30 days" },
+  { value: "month", label: "This month" },
+  { value: "lastmonth", label: "Last month" },
+  { value: "custom", label: "Custom range…" },
+];
+
+/** Preset → inclusive local YYYY-MM-DD range (empty for "any date"). */
+function presetRange(preset: DatePreset): { start?: string; end?: string } {
+  const now = new Date();
+  const y = now.getFullYear();
+  const mo = now.getMonth();
+  const d = now.getDate();
+  const day = (offset: number) => toLocalYMD(new Date(y, mo, d - offset));
+  switch (preset) {
+    case "today":
+      return { start: day(0), end: day(0) };
+    case "yesterday":
+      return { start: day(1), end: day(1) };
+    case "7d":
+      return { start: day(6), end: day(0) };
+    case "30d":
+      return { start: day(29), end: day(0) };
+    case "month":
+      return { start: toLocalYMD(new Date(y, mo, 1)), end: day(0) };
+    case "lastmonth":
+      return { start: toLocalYMD(new Date(y, mo - 1, 1)), end: toLocalYMD(new Date(y, mo, 0)) };
+    default:
+      return {};
+  }
+}
+
 /** True when the viewport is wide enough for the full table + side panel. */
 const thStyle: CSSProperties = {
   fontSize: 12,
@@ -137,6 +176,13 @@ export default function Transactions() {
   const [searchInput, setSearchInput] = useState(initialSearch);
   const [search, setSearch] = useState(initialSearch);
   const [page, setPage] = useState(1);
+  const [datePreset, setDatePreset] = useState<DatePreset>("all");
+  const [customStart, setCustomStart] = useState("");
+  const [customEnd, setCustomEnd] = useState("");
+  const dateRange =
+    datePreset === "custom"
+      ? { start: customStart || undefined, end: customEnd || undefined }
+      : presetRange(datePreset);
 
   useEffect(() => {
     if (searchParams.has("search")) {
@@ -172,10 +218,12 @@ export default function Transactions() {
 
   const transactions = useTransactions({
     page,
-    limit: 20,
+    limit: 50,
     ...(search ? { search } : {}),
     ...(categoryFilter ? { category: categoryFilter } : {}),
     ...(selectedAccountId ? { account_id: selectedAccountId } : {}),
+    ...(dateRange.start ? { start_date: dateRange.start } : {}),
+    ...(dateRange.end ? { end_date: dateRange.end } : {}),
     ...(filter !== "all" ? { flow: filter === "income" ? ("income" as const) : ("expense" as const) } : {}),
   });
 
@@ -258,7 +306,7 @@ export default function Transactions() {
       <div style={{ display: "flex", flexDirection: "column" }}>
         <DetailRow
           label="Date"
-          value={new Date(selected.date).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
+          value={parseLocalDate(selected.date).toLocaleDateString("en-US", { weekday: "short", month: "long", day: "numeric", year: "numeric" })}
         />
         <DetailRow label="Account" value={accountName(selected.account_id)} />
         <DetailRow
@@ -381,7 +429,9 @@ export default function Transactions() {
     <EmptyState icon="list" title="Select a transaction" body="Details, category, notes and tags appear here." />
   );
 
-  const filtersActive = !!(selectedAccountId || categoryFilter || search || filter !== "all");
+  const filtersActive = !!(
+    selectedAccountId || categoryFilter || search || filter !== "all" || dateRange.start || dateRange.end
+  );
 
   // Filter bar
   const filterBar = (
@@ -443,6 +493,50 @@ export default function Transactions() {
             </Button>
           )}
         </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flex: m("1 1 100%", "0 1 180px"), minWidth: 0 }}>
+          <Select
+            aria-label="Date range"
+            value={datePreset}
+            onChange={(e) => {
+              setDatePreset(e.target.value as DatePreset);
+              setPage(1);
+            }}
+            style={{ height: m(44, 40), color: datePreset !== "all" ? "var(--text)" : "var(--muted)" }}
+          >
+            {DATE_PRESETS.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.label}
+              </option>
+            ))}
+          </Select>
+        </div>
+        {datePreset === "custom" && (
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flex: m("1 1 100%", "0 1 auto"), minWidth: 0 }}>
+            <TextInput
+              type="date"
+              aria-label="From date"
+              value={customStart}
+              max={customEnd || undefined}
+              onChange={(e) => {
+                setCustomStart(e.target.value);
+                setPage(1);
+              }}
+              style={{ height: m(44, 40), flex: 1, minWidth: 0 }}
+            />
+            <span style={{ fontSize: 13, color: "var(--muted)" }}>to</span>
+            <TextInput
+              type="date"
+              aria-label="To date"
+              value={customEnd}
+              min={customStart || undefined}
+              onChange={(e) => {
+                setCustomEnd(e.target.value);
+                setPage(1);
+              }}
+              style={{ height: m(44, 40), flex: 1, minWidth: 0 }}
+            />
+          </div>
+        )}
         <div style={isMobile ? { width: "100%" } : { marginLeft: "auto" }}>
           <Segmented
             full={isMobile}
@@ -502,8 +596,105 @@ export default function Transactions() {
   // Narrow desktops (< 1400px) drop the Account and Status columns; account
   // shows in the detail sheet and "Pending" moves next to the description.
   const desktopCols = wide
-    ? "64px minmax(0,1fr) 130px 120px 110px 84px"
-    : "64px minmax(0,1fr) 130px 110px";
+    ? "minmax(0,1fr) 130px 120px 110px 84px"
+    : "minmax(0,1fr) 130px 110px";
+
+  const renderRow = (t: Transaction, idx: number) => {
+    const inflow = t.amount <= 0;
+    const isLast = idx === items.length - 1;
+    if (isMobile) {
+      return (
+        <button
+          key={t.id}
+          onClick={() => handleSelect(t)}
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 6,
+            width: "100%",
+            minHeight: 60,
+            padding: "12px 0",
+            background: "transparent",
+            border: "none",
+            borderBottom: isLast ? "none" : "1px solid var(--border)",
+            textAlign: "left",
+            color: "inherit",
+            cursor: "pointer",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, width: "100%" }}>
+            <span style={{ fontSize: 15, fontWeight: 500, minWidth: 0, overflowWrap: "anywhere" }}>
+              {search ? highlightMatch(t.merchant_name || t.name, search) : (t.merchant_name || t.name)}
+            </span>
+            <Amount inflow={inflow} value={t.amount} style={{ fontSize: 15, flexShrink: 0 }} />
+          </div>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "4px 6px",
+              fontSize: 13,
+              color: "var(--muted)",
+            }}
+          >
+            <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{accountName(t.account_id)}</span>
+            {t.category && <CategoryPill category={t.category} size="sm" />}
+            {t.pending && <Badge tone="warn" style={{ height: 20 }}>Pending</Badge>}
+          </div>
+        </button>
+      );
+    }
+    const isSel = selectedId === t.id;
+    return (
+      <button
+        key={t.id}
+        onClick={() => handleSelect(t)}
+        aria-pressed={isSel}
+        style={{
+          display: "grid",
+          gridTemplateColumns: desktopCols,
+          gap: 10,
+          alignItems: "center",
+          width: "100%",
+          minHeight: 48,
+          padding: "0 18px",
+          background: isSel ? "var(--accent-soft)" : "transparent",
+          border: "none",
+          borderBottom: isLast ? "none" : "1px solid var(--border)",
+          textAlign: "left",
+          color: "inherit",
+          cursor: "pointer",
+        }}
+        onMouseEnter={(e) => { if (!isSel) e.currentTarget.style.background = "var(--surface-2)"; }}
+        onMouseLeave={(e) => { if (!isSel) e.currentTarget.style.background = "transparent"; }}
+      >
+        <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+          <span style={{ fontSize: 14, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {search ? highlightMatch(t.merchant_name || t.name, search) : (t.merchant_name || t.name)}
+          </span>
+          {!wide && t.pending && <Badge tone="warn">Pending</Badge>}
+        </span>
+        {wide && (
+          <span style={{ fontSize: 13, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {accountName(t.account_id)}
+          </span>
+        )}
+        <span style={{ minWidth: 0 }}>{t.category && <CategoryPill category={t.category} />}</span>
+        <Amount inflow={inflow} value={t.amount} style={{ fontSize: 14, textAlign: "right" }} />
+        {wide && (
+          <span style={{ textAlign: "right" }}>
+            {t.pending ? (
+              <Badge tone="warn">Pending</Badge>
+            ) : (
+              <span style={{ fontSize: 13, color: "var(--muted)" }}>Cleared</span>
+            )}
+          </span>
+        )}
+      </button>
+    );
+  };
+
   const listContent = (
     <>
       {!isMobile && (
@@ -518,7 +709,6 @@ export default function Transactions() {
             borderBottom: "1px solid var(--border)",
           }}
         >
-          <span style={thStyle}>Date</span>
           <span style={thStyle}>Description</span>
           {wide && <span style={thStyle}>Account</span>}
           <span style={thStyle}>Category</span>
@@ -538,105 +728,12 @@ export default function Transactions() {
       )}
 
       {!transactions.isLoading && !transactions.isError && items.map((t, idx) => {
-        const inflow = t.amount <= 0;
-        const isLast = idx === items.length - 1;
-        if (isMobile) {
-          return (
-            <button
-              key={t.id}
-              onClick={() => handleSelect(t)}
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 6,
-                width: "100%",
-                minHeight: 60,
-                padding: "12px 0",
-                background: "transparent",
-                border: "none",
-                borderBottom: isLast ? "none" : "1px solid var(--border)",
-                textAlign: "left",
-                color: "inherit",
-                cursor: "pointer",
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, width: "100%" }}>
-                <span style={{ fontSize: 15, fontWeight: 500, minWidth: 0, overflowWrap: "anywhere" }}>
-                  {search ? highlightMatch(t.merchant_name || t.name, search) : (t.merchant_name || t.name)}
-                </span>
-                <Amount inflow={inflow} value={t.amount} style={{ fontSize: 15, flexShrink: 0 }} />
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: "4px 6px",
-                  fontSize: 13,
-                  color: "var(--muted)",
-                }}
-              >
-                <span style={{ whiteSpace: "nowrap" }}>
-                  {new Date(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{accountName(t.account_id)}</span>
-                {t.category && <CategoryPill category={t.category} size="sm" />}
-                {t.pending && <Badge tone="warn" style={{ height: 20 }}>Pending</Badge>}
-              </div>
-            </button>
-          );
-        }
-        const isSel = selectedId === t.id;
+        const header = idx === 0 || items[idx - 1].date !== t.date ? <DayHeader date={t.date} /> : null;
         return (
-          <button
-            key={t.id}
-            onClick={() => handleSelect(t)}
-            aria-pressed={isSel}
-            style={{
-              display: "grid",
-              gridTemplateColumns: desktopCols,
-              gap: 10,
-              alignItems: "center",
-              width: "100%",
-              minHeight: 48,
-              padding: "0 18px",
-              background: isSel ? "var(--accent-soft)" : "transparent",
-              border: "none",
-              borderBottom: isLast ? "none" : "1px solid var(--border)",
-              textAlign: "left",
-              color: "inherit",
-              cursor: "pointer",
-            }}
-            onMouseEnter={(e) => { if (!isSel) e.currentTarget.style.background = "var(--surface-2)"; }}
-            onMouseLeave={(e) => { if (!isSel) e.currentTarget.style.background = "transparent"; }}
-          >
-            <span style={{ fontSize: 13, color: "var(--muted)", whiteSpace: "nowrap" }}>
-              {new Date(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-            </span>
-            <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-              <span style={{ fontSize: 14, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {search ? highlightMatch(t.merchant_name || t.name, search) : (t.merchant_name || t.name)}
-              </span>
-              {!wide && t.pending && <Badge tone="warn">Pending</Badge>}
-            </span>
-            {wide && (
-              <span style={{ fontSize: 13, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {accountName(t.account_id)}
-              </span>
-            )}
-            <span style={{ minWidth: 0 }}>{t.category && <CategoryPill category={t.category} />}</span>
-            <Amount inflow={inflow} value={t.amount} style={{ fontSize: 14, textAlign: "right" }} />
-            {wide && (
-              <span style={{ textAlign: "right" }}>
-                {t.pending ? (
-                  <Badge tone="warn">Pending</Badge>
-                ) : (
-                  <span style={{ fontSize: 13, color: "var(--muted)" }}>Cleared</span>
-                )}
-              </span>
-            )}
-          </button>
+          <Fragment key={t.id}>
+            {header}
+            {renderRow(t, idx)}
+          </Fragment>
         );
       })}
 
@@ -1067,6 +1164,26 @@ function RecurringSection({
 }
 
 // ── Sub-components ────────────────────────────────────────────────
+
+/** Sticky-free day divider in the Activity list: "Today", "Yesterday", "Thu, Oct 30". */
+function DayHeader({ date }: { date: string }) {
+  const { isMobile } = useResponsive();
+  return (
+    <div
+      style={{
+        padding: isMobile ? "14px 0 6px" : "12px 18px 6px",
+        fontSize: 12,
+        fontWeight: 600,
+        letterSpacing: "0.02em",
+        color: "var(--muted)",
+        background: isMobile ? "transparent" : "var(--surface-2)",
+        borderBottom: "1px solid var(--border)",
+      }}
+    >
+      {dayLabel(date)}
+    </div>
+  );
+}
 
 /** On money sent to a person: offer to mark the payee as the user's own account. */
 function OwnAccountPrompt({ name }: { name: string }) {

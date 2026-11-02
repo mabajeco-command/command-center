@@ -40,8 +40,13 @@ def _non_transfer():
     return func.coalesce(Transaction.category, "") != "TRANSFER"
 
 
-def _filtered_totals(query):
-    """IN/OUT money totals across the entire filtered set (all pages)."""
+def _filtered_totals(query, category: Optional[str] = None):
+    """IN/OUT money totals across the entire filtered set (all pages).
+
+    Own-account transfers are money moving, not in/out — excluded unless the
+    user is explicitly looking at the Transfer category."""
+    if (category or "").upper() != "TRANSFER":
+        query = query.filter(_non_transfer())
     row = query.with_entities(
         func.coalesce(
             func.sum(case((Transaction.amount < 0, -Transaction.amount), else_=0)), 0
@@ -99,7 +104,7 @@ def list_transactions(
                     .limit(limit)
                     .all()
                 )
-                total_in, total_out = _filtered_totals(amount_matches)
+                total_in, total_out = _filtered_totals(amount_matches, category)
                 return TransactionPage(
                     items=items, total=total, page=page, limit=limit, pages=pages,
                     total_in=total_in, total_out=total_out,
@@ -148,7 +153,7 @@ def list_transactions(
             )
 
     total = query.count()
-    total_in, total_out = _filtered_totals(query)
+    total_in, total_out = _filtered_totals(query, category)
     pages = math.ceil(total / limit) if total > 0 else 1
     items = (
         query.order_by(Transaction.date.desc(), Transaction.id.desc())

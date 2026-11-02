@@ -17,7 +17,7 @@ import { useAIInsights } from "../hooks/useAI";
 import ConnectAccount from "../components/ConnectAccount";
 import { useNavigate } from "react-router-dom";
 import type { WeeklyDigest } from "../services/api";
-import { getMonthRange } from "../lib/format";
+import { getMonthRange, parseLocalDate } from "../lib/format";
 import { getCategoryStyle } from "../lib/categories";
 import { useMinWidth, useResponsive } from "../hooks/useIsMobile";
 import {
@@ -460,7 +460,7 @@ export default function Dashboard() {
                 title={name}
                 subtitle={
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                    {new Date(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                    {parseLocalDate(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
                     {t.category && <CategoryPill category={t.category} />}
                     {t.pending && <span>Pending</span>}
                   </span>
