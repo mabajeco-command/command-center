@@ -5,189 +5,67 @@ import {
   YAxis,
   Tooltip,
   Legend,
+  CartesianGrid,
   ResponsiveContainer,
 } from "recharts";
+import type { ReactNode } from "react";
 import { useBusinessSummary, useBusinessContractors, useBusinessPnl } from "../hooks/useBusiness";
 import { fmtCurrency } from "../lib/format";
 import type { BusinessContractor } from "../services/api";
 import { useResponsive } from "../hooks/useIsMobile";
+import { Page, PageHeader, Card, SectionHeader, Stat, StatTile, ListRow, Avatar, Badge, EmptyState, type Tone } from "../components/ui";
+import { Icon } from "../components/icons";
 
 // Business summary/contractor figures arrive in CENTS; /business/pnl is dollars.
 const fromCents = (cents: number) => cents / 100;
 
 const NEEDS_1099_THRESHOLD = 600; // $600 — 1099-NEC reporting threshold
+const NEAR_1099_RATIO = 0.75; // warn once a contractor is within 25% of the threshold
 
 function monthLabel(month: string): string {
-  // "2026-03" → "MAR"
+  // "2026-03" → "Mar"
   const [y, m] = month.split("-").map(Number);
-  if (!y || !m) return month.toUpperCase();
-  return new Date(y, m - 1, 1)
-    .toLocaleDateString("en-US", { month: "short" })
-    .toUpperCase();
+  if (!y || !m) return month;
+  return new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "short" });
+}
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 }
 
 // ── Shared bits ────────────────────────────────────────────────────
 
-function PanelHeader({
-  title,
-  right,
-  rightColor,
-}: {
-  title: string;
-  right?: string;
-  rightColor?: string;
-}) {
-  const { isMobile, m } = useResponsive();
-  return (
-    <div
-      style={{
-        background: "var(--bg-panel)",
-        borderBottom: "1px solid var(--border-default)",
-        padding: m("8px 12px", "5px 12px"),
-        fontSize: "11px",
-        letterSpacing: m("0.06em", "0.15em"),
-        color: "var(--text-muted)",
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        ...(isMobile ? { flexWrap: "wrap" as const, gap: "4px 12px" } : {}),
-      }}
-    >
-      <span>{title}</span>
-      {right && <span style={{ color: rightColor || "var(--green)" }}>{right}</span>}
-    </div>
-  );
-}
-
 function SectionLoading({ label }: { label: string }) {
-  return (
-    <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
-      FETCHING {label}...
-    </div>
-  );
+  return <div style={{ padding: "20px 0", color: "var(--muted)", fontSize: 13, textAlign: "center" }}>Loading {label}…</div>;
 }
 
 function SectionError({ label }: { label: string }) {
-  return (
-    <div style={{ padding: "20px 0", color: "var(--red)", fontSize: "12px", textAlign: "center" }}>
-      ERROR: FAILED TO LOAD {label}
-    </div>
-  );
+  return <div style={{ padding: "20px 0", color: "var(--neg)", fontSize: 13, textAlign: "center" }}>Couldn’t load {label}.</div>;
 }
 
-function EmptyNote({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      style={{
-        padding: "20px 12px",
-        color: "var(--text-muted)",
-        fontSize: "12px",
-        textAlign: "center",
-        lineHeight: "1.6",
-      }}
-    >
-      {children}
-    </div>
-  );
+function EmptyNote({ children }: { children: ReactNode }) {
+  return <div style={{ padding: "20px 12px", color: "var(--muted)", fontSize: 13, textAlign: "center", lineHeight: 1.6 }}>{children}</div>;
 }
 
-function MetricCell({
-  label,
-  value,
-  sub,
-  color,
-  noBorder,
-  isError,
-  mobileNoBorder,
-  mobileBottomBorder,
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-  color: string;
-  noBorder?: boolean;
-  isError?: boolean;
-  /** Mobile 2x2 grid: right-column cells drop the right border. */
-  mobileNoBorder?: boolean;
-  /** Mobile 2x2 grid: top-row cells get a bottom border. */
-  mobileBottomBorder?: boolean;
-}) {
-  const { isMobile, m } = useResponsive();
-  const hideRight = isMobile ? mobileNoBorder : noBorder;
-  return (
-    <div
-      style={{
-        borderRight: hideRight ? "none" : "1px solid var(--border-default)",
-        padding: m("10px 12px", "10px 14px"),
-        ...(isMobile
-          ? { minWidth: 0, borderBottom: mobileBottomBorder ? "1px solid var(--border-default)" : "none" }
-          : {}),
-      }}
-    >
-      <div
-        style={{
-          fontSize: "11px",
-          color: "var(--text-muted)",
-          letterSpacing: m("0.06em", "0.12em"),
-          marginBottom: "4px",
-        }}
-      >
-        {label}
-      </div>
-      {isError ? (
-        <div style={{ fontSize: "12px", color: "var(--red)" }}>ERROR</div>
-      ) : (
-        <div style={{ fontSize: m("19px", "22px"), letterSpacing: "0.02em", color, whiteSpace: m("nowrap", undefined) }}>{value}</div>
-      )}
-      {!isError && sub && (
-        <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px", letterSpacing: m("0.04em", "0.08em") }}>
-          {sub}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function CountCell({
-  label,
-  value,
-  color,
-  noBorder,
-  mobileNoBorder,
-  mobileBottomBorder,
-}: {
-  label: string;
-  value: number;
-  color: string;
-  noBorder?: boolean;
-  mobileNoBorder?: boolean;
-  mobileBottomBorder?: boolean;
-}) {
-  const { isMobile, m } = useResponsive();
-  const hideRight = isMobile ? mobileNoBorder : noBorder;
-  return (
-    <div
-      style={{
-        borderRight: hideRight ? "none" : "1px solid var(--border-subtle)",
-        padding: "8px 12px",
-        ...(isMobile
-          ? { minWidth: 0, borderBottom: mobileBottomBorder ? "1px solid var(--border-subtle)" : "none" }
-          : {}),
-      }}
-    >
-      <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: m("0.05em", "0.1em"), marginBottom: "3px" }}>
-        {label}
-      </div>
-      <div style={{ fontSize: "18px", color }}>{value}</div>
-    </div>
-  );
+function SubHeading({ children }: { children: ReactNode }) {
+  return <div style={{ fontSize: 13, fontWeight: 600, color: "var(--muted)", marginTop: 4 }}>{children}</div>;
 }
 
 const tooltipStyle: React.CSSProperties = {
-  backgroundColor: "var(--bg-dropdown)",
-  border: "1px solid var(--border-default)",
-  fontSize: "11px",
+  backgroundColor: "var(--surface)",
+  border: "1px solid var(--border)",
+  borderRadius: 12,
+  fontSize: 12,
+  color: "var(--text)",
+  boxShadow: "var(--shadow-pop)",
 };
+const tooltipLabelStyle: React.CSSProperties = { color: "var(--muted)", marginBottom: 4 };
+const axisTick = { fill: "var(--muted)", fontSize: 12 };
+const legendStyle: React.CSSProperties = { fontSize: 12, color: "var(--muted)", paddingTop: 4 };
+
+const statusRow = (tone: Tone) => <Avatar icon={tone === "neg" ? "close" : tone === "pos" ? "check" : "alert"} tone={tone} size={34} />;
 
 // ── Main Page ──────────────────────────────────────────────────────
 
@@ -216,367 +94,255 @@ export default function Business() {
 
   const dbUnreachable = summary.isSuccess && s !== undefined && !s.available;
 
+  const kpiValue = (loading: boolean, isError: boolean, value: string) => (loading ? "…" : isError ? <span style={{ color: "var(--neg)", fontSize: 15 }}>Error</span> : value);
+
   return (
-    <div>
+    <Page>
+      <PageHeader title="Business" subtitle="Homewick membership, contractors and business P&L" />
+
       {/* ── DB unreachable banner ─────────────────────────────────── */}
       {dbUnreachable && (
         <div
+          role="status"
           style={{
-            padding: "6px 12px",
-            fontSize: "11px",
-            letterSpacing: m("0.05em", "0.1em"),
-            color: "var(--amber)",
-            background: "var(--bg-amber)",
-            ...(isMobile ? { overflowWrap: "anywhere" as const } : {}),
-            borderBottom: "1px solid var(--border-amber)",
+            display: "flex",
+            alignItems: "flex-start",
+            gap: 10,
+            padding: "12px 14px",
+            borderRadius: "var(--radius-md)",
+            background: "var(--warn-soft)",
+            color: "var(--warn)",
+            fontSize: 13,
+            fontWeight: 500,
+            overflowWrap: "anywhere",
           }}
         >
-          [!] HOMEWICK DB UNREACHABLE{s?.error ? ` — ${s.error.toUpperCase()}` : ""}
+          <span style={{ display: "flex", flexShrink: 0, marginTop: 1 }}>
+            <Icon name="alert" size={16} />
+          </span>
+          <span>
+            Homewick database unreachable{s?.error ? ` — ${s.error}` : ""}
+          </span>
         </div>
       )}
 
-      {/* ── Metric Grid (4 columns) ───────────────────────────────── */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: m("minmax(0, 1fr) minmax(0, 1fr)", "1fr 1fr 1fr 1fr"),
-          borderBottom: "1px solid var(--border-default)",
-        }}
-      >
-        <MetricCell
-          mobileBottomBorder
-          label="MRR"
-          value={summary.isLoading ? "..." : s && s.available ? fmtCurrency(fromCents(s.mrr_cents)) : "—"}
-          sub="MONTHLY RECURRING"
-          color="var(--green)"
-          isError={summary.isError}
-        />
-        <MetricCell
-          mobileNoBorder
-          mobileBottomBorder
-          label="ACTIVE MEMBERS"
-          value={summary.isLoading ? "..." : s && s.available ? String(s.active_members) : "—"}
-          sub={s && s.available ? `+${s.new_members_this_month} THIS MONTH` : undefined}
-          color="var(--text-primary)"
-          isError={summary.isError}
-        />
-        <MetricCell
-          label="YTD REVENUE"
-          value={summary.isLoading ? "..." : s && s.available ? fmtCurrency(fromCents(s.ytd_revenue_cents)) : "—"}
-          color="var(--amber)"
-          isError={summary.isError}
-        />
-        <MetricCell
-          label="BUSINESS CASH"
-          value={pnl.isLoading ? "..." : p ? (p.has_business_accounts ? fmtCurrency(businessCash) : "—") : "—"}
-          sub={p && !p.has_business_accounts ? "NO ACCOUNT TAGGED" : undefined}
-          color="var(--blue)"
-          noBorder
-          mobileNoBorder
-          isError={pnl.isError}
-        />
+      {/* ── KPI row ───────────────────────────────────────────────── */}
+      <div style={{ display: "grid", gridTemplateColumns: m("repeat(2, minmax(0, 1fr))", "repeat(4, minmax(0, 1fr))"), gap: m("10px", "14px") }}>
+        <Card>
+          <Stat
+            size={isMobile ? "md" : "lg"}
+            label="MRR"
+            value={kpiValue(summary.isLoading, summary.isError, s && s.available ? fmtCurrency(fromCents(s.mrr_cents)) : "—")}
+            sub="Monthly recurring"
+          />
+        </Card>
+        <Card>
+          <Stat
+            size={isMobile ? "md" : "lg"}
+            label="Active members"
+            value={kpiValue(summary.isLoading, summary.isError, s && s.available ? String(s.active_members) : "—")}
+            sub={
+              s && s.available && !summary.isError ? (
+                <span style={{ color: s.new_members_this_month > 0 ? "var(--pos)" : "var(--muted)" }}>+{s.new_members_this_month} this month</span>
+              ) : undefined
+            }
+          />
+        </Card>
+        <Card>
+          <Stat
+            size={isMobile ? "md" : "lg"}
+            label="YTD revenue"
+            value={kpiValue(summary.isLoading, summary.isError, s && s.available ? fmtCurrency(fromCents(s.ytd_revenue_cents)) : "—")}
+          />
+        </Card>
+        <Card>
+          <Stat
+            size={isMobile ? "md" : "lg"}
+            label="Business cash"
+            value={kpiValue(pnl.isLoading, pnl.isError, p ? (p.has_business_accounts ? fmtCurrency(businessCash) : "—") : "—")}
+            sub={p && !p.has_business_accounts && !pnl.isError ? "No account tagged" : undefined}
+          />
+        </Card>
       </div>
 
       {/* ── Body: Members + Contractors ───────────────────────────── */}
-      <div style={{ display: "grid", gridTemplateColumns: m("minmax(0, 1fr)", "1fr 1fr") }}>
-        {/* HOMEWICK // MEMBERS */}
-        <div style={isMobile ? { borderBottom: "1px solid var(--border-default)", minWidth: 0 } : { borderRight: "1px solid var(--border-default)" }}>
-          <PanelHeader
-            title="HOMEWICK // MEMBERS"
-            right={s && s.available ? `${s.active_members} ACTIVE` : ""}
+      <div style={{ display: "grid", gridTemplateColumns: m("minmax(0, 1fr)", "minmax(0, 1fr) minmax(0, 1fr)"), gap: m("16px", "18px"), alignItems: "start" }}>
+        {/* Homewick members */}
+        <Card>
+          <SectionHeader
+            icon="home"
+            title="Homewick members"
+            action={s && s.available ? <Badge tone="pos">{s.active_members} active</Badge> : undefined}
           />
           {summary.isLoading ? (
-            <SectionLoading label="MEMBERS" />
+            <SectionLoading label="members" />
           ) : summary.isError ? (
-            <SectionError label="MEMBERS" />
+            <SectionError label="members" />
           ) : s && !s.available ? (
-            <EmptyNote>MEMBER DATA UNAVAILABLE — HOMEWICK DB UNREACHABLE</EmptyNote>
+            <EmptyNote>Member data unavailable — Homewick database unreachable.</EmptyNote>
           ) : s ? (
             <>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: m("minmax(0, 1fr) minmax(0, 1fr)", "1fr 1fr 1fr 1fr"),
-                  borderBottom: "1px solid var(--border-subtle)",
-                }}
-              >
-                <CountCell label="ACTIVE" value={s.active_members} color="var(--green)" mobileBottomBorder />
-                <CountCell label="PAUSED" value={s.paused_members} color="var(--amber)" mobileNoBorder mobileBottomBorder />
-                <CountCell label="PENDING CANCEL" value={s.pending_cancellation} color="var(--amber-dark)" />
-                <CountCell label="CANCELED" value={s.canceled_members} color="var(--red)" noBorder mobileNoBorder />
+              <div>
+                <ListRow leading={statusRow("pos")} title="Active" value={s.active_members} valueColor="var(--pos)" />
+                <ListRow leading={statusRow("warn")} title="Paused" value={s.paused_members} />
+                <ListRow leading={statusRow("warn")} title="Pending cancellation" value={s.pending_cancellation} />
+                <ListRow leading={statusRow("neg")} title="Canceled" value={s.canceled_members} />
+                <ListRow
+                  leading={<Avatar icon="plus" tone="accent" size={34} />}
+                  title="New this month"
+                  value={s.new_members_this_month > 0 ? `+${s.new_members_this_month}` : s.new_members_this_month}
+                  valueColor={s.new_members_this_month > 0 ? "var(--pos)" : undefined}
+                  divider={false}
+                />
               </div>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  padding: "6px 12px",
-                  fontSize: "11px",
-                  borderBottom: "1px solid var(--border-subtle)",
-                }}
-              >
-                <span style={{ color: "var(--text-muted)", letterSpacing: m("0.05em", "0.1em") }}>NEW THIS MONTH</span>
-                <span style={{ color: s.new_members_this_month > 0 ? "var(--green)" : "var(--text-primary)" }}>
-                  {s.new_members_this_month > 0 ? `▲ ${s.new_members_this_month}` : s.new_members_this_month}
-                </span>
-              </div>
-              <div style={{ padding: "6px 12px 0", fontSize: "10px", letterSpacing: m("0.06em", "0.12em"), color: "var(--text-muted)" }}>
-                REVENUE // LAST 6 MONTHS
-              </div>
+              <SubHeading>Revenue, last 6 months</SubHeading>
               {revenueChartData.length > 0 ? (
-                <div style={{ padding: "8px 12px 12px" }}>
-                  <ResponsiveContainer width="100%" height={170}>
-                    <BarChart data={revenueChartData}>
-                      <XAxis
-                        dataKey="month"
-                        tick={{ fill: "var(--text-muted)", fontSize: 10 }}
-                        axisLine={false}
-                        tickLine={false}
-                      />
-                      <YAxis
-                        tick={{ fill: "var(--text-muted)", fontSize: 9 }}
-                        axisLine={false}
-                        tickLine={false}
-                        tickFormatter={(v: number) => `$${v.toLocaleString()}`}
-                        width={50}
-                      />
-                      <Tooltip
-                        cursor={{ fill: "var(--bg-hover)" }}
-                        contentStyle={tooltipStyle}
-                        formatter={(value: number) => [fmtCurrency(value), ""]}
-                      />
-                      <Legend wrapperStyle={{ fontSize: "10px" }} />
-                      <Bar dataKey="membership" stackId="rev" fill="var(--green)" name="Membership" />
-                      <Bar dataKey="one_off" stackId="rev" fill="var(--amber)" name="One-off" />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
+                <ResponsiveContainer width="100%" height={190}>
+                  <BarChart data={revenueChartData} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
+                    <CartesianGrid vertical={false} stroke="var(--border)" />
+                    <XAxis dataKey="month" tick={axisTick} axisLine={false} tickLine={false} />
+                    <YAxis tick={axisTick} axisLine={false} tickLine={false} tickFormatter={(v: number) => `$${v.toLocaleString()}`} width={56} />
+                    <Tooltip
+                      cursor={{ fill: "var(--surface-2)" }}
+                      contentStyle={tooltipStyle}
+                      labelStyle={tooltipLabelStyle}
+                      formatter={(value: number, name: string) => [fmtCurrency(value), name]}
+                    />
+                    <Legend wrapperStyle={legendStyle} iconType="circle" iconSize={8} />
+                    <Bar dataKey="membership" stackId="rev" fill="var(--accent)" name="Membership" maxBarSize={36} />
+                    <Bar dataKey="one_off" stackId="rev" fill="var(--violet)" name="One-off" radius={[6, 6, 0, 0]} maxBarSize={36} />
+                  </BarChart>
+                </ResponsiveContainer>
               ) : (
-                <EmptyNote>NO REVENUE RECORDED YET — CHART APPEARS AFTER FIRST PAYMENT</EmptyNote>
+                <EmptyNote>No revenue recorded yet — the chart appears after the first payment.</EmptyNote>
               )}
             </>
           ) : null}
-        </div>
+        </Card>
 
-        {/* CONTRACTORS // 1099 */}
-        <div style={isMobile ? { minWidth: 0 } : undefined}>
-          <PanelHeader
-            title="CONTRACTORS // 1099"
-            right={
-              contractors.data?.available
-                ? `${contractors.data.contractors.filter((c) => c.is_active).length} ACTIVE`
-                : ""
+        {/* Contractors / 1099 */}
+        <Card>
+          <SectionHeader
+            icon="briefcase"
+            title="Contractors"
+            subtitle="1099-NEC tracking"
+            action={
+              contractors.data?.available ? (
+                <Badge tone="neutral">{contractors.data.contractors.filter((c) => c.is_active).length} active</Badge>
+              ) : undefined
             }
           />
           {contractors.isLoading ? (
-            <SectionLoading label="CONTRACTORS" />
+            <SectionLoading label="contractors" />
           ) : contractors.isError ? (
-            <SectionError label="CONTRACTORS" />
+            <SectionError label="contractors" />
           ) : contractors.data && !contractors.data.available ? (
-            <EmptyNote>CONTRACTOR DATA UNAVAILABLE — HOMEWICK DB UNREACHABLE</EmptyNote>
+            <EmptyNote>Contractor data unavailable — Homewick database unreachable.</EmptyNote>
           ) : contractors.data ? (
             contractors.data.contractors.length === 0 ? (
-              <EmptyNote>NO CONTRACTORS YET</EmptyNote>
+              <EmptyState icon="briefcase" title="No contractors yet" />
             ) : (
               <>
-                {/* Header row (desktop only; mobile rows are self-labelled cards) */}
-                {!isMobile && <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "1.4fr 0.9fr 0.6fr 1fr 1fr 1.1fr",
-                    gap: "8px",
-                    padding: "5px 12px",
-                    fontSize: "10px",
-                    letterSpacing: "0.1em",
-                    color: "var(--text-muted)",
-                    borderBottom: "1px solid var(--border-subtle)",
-                  }}
-                >
-                  <span>NAME</span>
-                  <span>STATUS</span>
-                  <span style={{ textAlign: "right" }}>PAY %</span>
-                  <span style={{ textAlign: "right" }}>YTD PAID</span>
-                  <span style={{ textAlign: "right" }}>UNPAID</span>
-                  <span style={{ textAlign: "right" }}>1099</span>
-                </div>}
-                {contractors.data.contractors.map((c) => (
-                  <ContractorRow key={c.id} contractor={c} />
-                ))}
+                <div>
+                  {contractors.data.contractors.map((c) => (
+                    <ContractorRow key={c.id} contractor={c} />
+                  ))}
+                </div>
                 {/* Footer */}
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    padding: "7px 12px",
-                    fontSize: "11px",
-                    borderBottom: "1px solid var(--border-subtle)",
-                    ...(isMobile ? { flexDirection: "column" as const, gap: "4px" } : {}),
-                  }}
-                >
-                  <span style={{ color: "var(--text-muted)", letterSpacing: m("0.05em", "0.08em") }}>
-                    TOTAL YTD CONTRACTOR PAY{" "}
-                    <span style={{ color: "var(--text-primary)" }}>
-                      {fmtCurrency(fromCents(contractors.data.total_ytd_paid_cents))}
-                    </span>
-                  </span>
-                  <span
-                    style={{
-                      color: contractors.data.count_needing_1099 > 0 ? "var(--amber)" : "var(--text-muted)",
-                      letterSpacing: "0.05em",
-                    }}
-                  >
-                    {contractors.data.count_needing_1099} CONTRACTOR
-                    {contractors.data.count_needing_1099 === 1 ? "" : "S"} NEED
-                    {contractors.data.count_needing_1099 === 1 ? "S" : ""} A 1099-NEC THIS YEAR
-                  </span>
+                <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 10 }}>
+                  <StatTile label="Total YTD contractor pay" value={fmtCurrency(fromCents(contractors.data.total_ytd_paid_cents))} />
+                  <StatTile
+                    label="1099-NEC needed"
+                    value={contractors.data.count_needing_1099}
+                    tone={contractors.data.count_needing_1099 > 0 ? "neg" : undefined}
+                    sub={`contractor${contractors.data.count_needing_1099 === 1 ? "" : "s"} this year`}
+                  />
                 </div>
               </>
             )
           ) : null}
-        </div>
+        </Card>
       </div>
 
-      {/* ── BUSINESS P&L ──────────────────────────────────────────── */}
-      <div style={{ borderTop: "1px solid var(--border-default)" }}>
-        <PanelHeader
-          title="BUSINESS P&L"
-          right={p?.has_business_accounts ? `${p.accounts.length} ACCOUNT${p.accounts.length === 1 ? "" : "S"} TAGGED` : ""}
+      {/* ── Business P&L ──────────────────────────────────────────── */}
+      <Card>
+        <SectionHeader
+          icon="trend"
+          title="Business P&L"
+          action={p?.has_business_accounts ? <Badge>{`${p.accounts.length} account${p.accounts.length === 1 ? "" : "s"} tagged`}</Badge> : undefined}
         />
         {pnl.isLoading ? (
           <SectionLoading label="P&L" />
         ) : pnl.isError ? (
           <SectionError label="P&L" />
         ) : p && !p.has_business_accounts ? (
-          <EmptyNote>
-            NO BUSINESS BANK ACCOUNT TAGGED.
-            <br />
-            Link it via CONNECT ACCOUNT on the Accounts page, then flag it BUSINESS in Settings.
-          </EmptyNote>
+          <EmptyState
+            icon="link"
+            title="No business bank account tagged"
+            body="Link it with Connect account on the Accounts page, then flag it as Business in Settings."
+          />
         ) : p ? (
-          <div style={{ display: "grid", gridTemplateColumns: m("minmax(0, 1fr)", "1fr 1fr") }}>
+          <div style={{ display: "grid", gridTemplateColumns: m("minmax(0, 1fr)", "minmax(0, 1fr) minmax(0, 1fr)"), gap: m("20px", "28px") }}>
             {/* Left: MTD stats + chart */}
-            <div style={isMobile ? { borderBottom: "1px solid var(--border-default)", minWidth: 0 } : { borderRight: "1px solid var(--border-default)" }}>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: m("repeat(3, minmax(0, 1fr))", "1fr 1fr 1fr"),
-                  borderBottom: "1px solid var(--border-subtle)",
-                }}
-              >
-                <div style={{ padding: m("8px 10px", "8px 12px"), borderRight: "1px solid var(--border-subtle)" }}>
-                  <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: m("0.05em", "0.1em"), marginBottom: "3px" }}>
-                    MTD IN
-                  </div>
-                  <div style={{ fontSize: m("14px", "16px"), color: "var(--green)", whiteSpace: m("nowrap", undefined) }}>{fmtCurrency(p.mtd_income)}</div>
-                </div>
-                <div style={{ padding: m("8px 10px", "8px 12px"), borderRight: "1px solid var(--border-subtle)" }}>
-                  <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: m("0.05em", "0.1em"), marginBottom: "3px" }}>
-                    MTD OUT
-                  </div>
-                  <div style={{ fontSize: m("14px", "16px"), color: "var(--red)", whiteSpace: m("nowrap", undefined) }}>{fmtCurrency(p.mtd_expenses)}</div>
-                </div>
-                <div style={{ padding: m("8px 10px", "8px 12px") }}>
-                  <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: m("0.05em", "0.1em"), marginBottom: "3px" }}>
-                    MTD NET
-                  </div>
-                  <div style={{ fontSize: m("14px", "16px"), color: p.mtd_net >= 0 ? "var(--green)" : "var(--red)", whiteSpace: m("nowrap", undefined) }}>
-                    {fmtCurrency(p.mtd_net)}
-                  </div>
-                </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: m("8px", "10px") }}>
+                <StatTile label="MTD in" value={fmtCurrency(p.mtd_income)} tone="pos" />
+                <StatTile label="MTD out" value={fmtCurrency(p.mtd_expenses)} />
+                <StatTile label="MTD net" value={fmtCurrency(p.mtd_net)} tone={p.mtd_net >= 0 ? "pos" : "neg"} />
               </div>
-              <div style={{ padding: "6px 12px 0", fontSize: "10px", letterSpacing: m("0.06em", "0.12em"), color: "var(--text-muted)" }}>
-                INCOME VS EXPENSES // LAST 6 MONTHS
-              </div>
+              <SubHeading>Income vs expenses, last 6 months</SubHeading>
               {pnlChartData.length > 0 ? (
-                <div style={{ padding: "8px 12px 12px" }}>
-                  <ResponsiveContainer width="100%" height={150}>
-                    <BarChart data={pnlChartData}>
-                      <XAxis
-                        dataKey="month"
-                        tick={{ fill: "var(--text-muted)", fontSize: 10 }}
-                        axisLine={false}
-                        tickLine={false}
-                      />
-                      <YAxis
-                        tick={{ fill: "var(--text-muted)", fontSize: 9 }}
-                        axisLine={false}
-                        tickLine={false}
-                        tickFormatter={(v: number) => `$${v.toLocaleString()}`}
-                        width={50}
-                      />
-                      <Tooltip
-                        cursor={{ fill: "var(--bg-hover)" }}
-                        contentStyle={tooltipStyle}
-                        formatter={(value: number) => [fmtCurrency(value), ""]}
-                      />
-                      <Legend wrapperStyle={{ fontSize: "10px" }} />
-                      <Bar dataKey="income" fill="var(--green)" name="Income" />
-                      <Bar dataKey="expenses" fill="var(--red)" name="Expenses" />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
+                <ResponsiveContainer width="100%" height={180}>
+                  <BarChart data={pnlChartData} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barGap={4}>
+                    <CartesianGrid vertical={false} stroke="var(--border)" />
+                    <XAxis dataKey="month" tick={axisTick} axisLine={false} tickLine={false} />
+                    <YAxis tick={axisTick} axisLine={false} tickLine={false} tickFormatter={(v: number) => `$${v.toLocaleString()}`} width={56} />
+                    <Tooltip
+                      cursor={{ fill: "var(--surface-2)" }}
+                      contentStyle={tooltipStyle}
+                      labelStyle={tooltipLabelStyle}
+                      formatter={(value: number, name: string) => [fmtCurrency(value), name]}
+                    />
+                    <Legend wrapperStyle={legendStyle} iconType="circle" iconSize={8} />
+                    <Bar dataKey="income" fill="var(--pos)" name="Income" radius={[6, 6, 0, 0]} maxBarSize={22} />
+                    <Bar dataKey="expenses" fill="var(--neg)" name="Expenses" radius={[6, 6, 0, 0]} maxBarSize={22} />
+                  </BarChart>
+                </ResponsiveContainer>
               ) : (
-                <EmptyNote>NO MONTHLY ACTIVITY YET</EmptyNote>
+                <EmptyNote>No monthly activity yet.</EmptyNote>
               )}
             </div>
 
             {/* Right: recent business transactions */}
-            <div style={isMobile ? { minWidth: 0 } : undefined}>
-              <div
-                style={{
-                  padding: "6px 12px",
-                  fontSize: "10px",
-                  letterSpacing: m("0.06em", "0.12em"),
-                  color: "var(--text-muted)",
-                  borderBottom: "1px solid var(--border-subtle)",
-                }}
-              >
-                RECENT BUSINESS TRANSACTIONS
-              </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+              <SubHeading>Recent business transactions</SubHeading>
               {p.recent.length === 0 ? (
-                <EmptyNote>NO BUSINESS TRANSACTIONS YET</EmptyNote>
+                <EmptyNote>No business transactions yet.</EmptyNote>
               ) : (
-                <div style={{ padding: "0 12px" }}>
-                  {p.recent.map((t) => (
-                    <div
+                <div>
+                  {p.recent.map((t, i) => (
+                    <ListRow
                       key={t.id}
-                      style={{
-                        borderBottom: "1px solid var(--border-subtle)",
-                        padding: "6px 0",
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        ...(isMobile ? { gap: "10px", minHeight: "40px" } : {}),
-                      }}
-                    >
-                      <div style={isMobile ? { minWidth: 0, overflowWrap: "anywhere" } : undefined}>
-                        <div style={{ fontSize: "13px", color: "var(--text-primary)" }}>{t.name}</div>
-                        <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                          {new Date(t.date + "T00:00:00").toLocaleDateString("en-US", {
-                            month: "short",
-                            day: "numeric",
-                          })}
+                      leading={<Avatar text={initials(t.name)} />}
+                      title={t.name}
+                      subtitle={
+                        <>
+                          {new Date(t.date + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}
                           {t.category && ` · ${t.category}`}
-                        </div>
-                      </div>
-                      <span
-                        style={{
-                          fontSize: "13px",
-                          color: t.amount < 0 ? "var(--green)" : "var(--red)",
-                          whiteSpace: m("nowrap", undefined),
-                        }}
-                      >
-                        {t.amount < 0 ? "+" : "-"}
-                        {fmtCurrency(Math.abs(t.amount))}
-                      </span>
-                    </div>
+                        </>
+                      }
+                      value={`${t.amount < 0 ? "+" : "−"}${fmtCurrency(Math.abs(t.amount))}`}
+                      valueColor={t.amount < 0 ? "var(--pos)" : "var(--text)"}
+                      divider={i < p.recent.length - 1}
+                    />
                   ))}
                 </div>
               )}
             </div>
           </div>
         ) : null}
-      </div>
-    </div>
+      </Card>
+    </Page>
   );
 }
 
@@ -584,113 +350,40 @@ export default function Business() {
 
 function ContractorRow({ contractor: c }: { contractor: BusinessContractor }) {
   const ytdPaid = fromCents(c.ytd_paid_cents);
-  const { isMobile } = useResponsive();
+  const near = !c.needs_1099 && ytdPaid >= NEEDS_1099_THRESHOLD * NEAR_1099_RATIO;
 
   const badge1099 = c.needs_1099 ? (
-    <span
-      style={{
-        justifySelf: "end",
-        fontSize: "9px",
-        letterSpacing: isMobile ? "0.05em" : "0.1em",
-        padding: "2px 5px",
-        color: "var(--amber)",
-        border: "1px solid var(--border-amber)",
-        background: "var(--bg-amber)",
-        ...(isMobile ? { whiteSpace: "nowrap" as const } : {}),
-      }}
-    >
-      1099 REQUIRED
-    </span>
+    <Badge tone="neg">1099 required</Badge>
   ) : (
-    <span
-      style={{
-        textAlign: "right",
-        fontSize: "10px",
-        color: "var(--text-muted)",
-        letterSpacing: "0.05em",
-        ...(isMobile ? { whiteSpace: "nowrap" as const } : {}),
-      }}
-      title={`${fmtCurrency(ytdPaid)} paid toward the $${NEEDS_1099_THRESHOLD} 1099-NEC threshold`}
-    >
-      {fmtCurrency(ytdPaid, { decimals: 0 })} / ${NEEDS_1099_THRESHOLD}
+    <span title={`${fmtCurrency(ytdPaid)} paid toward the $${NEEDS_1099_THRESHOLD} 1099-NEC threshold`}>
+      <Badge tone={near ? "warn" : "neutral"}>
+        {fmtCurrency(ytdPaid, { decimals: 0 })} / ${NEEDS_1099_THRESHOLD}
+      </Badge>
     </span>
   );
 
-  if (isMobile) {
-    // Two-line card: name + YTD paid, then status · pay % · unpaid + 1099 status.
-    return (
-      <div style={{ padding: "8px 12px", borderBottom: "1px solid var(--border-subtle)", minHeight: "40px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "10px" }}>
-          <span style={{ fontSize: "13px", color: "var(--text-primary)", minWidth: 0, overflowWrap: "anywhere" }}>
-            {c.name}
-          </span>
-          <span style={{ fontSize: "13px", color: "var(--text-primary)", whiteSpace: "nowrap" }}>
-            {fmtCurrency(ytdPaid)} <span style={{ fontSize: "10px", color: "var(--text-muted)" }}>YTD</span>
-          </span>
-        </div>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: "10px",
-            marginTop: "4px",
-            fontSize: "11px",
-            letterSpacing: "0.05em",
-          }}
-        >
-          <span style={{ color: "var(--text-muted)", minWidth: 0 }}>
-            <span style={{ color: c.is_active ? "var(--green)" : "var(--text-muted)" }}>
-              {c.is_active ? "ACTIVE" : "INACTIVE"}
-            </span>
-            {" · "}
-            {c.pay_percent !== null ? `${c.pay_percent}%` : "—"} PAY
-            {" · "}
-            <span style={{ color: c.unpaid_cents > 0 ? "var(--amber)" : "var(--text-muted)", whiteSpace: "nowrap" }}>
-              {fmtCurrency(fromCents(c.unpaid_cents))} UNPAID
-            </span>
-          </span>
-          {badge1099}
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "1.4fr 0.9fr 0.6fr 1fr 1fr 1.1fr",
-        gap: "8px",
-        padding: "7px 12px",
-        fontSize: "12px",
-        borderBottom: "1px solid var(--border-subtle)",
-        alignItems: "center",
-      }}
-    >
-      <span style={{ color: "var(--text-primary)" }}>{c.name}</span>
-      <span
-        style={{
-          color: c.is_active ? "var(--green)" : "var(--text-muted)",
-          fontSize: "10px",
-          letterSpacing: "0.1em",
-        }}
-      >
-        {c.is_active ? "ACTIVE" : "INACTIVE"}
-      </span>
-      <span style={{ textAlign: "right", color: "var(--text-primary)" }}>
-        {c.pay_percent !== null ? `${c.pay_percent}%` : "—"}
-      </span>
-      <span style={{ textAlign: "right", color: "var(--text-primary)" }}>{fmtCurrency(ytdPaid)}</span>
-      <span
-        style={{
-          textAlign: "right",
-          color: c.unpaid_cents > 0 ? "var(--amber)" : "var(--text-muted)",
-        }}
-      >
-        {fmtCurrency(fromCents(c.unpaid_cents))}
-      </span>
-      {badge1099}
-    </div>
+    <ListRow
+      leading={<Avatar text={initials(c.name)} />}
+      title={c.name}
+      subtitle={
+        <span style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: "2px 6px" }}>
+          <span style={{ color: c.is_active ? "var(--pos)" : "var(--muted)", fontWeight: 500 }}>{c.is_active ? "Active" : "Inactive"}</span>
+          <span>·</span>
+          <span>{c.pay_percent !== null ? `${c.pay_percent}%` : "—"} pay</span>
+          <span>·</span>
+          <span style={{ color: c.unpaid_cents > 0 ? "var(--warn)" : "var(--muted)", whiteSpace: "nowrap" }}>
+            {fmtCurrency(fromCents(c.unpaid_cents))} unpaid
+          </span>
+        </span>
+      }
+      value={fmtCurrency(ytdPaid)}
+      valueSub={
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, marginTop: 2 }}>
+          <span>YTD</span>
+          {badge1099}
+        </span>
+      }
+    />
   );
 }

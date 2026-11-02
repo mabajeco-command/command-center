@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getSyncStatus } from "../services/api";
+import { parseServerDate } from "../lib/format";
 
 /**
  * Polls Plaid sync status and refreshes every query when a sync finishes.
@@ -32,7 +33,7 @@ export function useSyncWatcher() {
 }
 
 export const relativeTime = (iso: string) => {
-  const diffSec = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+  const diffSec = Math.floor((Date.now() - parseServerDate(iso).getTime()) / 1000);
   if (diffSec < 60) return "JUST NOW";
   if (diffSec < 3600) return `${Math.floor(diffSec / 60)}M AGO`;
   if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}H AGO`;

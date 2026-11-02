@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, type CSSProperties, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   syncAccounts,
@@ -15,6 +15,11 @@ import { useSetAccountBusiness } from "../hooks/useBusiness";
 import { useDigestHistory, useDigestDetail, useGenerateDigest } from "../hooks/useDigest";
 import ConnectAccount from "../components/ConnectAccount";
 import { useResponsive } from "../hooks/useIsMobile";
+import {
+  Page, PageHeader, Card, SectionHeader, ListRow, Avatar, Badge, StatusDot, EmptyState,
+  Button, TextInput, Field, Switch,
+} from "../components/ui";
+import { Icon, type IconName } from "../components/icons";
 
 type SettingsTab =
   | "accounts"
@@ -26,16 +31,85 @@ type SettingsTab =
   | "export"
   | "danger";
 
-const NAV_ITEMS: { id: SettingsTab; label: string; danger?: boolean }[] = [
-  { id: "accounts", label: "CONNECTED ACCOUNTS" },
-  { id: "profile", label: "PROFILE" },
-  { id: "sync", label: "SYNC SETTINGS" },
-  { id: "ai", label: "AI ADVISOR" },
-  { id: "notifications", label: "NOTIFICATIONS" },
-  { id: "digest", label: "DIGEST HISTORY" },
-  { id: "export", label: "EXPORT DATA" },
-  { id: "danger", label: "DANGER ZONE", danger: true },
+const NAV_ITEMS: { id: SettingsTab; label: string; icon: IconName; danger?: boolean }[] = [
+  { id: "accounts", label: "Connected accounts", icon: "wallet" },
+  { id: "profile", label: "Profile", icon: "home" },
+  { id: "sync", label: "Sync settings", icon: "refresh" },
+  { id: "ai", label: "AI Advisor", icon: "spark" },
+  { id: "notifications", label: "Notifications", icon: "bell" },
+  { id: "digest", label: "Digest history", icon: "list" },
+  { id: "export", label: "Export data", icon: "send" },
+  { id: "danger", label: "Danger zone", icon: "alert", danger: true },
 ];
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+}
+
+const sentence = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : s);
+
+function ErrorBanner({ children }: { children: ReactNode }) {
+  return (
+    <div
+      role="alert"
+      style={{
+        display: "flex",
+        alignItems: "flex-start",
+        gap: 10,
+        padding: "10px 12px",
+        borderRadius: "var(--radius-md)",
+        background: "var(--neg-soft)",
+        color: "var(--neg)",
+        fontSize: 13,
+        fontWeight: 500,
+        overflowWrap: "anywhere",
+      }}
+    >
+      <span style={{ display: "flex", flexShrink: 0, marginTop: 1 }}>
+        <Icon name="alert" size={16} />
+      </span>
+      <span>{children}</span>
+    </div>
+  );
+}
+
+/** Label/description on the left, control on the right (stacks on phones when `stack`). */
+function SettingRow({
+  label,
+  description,
+  control,
+  stack,
+  divider = true,
+}: {
+  label: ReactNode;
+  description?: ReactNode;
+  control: ReactNode;
+  stack?: boolean;
+  divider?: boolean;
+}) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: stack ? "column" : "row",
+        alignItems: stack ? "stretch" : "center",
+        justifyContent: "space-between",
+        gap: stack ? 10 : 16,
+        padding: "12px 0",
+        minHeight: 52,
+        borderBottom: divider ? "1px solid var(--border)" : "none",
+      }}
+    >
+      <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+        <span style={{ fontSize: 14, fontWeight: 500 }}>{label}</span>
+        {description && <span style={{ fontSize: 13, color: "var(--muted)" }}>{description}</span>}
+      </div>
+      <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minWidth: 0 }}>{control}</div>
+    </div>
+  );
+}
 
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("accounts");
@@ -76,502 +150,367 @@ export default function SettingsPage() {
     ...(networth.data?.breakdown.liabilities ?? []).map((l) => ({ ...l, kind: "liability" as const })),
   ];
 
-  return (
-    <div style={{ display: "flex", ...(isMobile ? { flexDirection: "column" as const } : {}) }}>
-      {/* Left sidenav (mobile: 2-column grid of section buttons above the content) */}
-      <div
-        style={
-          isMobile
-            ? {
-                display: "grid",
-                gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
-                borderBottom: "1px solid var(--border-default)",
-              }
-            : {
-                width: "180px",
-                borderRight: "1px solid var(--border-default)",
-                minHeight: "calc(100vh - 90px)",
-              }
-        }
-      >
-        {NAV_ITEMS.map((item) => (
-          <div
+  // ── Section menu ────────────────────────────────────────────────
+  const nav = isMobile ? (
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 8 }}>
+      {NAV_ITEMS.map((item) => {
+        const active = activeTab === item.id;
+        const fg = item.danger ? "var(--neg)" : active ? "var(--accent)" : "var(--text)";
+        return (
+          <button
             key={item.id}
+            type="button"
             onClick={() => setActiveTab(item.id)}
+            aria-current={active ? "page" : undefined}
             style={{
-              padding: m("12px 10px", "8px 12px"),
-              fontSize: m("11px", "12px"),
-              letterSpacing: m("0.04em", "0.08em"),
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              minHeight: 48,
+              minWidth: 0,
+              padding: "8px 12px",
+              borderRadius: 14,
+              border: `1px solid ${active ? (item.danger ? "var(--neg)" : "var(--accent)") : "var(--border)"}`,
+              background: active ? (item.danger ? "var(--neg-soft)" : "var(--accent-soft)") : "var(--surface)",
+              color: fg,
+              fontSize: 13,
+              fontWeight: 500,
+              textAlign: "left",
               cursor: "pointer",
-              ...(isMobile
-                ? { minHeight: "44px", display: "flex", alignItems: "center", minWidth: 0 }
-                : {}),
-              color:
-                item.danger
-                  ? "var(--red)"
-                  : activeTab === item.id
-                  ? "var(--text-primary)"
-                  : "var(--text-muted)",
-              borderLeft:
-                activeTab === item.id
-                  ? `2px solid ${item.danger ? "var(--red)" : "var(--green)"}`
-                  : "2px solid transparent",
-              background: activeTab === item.id ? "var(--bg-active)" : "transparent",
-              borderBottom: "1px solid var(--border-subtle)",
             }}
           >
+            <span style={{ display: "flex", flexShrink: 0, color: item.danger ? "var(--neg)" : active ? "var(--accent)" : "var(--muted)" }}>
+              <Icon name={item.icon} size={16} />
+            </span>
+            <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{item.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  ) : (
+    <Card padding={8} style={{ gap: 2, position: "sticky", top: 0 }}>
+      {NAV_ITEMS.map((item) => {
+        const active = activeTab === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setActiveTab(item.id)}
+            aria-current={active ? "page" : undefined}
+            onMouseEnter={(e) => {
+              if (!active) e.currentTarget.style.background = "var(--surface-2)";
+            }}
+            onMouseLeave={(e) => {
+              if (!active) e.currentTarget.style.background = "transparent";
+            }}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              height: 40,
+              padding: "0 12px",
+              borderRadius: 10,
+              border: "none",
+              background: active ? (item.danger ? "var(--neg-soft)" : "var(--accent-soft)") : "transparent",
+              color: item.danger ? "var(--neg)" : active ? "var(--accent)" : "var(--text)",
+              fontSize: 14,
+              fontWeight: active ? 600 : 500,
+              textAlign: "left",
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+            }}
+          >
+            <span style={{ display: "flex", color: item.danger ? "var(--neg)" : active ? "var(--accent)" : "var(--muted)" }}>
+              <Icon name={item.icon} size={17} />
+            </span>
             {item.label}
-          </div>
-        ))}
-      </div>
+          </button>
+        );
+      })}
+    </Card>
+  );
 
-      {/* Content area */}
-      <div style={{ flex: 1, ...(isMobile ? { minWidth: 0 } : {}) }}>
-        {activeTab === "accounts" && (
-          <>
-            <div
-              style={{
-                background: "var(--bg-panel)",
-                borderBottom: "1px solid var(--border-default)",
-                padding: m("10px 12px", "5px 12px"),
-                fontSize: "11px",
-                letterSpacing: m("0.06em", "0.15em"),
-                color: "var(--text-muted)",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                ...(isMobile ? { flexWrap: "wrap" as const, gap: "6px 12px" } : {}),
-              }}
-            >
-              <span>CONNECTED ACCOUNTS</span>
-              <ConnectAccount />
-            </div>
-            {updateError && (
-              <div
-                style={{
-                  margin: "8px 12px 0",
-                  padding: "6px 8px",
-                  fontSize: "11px",
-                  color: "var(--red)",
-                  border: "1px solid var(--border-red)",
-                  background: "var(--bg-danger)",
-                }}
-              >
-                {updateError}
-              </div>
-            )}
-            {allAccounts.map((account) => {
+  const content = (
+    <div style={{ display: "flex", flexDirection: "column", gap: m(16, 18), minWidth: 0 }}>
+      {activeTab === "accounts" && (
+        <Card>
+          <SectionHeader
+            icon="wallet"
+            title="Connected accounts"
+            subtitle={`${allAccounts.length} account${allAccounts.length === 1 ? "" : "s"}`}
+            action={isMobile ? undefined : <ConnectAccount />}
+          />
+          {isMobile && <ConnectAccount />}
+          {updateError && <ErrorBanner>{updateError}</ErrorBanner>}
+          <div>
+            {allAccounts.map((account, idx) => {
               const isManual = account.source === "manual";
-              return (
-                <div
-                  key={account.account_id}
-                  style={{
-                    padding: m("10px 12px", "8px 12px"),
-                    borderBottom: "1px solid var(--border-subtle)",
-                  }}
-                >
-                  <div
+              const isBiz = businessIds.has(account.account_id);
+              const pendingThis = setBusiness.isPending && setBusiness.variables?.id === account.account_id;
+              const last = idx === allAccounts.length - 1;
+
+              const actions = (
+                <>
+                  <Button
+                    size="sm"
+                    icon={isBiz ? "check" : "briefcase"}
+                    onClick={() => setBusiness.mutate({ id: account.account_id, is_business: !isBiz })}
+                    disabled={pendingThis}
+                    title={
+                      isBiz
+                        ? "Counted in Homewick business P&L — click to unmark"
+                        : "Mark this account as a business account for Homewick P&L"
+                    }
                     style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      ...(isMobile ? { flexDirection: "column" as const, alignItems: "stretch", gap: "8px" } : {}),
+                      ...(isBiz ? { background: "var(--accent-soft)", color: "var(--accent)", borderColor: "transparent" } : {}),
+                      ...(isMobile ? { flex: "1 1 auto" } : {}),
                     }}
                   >
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px", ...(isMobile ? { minWidth: 0 } : {}) }}>
-                      <span
-                        style={{
-                          width: "6px",
-                          height: "6px",
-                          background: isManual ? "var(--amber)" : sync.isPending ? "var(--amber)" : "var(--green)",
-                          display: "inline-block",
-                        }}
-                      />
-                      <div style={isMobile ? { minWidth: 0 } : undefined}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "6px", ...(isMobile ? { flexWrap: "wrap" as const } : {}) }}>
-                          <span style={{ fontSize: m("13px", "11px"), color: "var(--text-primary)", ...(isMobile ? { overflowWrap: "anywhere" as const } : {}) }}>{account.name}</span>
-                          <span
-                            style={{
-                              fontSize: m("10px", "12px"),
-                              letterSpacing: m("0.05em", "0.1em"),
-                              padding: "1px 4px",
-                              color: isManual ? "var(--amber)" : "var(--green)",
-                              border: `1px solid ${isManual ? "var(--border-amber)" : "var(--border-active)"}`,
-                            }}
-                          >
-                            {isManual ? "MANUAL" : "PLAID"}
-                          </span>
-                        </div>
-                        <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px" }}>
-                          {account.type.toUpperCase()} · {account.kind.toUpperCase()}
-                        </div>
-                      </div>
-                    </div>
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        ...(isMobile ? { width: "100%" } : {}),
+                    {pendingThis ? "Saving…" : isBiz ? "Business" : "Mark business"}
+                  </Button>
+                  {isManual ? (
+                    <Button
+                      size="sm"
+                      icon="edit"
+                      style={isMobile ? { flex: "1 1 auto" } : undefined}
+                      onClick={() => {
+                        const isLiabilityAccount = account.kind === "liability";
+                        const newBal = prompt(
+                          isLiabilityAccount
+                            ? "Enter new balance (positive number — stored as amount owed):"
+                            : "Enter new balance:",
+                          String(Math.abs(account.balance)),
+                        );
+                        if (newBal !== null && !isNaN(parseFloat(newBal))) {
+                          const parsed = parseFloat(newBal);
+                          // Same sign convention as account creation:
+                          // liabilities are stored negative.
+                          const balance = isLiabilityAccount ? -Math.abs(parsed) : Math.abs(parsed);
+                          setUpdateError(null);
+                          updateManualAccount(account.account_id, { balance })
+                            .then(() => {
+                              queryClient.invalidateQueries();
+                            })
+                            .catch(() => {
+                              setUpdateError(`Failed to update the balance for ${account.name}. Please try again.`);
+                            });
+                        }
                       }}
                     >
-                      {(() => {
-                        const isBiz = businessIds.has(account.account_id);
-                        const pendingThis =
-                          setBusiness.isPending && setBusiness.variables?.id === account.account_id;
-                        return (
-                          <button
-                            onClick={() =>
-                              setBusiness.mutate({ id: account.account_id, is_business: !isBiz })
-                            }
-                            disabled={pendingThis}
-                            title={
-                              isBiz
-                                ? "Counted in Homewick business P&L — click to unmark"
-                                : "Mark this account as a business account for Homewick P&L"
-                            }
-                            style={{
-                              fontSize: "11px",
-                              padding: m("10px 12px", "3px 8px"),
-                              color: isBiz ? "var(--green)" : "var(--text-muted)",
-                              border: `1px solid ${isBiz ? "var(--green)" : "var(--border-default)"}`,
-                              background: "transparent",
-                              cursor: "pointer",
-                              letterSpacing: m("0.05em", "0.08em"),
-                              ...(isMobile ? { flex: "1 1 auto", whiteSpace: "nowrap" as const } : {}),
-                            }}
-                          >
-                            {pendingThis ? "SAVING..." : isBiz ? "BUSINESS" : "MARK BUSINESS"}
-                          </button>
-                        );
-                      })()}
-                      {isManual ? (
-                        <button
-                          onClick={() => {
-                            const isLiabilityAccount = account.kind === "liability";
-                            const newBal = prompt(
-                              isLiabilityAccount
-                                ? "Enter new balance (positive number — stored as amount owed):"
-                                : "Enter new balance:",
-                              String(Math.abs(account.balance)),
-                            );
-                            if (newBal !== null && !isNaN(parseFloat(newBal))) {
-                              const parsed = parseFloat(newBal);
-                              // Same sign convention as account creation:
-                              // liabilities are stored negative.
-                              const balance = isLiabilityAccount ? -Math.abs(parsed) : Math.abs(parsed);
-                              setUpdateError(null);
-                              updateManualAccount(account.account_id, { balance })
-                                .then(() => {
-                                  queryClient.invalidateQueries();
-                                })
-                                .catch(() => {
-                                  setUpdateError(`FAILED TO UPDATE BALANCE FOR ${account.name.toUpperCase()}. PLEASE TRY AGAIN.`);
-                                });
-                            }
-                          }}
-                          style={{
-                            fontSize: "11px",
-                            padding: m("10px 12px", "3px 8px"),
-                            color: "var(--amber)",
-                            border: "1px solid var(--border-amber)",
-                            background: "transparent",
-                            cursor: "pointer",
-                            letterSpacing: m("0.05em", "0.08em"),
-                            ...(isMobile ? { flex: "1 1 auto", whiteSpace: "nowrap" as const } : {}),
-                          }}
-                        >
-                          UPDATE
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => sync.mutate()}
-                          disabled={sync.isPending}
-                          style={{
-                            fontSize: "11px",
-                            padding: m("10px 12px", "3px 8px"),
-                            color: "var(--text-muted)",
-                            border: "1px solid var(--border-active)",
-                            background: "transparent",
-                            cursor: "pointer",
-                            letterSpacing: m("0.05em", "0.08em"),
-                            ...(isMobile ? { flex: "1 1 auto", whiteSpace: "nowrap" as const } : {}),
-                          }}
-                        >
-                          {sync.isPending ? "SYNCING..." : "SYNC"}
-                        </button>
-                      )}
-                      <button
-                        onClick={() => setConfirmUnlink(account.account_id)}
-                        style={{
-                          fontSize: "11px",
-                          padding: m("10px 12px", "3px 8px"),
-                          color: "var(--red)",
-                          border: "1px solid var(--border-red)",
-                          background: "transparent",
-                          cursor: "pointer",
-                          letterSpacing: m("0.05em", "0.08em"),
-                          ...(isMobile ? { flex: "1 1 auto", whiteSpace: "nowrap" as const } : {}),
-                        }}
-                      >
-                        {isManual ? "DELETE" : "UNLINK"}
-                      </button>
-                    </div>
-                  </div>
+                      Update
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      icon="refresh"
+                      style={isMobile ? { flex: "1 1 auto" } : undefined}
+                      onClick={() => sync.mutate()}
+                      disabled={sync.isPending}
+                    >
+                      {sync.isPending ? "Syncing…" : "Sync"}
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    style={isMobile ? { flex: "1 1 auto" } : undefined}
+                    onClick={() => setConfirmUnlink(account.account_id)}
+                  >
+                    {isManual ? "Delete" : "Unlink"}
+                  </Button>
+                </>
+              );
+
+              const row = (
+                <ListRow
+                  divider={false}
+                  leading={<Avatar text={initials(account.name)} />}
+                  title={
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      {account.name}
+                      <Badge tone={isManual ? "warn" : "accent"}>{isManual ? "Manual" : "Plaid"}</Badge>
+                    </span>
+                  }
+                  subtitle={
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <span>
+                        {sentence(account.type)} · {sentence(account.kind)}
+                      </span>
+                      <StatusDot tone={isManual || sync.isPending ? "warn" : "pos"}>
+                        <span style={{ fontSize: 12 }}>{isManual ? "Manual balance" : sync.isPending ? "Syncing…" : "Linked"}</span>
+                      </StatusDot>
+                    </span>
+                  }
+                />
+              );
+
+              return (
+                <div key={account.account_id} style={{ borderBottom: last ? "none" : "1px solid var(--border)", paddingBottom: 12 }}>
+                  {row}
+                  {/* Actions sit under the name so long account names never get squeezed */}
+                  <div style={{ display: "flex", gap: isMobile ? 8 : 6, flexWrap: "wrap", paddingLeft: isMobile ? 0 : 50 }}>{actions}</div>
                   {confirmUnlink === account.account_id && (
                     <div
                       style={{
-                        marginTop: "6px",
-                        padding: "6px 8px",
-                        border: "1px solid var(--border-red)",
-                        background: "var(--bg-danger)",
+                        margin: isMobile ? "10px 0 0" : "0 0 12px",
+                        padding: "10px 12px",
+                        borderRadius: "var(--radius-md)",
+                        background: "var(--neg-soft)",
                         display: "flex",
                         alignItems: "center",
-                        gap: "8px",
-                        fontSize: "11px",
-                        ...(isMobile ? { flexWrap: "wrap" as const, padding: "8px" } : {}),
+                        gap: 8,
+                        flexWrap: "wrap",
                       }}
                     >
-                      <span style={{ color: "var(--red)", ...(isMobile ? { flexBasis: "100%" } : {}) }}>CONFIRM {isManual ? "DELETE" : "UNLINK"}?</span>
-                      <button
+                      <span style={{ color: "var(--neg)", fontSize: 13, fontWeight: 500, flex: isMobile ? "1 1 100%" : "1 1 auto" }}>
+                        {isManual ? "Delete" : "Unlink"} {account.name}?
+                      </span>
+                      <Button size="sm" variant="secondary" onClick={() => setConfirmUnlink(null)} style={isMobile ? { flex: 1 } : undefined}>
+                        Cancel
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
                         onClick={() => unlink.mutate(account.account_id)}
                         disabled={unlink.isPending}
-                        style={{
-                          fontSize: "11px",
-                          padding: m("10px 16px", "2px 8px"),
-                          color: "var(--red)",
-                          border: "1px solid var(--border-red)",
-                          background: "transparent",
-                          cursor: "pointer",
-                        }}
+                        style={{ background: "var(--neg)", color: "var(--on-accent)", ...(isMobile ? { flex: 1 } : {}) }}
                       >
-                        {unlink.isPending ? "REMOVING..." : "YES"}
-                      </button>
-                      <button
-                        onClick={() => setConfirmUnlink(null)}
-                        style={{
-                          fontSize: "11px",
-                          padding: m("10px 16px", "2px 8px"),
-                          color: "var(--text-muted)",
-                          border: "1px solid var(--border-default)",
-                          background: "transparent",
-                          cursor: "pointer",
-                        }}
-                      >
-                        NO
-                      </button>
+                        {unlink.isPending ? "Removing…" : `Yes, ${isManual ? "delete" : "unlink"}`}
+                      </Button>
                     </div>
                   )}
                 </div>
               );
             })}
-            {allAccounts.length === 0 && (
-              <div style={{ padding: "40px 12px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
-                NO ACCOUNTS CONNECTED
-              </div>
-            )}
-          </>
-        )}
+          </div>
+          {allAccounts.length === 0 && <EmptyState icon="wallet" title="No accounts connected" body="Connect a bank to start tracking balances." />}
+        </Card>
+      )}
 
-        {activeTab === "sync" && <SyncSettingsTab sync={sync} queryClient={queryClient} />}
+      {activeTab === "sync" && <SyncSettingsTab sync={sync} queryClient={queryClient} />}
 
-        {activeTab === "profile" && (
-          <>
-            <div
-              style={{
-                background: "var(--bg-panel)",
-                borderBottom: "1px solid var(--border-default)",
-                padding: m("10px 12px", "5px 12px"),
-                fontSize: "11px",
-                letterSpacing: m("0.06em", "0.15em"),
-                color: "var(--text-muted)",
-              }}
-            >
-              PROFILE
-            </div>
-            <div style={{ padding: "12px" }}>
-              <InputRow label="DISPLAY NAME" defaultValue="Mabaje Family" storageKey="cc-setting-display-name" />
-              <InputRow label="CURRENCY" defaultValue="USD" storageKey="cc-setting-currency" />
-              <InputRow label="TIMEZONE" defaultValue="America/New_York" storageKey="cc-setting-timezone" />
-            </div>
-          </>
-        )}
+      {activeTab === "profile" && (
+        <Card>
+          <SectionHeader icon="user" title="Profile" subtitle="Stored in this browser" />
+          <div>
+            <InputRow label="Display name" defaultValue="Mabaje Family" storageKey="cc-setting-display-name" />
+            <InputRow label="Currency" defaultValue="USD" storageKey="cc-setting-currency" />
+            <InputRow label="Timezone" defaultValue="America/New_York" storageKey="cc-setting-timezone" divider={false} />
+          </div>
+        </Card>
+      )}
 
-        {activeTab === "ai" && (
-          <>
-            <div
-              style={{
-                background: "var(--bg-panel)",
-                borderBottom: "1px solid var(--border-default)",
-                padding: m("10px 12px", "5px 12px"),
-                fontSize: "11px",
-                letterSpacing: m("0.06em", "0.15em"),
-                color: "var(--text-muted)",
-              }}
-            >
-              AI ADVISOR SETTINGS
-            </div>
-            <div style={{ padding: "12px" }}>
-              <ToggleRow label="ENABLE AI INSIGHTS" defaultOn storageKey="cc-setting-ai-insights" />
-              <ToggleRow label="SPENDING ALERTS" defaultOn storageKey="cc-setting-spending-alerts" />
-              <ToggleRow label="GOAL PROGRESS NOTIFICATIONS" defaultOn storageKey="cc-setting-goal-progress" />
-              <ToggleRow label="INVESTMENT SUGGESTIONS" defaultOn={false} storageKey="cc-setting-investment-suggestions" />
-            </div>
-          </>
-        )}
+      {activeTab === "ai" && (
+        <Card>
+          <SectionHeader icon="spark" title="AI Advisor settings" />
+          <div>
+            <ToggleRow label="Enable AI insights" defaultOn storageKey="cc-setting-ai-insights" />
+            <ToggleRow label="Spending alerts" defaultOn storageKey="cc-setting-spending-alerts" />
+            <ToggleRow label="Goal progress notifications" defaultOn storageKey="cc-setting-goal-progress" />
+            <ToggleRow label="Investment suggestions" defaultOn={false} storageKey="cc-setting-investment-suggestions" divider={false} />
+          </div>
+        </Card>
+      )}
 
-        {activeTab === "notifications" && (
-          <>
-            <div
-              style={{
-                background: "var(--bg-panel)",
-                borderBottom: "1px solid var(--border-default)",
-                padding: m("10px 12px", "5px 12px"),
-                fontSize: "11px",
-                letterSpacing: m("0.06em", "0.15em"),
-                color: "var(--text-muted)",
-              }}
-            >
-              NOTIFICATIONS
+      {activeTab === "notifications" && (
+        <>
+          <Card>
+            <SectionHeader icon="bell" title="Notifications" />
+            <div>
+              <ToggleRow label="Large transaction alerts" defaultOn storageKey="cc-setting-large-tx-alerts" />
+              <ToggleRow label="Low balance warnings" defaultOn storageKey="cc-setting-low-balance-warnings" />
+              <ToggleRow label="Goal milestone alerts" defaultOn storageKey="cc-setting-goal-milestone-alerts" />
+              <ToggleRow label="Weekly summary" defaultOn={false} storageKey="cc-setting-weekly-summary" divider={false} />
             </div>
-            <div style={{ padding: "12px" }}>
-              <ToggleRow label="LARGE TRANSACTION ALERTS" defaultOn storageKey="cc-setting-large-tx-alerts" />
-              <ToggleRow label="LOW BALANCE WARNINGS" defaultOn storageKey="cc-setting-low-balance-warnings" />
-              <ToggleRow label="GOAL MILESTONE ALERTS" defaultOn storageKey="cc-setting-goal-milestone-alerts" />
-              <ToggleRow label="WEEKLY SUMMARY" defaultOn={false} storageKey="cc-setting-weekly-summary" />
+          </Card>
+
+          {/* Weekly Digest Email Preference */}
+          <Card>
+            <SectionHeader icon="send" title="Weekly digest email" subtitle="Receive your Monday morning financial summary by email." />
+            <div>
+              <InputRow label="Email" defaultValue="" storageKey="cc-setting-digest-email" type="email" placeholder="you@example.com" />
+              <ToggleRow label="Enable weekly digest email" defaultOn={false} storageKey="cc-setting-digest-email-enabled" divider={false} />
             </div>
+            <span style={{ fontSize: 12, color: "var(--faint)" }}>
+              Email delivery is coming soon — this preference is stored locally in this browser.
+            </span>
+          </Card>
+        </>
+      )}
 
-            {/* Weekly Digest Email Preference */}
-            <div
-              style={{
-                margin: "0 12px",
-                padding: "10px",
-                border: "1px solid var(--border-default)",
-                background: "var(--bg-plaid-badge)",
-                marginBottom: "12px",
-              }}
-            >
-              <div style={{ fontSize: "12px", color: "var(--text-primary)", letterSpacing: "0.08em", marginBottom: "4px" }}>
-                WEEKLY DIGEST EMAIL
-              </div>
-              <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "10px" }}>
-                Receive your Monday morning financial summary by email.
-              </div>
-              <div style={{ marginBottom: "8px" }}>
-                <InputRow label="EMAIL" defaultValue="" storageKey="cc-setting-digest-email" />
-              </div>
-              <ToggleRow label="ENABLE WEEKLY DIGEST EMAIL" defaultOn={false} storageKey="cc-setting-digest-email-enabled" />
-              <div style={{ fontSize: "10px", color: "var(--text-muted)", marginTop: "6px", letterSpacing: "0.05em" }}>
-                EMAIL DELIVERY COMING SOON — PREFERENCE STORED LOCALLY IN THIS BROWSER
-              </div>
-            </div>
-          </>
-        )}
+      {activeTab === "digest" && <DigestHistoryTab />}
 
-        {activeTab === "digest" && <DigestHistoryTab />}
+      {activeTab === "export" && <ExportTab />}
 
-        {activeTab === "export" && <ExportTab />}
-
-        {activeTab === "danger" && (
-          <>
-            <div
-              style={{
-                background: "var(--bg-panel)",
-                borderBottom: "1px solid var(--border-default)",
-                padding: m("10px 12px", "5px 12px"),
-                fontSize: "11px",
-                letterSpacing: m("0.06em", "0.15em"),
-                color: "var(--red)",
-              }}
-            >
-              DANGER ZONE
-            </div>
-            <div style={{ padding: "12px" }}>
-              <div style={{ marginBottom: "16px" }}>
-                <div style={{ fontSize: "12px", color: "var(--red)", marginBottom: "4px" }}>
-                  DISCONNECT ALL ACCOUNTS
-                </div>
-                <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "6px" }}>
+      {activeTab === "danger" && (
+        <Card style={{ borderColor: "var(--neg-soft)" }}>
+          <SectionHeader
+            title={<span style={{ color: "var(--neg)" }}>Danger zone</span>}
+            subtitle="These actions can’t be undone."
+          />
+          <div>
+            <SettingRow
+              stack={isMobile}
+              label="Disconnect all accounts"
+              description={
+                <>
                   This will remove all linked bank accounts and their data.
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px", ...(isMobile ? { flexWrap: "wrap" as const } : {}) }}>
-                  <button
-                    disabled
-                    style={{
-                      fontSize: "11px",
-                      padding: m("10px 12px", "5px 12px"),
-                      color: "var(--text-disabled)",
-                      border: "1px solid var(--border-default)",
-                      background: "transparent",
-                      cursor: "not-allowed",
-                      letterSpacing: m("0.05em", "0.08em"),
-                      opacity: 0.6,
-                      ...(isMobile ? { flex: "1 1 auto" } : {}),
-                    }}
-                  >
-                    DISCONNECT ALL
-                  </button>
-                  <span
-                    style={{
-                      fontSize: "10px",
-                      letterSpacing: "0.1em",
-                      padding: "2px 6px",
-                      color: "var(--amber)",
-                      border: "1px solid var(--border-amber)",
-                    }}
-                  >
-                    NOT WIRED
+                  <br />
+                  <span style={{ color: "var(--faint)", fontSize: 12 }}>
+                    No backend support yet — unlink accounts individually from Connected accounts.
                   </span>
-                </div>
-                <div style={{ fontSize: "10px", color: "var(--text-muted)", marginTop: "4px", letterSpacing: "0.05em" }}>
-                  NO BACKEND SUPPORT YET — UNLINK ACCOUNTS INDIVIDUALLY FROM CONNECTED ACCOUNTS
-                </div>
-              </div>
-              <div>
-                <div style={{ fontSize: "12px", color: "var(--red)", marginBottom: "4px" }}>
-                  RESET DATABASE
-                </div>
-                <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "6px" }}>
+                </>
+              }
+              control={
+                <>
+                  <Badge tone="warn">Not wired</Badge>
+                  <Button variant="danger" disabled style={{ cursor: "not-allowed", ...(isMobile ? { flex: 1 } : {}) }}>
+                    Disconnect all
+                  </Button>
+                </>
+              }
+            />
+            <SettingRow
+              stack={isMobile}
+              divider={false}
+              label="Reset database"
+              description={
+                <>
                   Permanently delete all data including accounts, transactions, goals, and snapshots.
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px", ...(isMobile ? { flexWrap: "wrap" as const } : {}) }}>
-                  <button
-                    disabled
-                    style={{
-                      fontSize: "11px",
-                      padding: m("10px 12px", "5px 12px"),
-                      color: "var(--text-disabled)",
-                      border: "1px solid var(--border-default)",
-                      background: "transparent",
-                      cursor: "not-allowed",
-                      letterSpacing: m("0.05em", "0.08em"),
-                      opacity: 0.6,
-                      ...(isMobile ? { flex: "1 1 auto" } : {}),
-                    }}
-                  >
-                    RESET ALL DATA
-                  </button>
-                  <span
-                    style={{
-                      fontSize: "10px",
-                      letterSpacing: "0.1em",
-                      padding: "2px 6px",
-                      color: "var(--amber)",
-                      border: "1px solid var(--border-amber)",
-                    }}
-                  >
-                    NOT WIRED
-                  </span>
-                </div>
-                <div style={{ fontSize: "10px", color: "var(--text-muted)", marginTop: "4px", letterSpacing: "0.05em" }}>
-                  NO BACKEND SUPPORT YET
-                </div>
-              </div>
-            </div>
-          </>
-        )}
-      </div>
+                  <br />
+                  <span style={{ color: "var(--faint)", fontSize: 12 }}>No backend support yet.</span>
+                </>
+              }
+              control={
+                <>
+                  <Badge tone="warn">Not wired</Badge>
+                  <Button variant="danger" disabled style={{ cursor: "not-allowed", ...(isMobile ? { flex: 1 } : {}) }}>
+                    Reset all data
+                  </Button>
+                </>
+              }
+            />
+          </div>
+        </Card>
+      )}
     </div>
+  );
+
+  return (
+    <Page>
+      <PageHeader title="Settings" subtitle="Accounts, sync, notifications and data" />
+      {isMobile ? (
+        <>
+          {nav}
+          {content}
+        </>
+      ) : (
+        <div style={{ display: "grid", gridTemplateColumns: "220px minmax(0, 1fr)", gap: 18, alignItems: "start" }}>
+          {nav}
+          {content}
+        </div>
+      )}
+    </Page>
   );
 }
 
@@ -580,7 +519,7 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
   const snapshot = useSnapshot();
   const [snapshotSaved, setSnapshotSaved] = useState(false);
   const [recatResult, setRecatResult] = useState<{ updated: number; total: number } | null>(null);
-  const { isMobile, m } = useResponsive();
+  const { isMobile } = useResponsive();
 
   const recategorize = useMutation({
     mutationFn: recategorizeTransactions,
@@ -600,154 +539,112 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
   const formatDate = (iso: string | null) => {
     if (!iso) return "—";
     const d = new Date(iso);
-    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).toUpperCase()
-      + " // "
-      + d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true }).toUpperCase();
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+      + " · "
+      + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
   };
+
+  const kv = (label: string, value: ReactNode, last = false) => (
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        gap: 12,
+        padding: "10px 0",
+        borderBottom: last ? "none" : "1px solid var(--border)",
+        fontSize: 14,
+      }}
+    >
+      <span style={{ color: "var(--muted)" }}>{label}</span>
+      <span style={{ fontWeight: 500, textAlign: "right" }}>{value}</span>
+    </div>
+  );
 
   return (
     <>
-      <div
-        style={{
-          background: "var(--bg-panel)",
-          borderBottom: "1px solid var(--border-default)",
-          padding: m("10px 12px", "5px 12px"),
-          fontSize: "11px",
-          letterSpacing: m("0.06em", "0.15em"),
-          color: "var(--text-muted)",
-        }}
-      >
-        SYNC SETTINGS
-      </div>
-      <div style={{ padding: "12px" }}>
-        <ToggleRow label="AUTO-SYNC ON LAUNCH" defaultOn storageKey="cc-setting-autosync-on-launch" />
-        <ToggleRow label="SYNC TRANSACTIONS DAILY" defaultOn storageKey="cc-setting-sync-daily" />
-        <ToggleRow label="SYNC NOTIFICATIONS" defaultOn={false} storageKey="cc-setting-sync-notifications" />
-      </div>
+      <Card>
+        <SectionHeader icon="refresh" title="Sync settings" />
+        <div>
+          <ToggleRow label="Auto-sync on launch" defaultOn storageKey="cc-setting-autosync-on-launch" />
+          <ToggleRow label="Sync transactions daily" defaultOn storageKey="cc-setting-sync-daily" />
+          <ToggleRow label="Sync notifications" defaultOn={false} storageKey="cc-setting-sync-notifications" divider={false} />
+        </div>
+      </Card>
 
       {/* Auto Net Worth Snapshot section */}
-      <div
-        style={{
-          margin: "0 12px",
-          padding: "10px",
-          border: "1px solid var(--border-default)",
-          background: "var(--bg-plaid-badge)",
-          marginBottom: "12px",
-        }}
-      >
-        <div style={{ fontSize: "12px", color: "var(--text-primary)", letterSpacing: "0.08em", marginBottom: "4px" }}>
-          AUTO NET WORTH SNAPSHOT
-        </div>
-        <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "10px" }}>
-          Takes a daily snapshot at midnight to build your history chart.
-        </div>
+      <Card>
+        <SectionHeader icon="trend" title="Auto net worth snapshot" subtitle="Takes a daily snapshot at midnight to build your history chart." />
 
         {schedulerStatus.data && (
-          <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginBottom: "10px" }}>
-            <div style={{ display: "flex", gap: "8px", fontSize: "11px", ...(isMobile ? { flexWrap: "wrap" as const } : {}) }}>
-              <span style={{ color: "var(--text-muted)", width: "70px" }}>STATUS</span>
-              <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                <span
-                  style={{
-                    width: "6px",
-                    height: "6px",
-                    background: schedulerStatus.data.enabled ? "var(--green)" : "var(--red)",
-                    display: "inline-block",
-                  }}
-                />
-                <span style={{ color: schedulerStatus.data.enabled ? "var(--green)" : "var(--red)", letterSpacing: "0.08em" }}>
-                  {schedulerStatus.data.enabled ? "ACTIVE" : "INACTIVE"}
-                </span>
-              </span>
-            </div>
-            <div style={{ display: "flex", gap: "8px", fontSize: "11px", ...(isMobile ? { flexWrap: "wrap" as const } : {}) }}>
-              <span style={{ color: "var(--text-muted)", width: "70px" }}>NEXT RUN</span>
-              <span style={{ color: "var(--text-primary)" }}>{formatDate(schedulerStatus.data.next_run)}</span>
-            </div>
-            {schedulerStatus.data.last_run && (
-              <div style={{ display: "flex", gap: "8px", fontSize: "11px", ...(isMobile ? { flexWrap: "wrap" as const } : {}) }}>
-                <span style={{ color: "var(--text-muted)", width: "70px" }}>LAST RUN</span>
-                <span style={{ color: "var(--text-primary)" }}>{formatDate(schedulerStatus.data.last_run)}</span>
-              </div>
+          <div>
+            {kv(
+              "Status",
+              <StatusDot tone={schedulerStatus.data.enabled ? "pos" : "neg"}>{schedulerStatus.data.enabled ? "Active" : "Inactive"}</StatusDot>,
             )}
-            <div style={{ display: "flex", gap: "8px", fontSize: "11px", ...(isMobile ? { flexWrap: "wrap" as const } : {}) }}>
-              <span style={{ color: "var(--text-muted)", width: "70px" }}>SNAPSHOTS</span>
-              <span style={{ color: "var(--text-primary)" }}>{schedulerStatus.data.total_snapshots} total</span>
-            </div>
+            {kv("Next run", formatDate(schedulerStatus.data.next_run))}
+            {schedulerStatus.data.last_run && kv("Last run", formatDate(schedulerStatus.data.last_run))}
+            {kv("Snapshots", `${schedulerStatus.data.total_snapshots} total`, true)}
           </div>
         )}
 
-        <button
-          onClick={() => {
-            snapshot.mutate(undefined, {
-              onSuccess: () => setSnapshotSaved(true),
-            });
-          }}
-          disabled={snapshot.isPending}
-          style={{
-            fontSize: "11px",
-            letterSpacing: m("0.05em", "0.1em"),
-            ...(isMobile ? { width: "100%" } : {}),
-            padding: m("10px 12px", "5px 12px"),
-            color: "var(--green)",
-            border: "1px solid var(--border-active)",
-            background: "transparent",
-            cursor: "pointer",
-          }}
-        >
-          {snapshot.isPending ? "SAVING..." : snapshotSaved ? "SNAPSHOT SAVED \u2713" : "TAKE SNAPSHOT NOW"}
-        </button>
-      </div>
+        <div>
+          <Button
+            icon={snapshotSaved ? "check" : "plus"}
+            full={isMobile}
+            onClick={() => {
+              snapshot.mutate(undefined, {
+                onSuccess: () => setSnapshotSaved(true),
+              });
+            }}
+            disabled={snapshot.isPending}
+            style={snapshotSaved ? { color: "var(--pos)" } : undefined}
+          >
+            {snapshot.isPending ? "Saving…" : snapshotSaved ? "Snapshot saved" : "Take snapshot now"}
+          </Button>
+        </div>
+      </Card>
 
-      <div
-        style={{
-          padding: "0 12px",
-          display: "flex",
-          gap: "8px",
-          alignItems: "center",
-          flexWrap: "wrap",
-          ...(isMobile ? { flexDirection: "column" as const, alignItems: "stretch", paddingBottom: "12px" } : {}),
-        }}
-      >
-        <button
-          onClick={() => sync.mutate()}
-          disabled={sync.isPending}
-          style={{
-            fontSize: "11px",
-            letterSpacing: m("0.05em", "0.1em"),
-            padding: m("10px 12px", "5px 12px"),
-            color: "var(--green)",
-            border: "1px solid var(--border-active)",
-            background: "transparent",
-            cursor: "pointer",
-          }}
-        >
-          {sync.isPending ? "SYNCING..." : "\u25b6 SYNC ALL NOW"}
-        </button>
-        <button
-          onClick={() => {
-            setRecatResult(null);
-            recategorize.mutate();
-          }}
-          disabled={recategorize.isPending}
-          style={{
-            fontSize: "11px",
-            letterSpacing: m("0.05em", "0.1em"),
-            padding: m("10px 12px", "5px 12px"),
-            color: "var(--amber)",
-            border: "1px solid var(--border-amber)",
-            background: "transparent",
-            cursor: "pointer",
-          }}
-        >
-          {recategorize.isPending ? "RECATEGORIZING..." : "\u21ba RECATEGORIZE ALL TRANSACTIONS"}
-        </button>
-        {recatResult && (
-          <span style={{ fontSize: "11px", color: "var(--green)", letterSpacing: "0.08em" }}>
-            UPDATED {recatResult.updated} OF {recatResult.total} TRANSACTIONS
-          </span>
-        )}
-      </div>
+      <Card>
+        <SectionHeader icon="settings" title="Maintenance" />
+        <SettingRow
+          stack={isMobile}
+          label="Sync all accounts"
+          description="Pull the latest balances and transactions from every linked bank."
+          control={
+            <Button variant="primary" icon="refresh" onClick={() => sync.mutate()} disabled={sync.isPending} full={isMobile}>
+              {sync.isPending ? "Syncing…" : "Sync all now"}
+            </Button>
+          }
+        />
+        <SettingRow
+          stack={isMobile}
+          divider={false}
+          label="Recategorize transactions"
+          description={
+            recatResult ? (
+              <span style={{ color: "var(--pos)" }}>
+                Updated {recatResult.updated} of {recatResult.total} transactions
+              </span>
+            ) : (
+              "Re-run the category rules over every transaction."
+            )
+          }
+          control={
+            <Button
+              icon="refresh"
+              full={isMobile}
+              onClick={() => {
+                setRecatResult(null);
+                recategorize.mutate();
+              }}
+              disabled={recategorize.isPending}
+            >
+              {recategorize.isPending ? "Recategorizing…" : "Recategorize all"}
+            </Button>
+          }
+        />
+      </Card>
     </>
   );
 }
@@ -755,7 +652,7 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
 function ExportTab() {
   const [exporting, setExporting] = useState<"transactions" | "networth" | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
-  const { isMobile, m } = useResponsive();
+  const { isMobile } = useResponsive();
 
   const downloadCsv = (filename: string, rows: (string | number | boolean | null)[][]) => {
     const escapeCell = (v: string | number | boolean | null) => {
@@ -803,7 +700,7 @@ function ExportTab() {
         ]),
       ]);
     } catch {
-      setExportError("TRANSACTION EXPORT FAILED. CHECK THAT THE BACKEND IS RUNNING AND TRY AGAIN.");
+      setExportError("Transaction export failed. Check that the backend is running and try again.");
     } finally {
       setExporting(null);
     }
@@ -819,127 +716,76 @@ function ExportTab() {
         ...history.map((s) => [s.date, s.total_assets, s.total_liabilities, s.net_worth]),
       ]);
     } catch {
-      setExportError("NET WORTH EXPORT FAILED. CHECK THAT THE BACKEND IS RUNNING AND TRY AGAIN.");
+      setExportError("Net worth export failed. Check that the backend is running and try again.");
     } finally {
       setExporting(null);
     }
   };
 
-  const exportBtnStyle = (disabled: boolean): React.CSSProperties => ({
-    fontSize: "11px",
-    padding: m("10px 12px", "5px 12px"),
-    color: disabled ? "var(--text-disabled)" : "var(--green)",
-    border: "1px solid var(--border-active)",
-    background: "transparent",
-    cursor: disabled ? "not-allowed" : "pointer",
-    letterSpacing: m("0.05em", "0.08em"),
-    ...(isMobile ? { width: "100%" } : {}),
-  });
-
   return (
-    <>
-      <div
-        style={{
-          background: "var(--bg-panel)",
-          borderBottom: "1px solid var(--border-default)",
-          padding: m("10px 12px", "5px 12px"),
-          fontSize: "11px",
-          letterSpacing: m("0.06em", "0.15em"),
-          color: "var(--text-muted)",
-        }}
-      >
-        EXPORT DATA
+    <Card>
+      <SectionHeader icon="download" title="Export data" subtitle="Export your financial data in CSV format." />
+      <div>
+        <SettingRow
+          stack={isMobile}
+          label="Transactions"
+          description="Every transaction with category, notes and tags."
+          control={
+            <Button onClick={exportTransactions} disabled={exporting !== null} full={isMobile}>
+              {exporting === "transactions" ? "Exporting…" : "Export transactions"}
+            </Button>
+          }
+        />
+        <SettingRow
+          stack={isMobile}
+          divider={false}
+          label="Net worth history"
+          description="Daily snapshots of assets, liabilities and net worth."
+          control={
+            <Button onClick={exportNetWorth} disabled={exporting !== null} full={isMobile}>
+              {exporting === "networth" ? "Exporting…" : "Export net worth"}
+            </Button>
+          }
+        />
       </div>
-      <div style={{ padding: "12px" }}>
-        <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "12px" }}>
-          EXPORT YOUR FINANCIAL DATA IN CSV FORMAT
-        </div>
-        <div style={{ display: "flex", gap: "8px", ...(isMobile ? { flexDirection: "column" as const } : {}) }}>
-          <button
-            onClick={exportTransactions}
-            disabled={exporting !== null}
-            style={exportBtnStyle(exporting !== null)}
-          >
-            {exporting === "transactions" ? "EXPORTING..." : "EXPORT TRANSACTIONS"}
-          </button>
-          <button
-            onClick={exportNetWorth}
-            disabled={exporting !== null}
-            style={exportBtnStyle(exporting !== null)}
-          >
-            {exporting === "networth" ? "EXPORTING..." : "EXPORT NET WORTH"}
-          </button>
-        </div>
-        {exportError && (
-          <div
-            style={{
-              marginTop: "10px",
-              padding: "6px 8px",
-              fontSize: "11px",
-              color: "var(--red)",
-              border: "1px solid var(--border-red)",
-              background: "var(--bg-danger)",
-            }}
-          >
-            {exportError}
-          </div>
-        )}
-      </div>
-    </>
+      {exportError && <ErrorBanner>{exportError}</ErrorBanner>}
+    </Card>
   );
 }
 
-function ToggleRow({ label, defaultOn, storageKey }: { label: string; defaultOn: boolean; storageKey: string }) {
+function ToggleRow({
+  label,
+  description,
+  defaultOn,
+  storageKey,
+  divider = true,
+}: {
+  label: string;
+  description?: string;
+  defaultOn: boolean;
+  storageKey: string;
+  divider?: boolean;
+}) {
   const [on, setOn] = useState<boolean>(() => {
     const saved = localStorage.getItem(storageKey);
     return saved === null ? defaultOn : saved === "true";
   });
-  const { isMobile } = useResponsive();
   return (
-    <div
-      style={{
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        padding: isMobile ? "10px 0" : "6px 0",
-        borderBottom: "1px solid var(--border-subtle)",
-        ...(isMobile ? { gap: "12px", minHeight: "44px", boxSizing: "border-box" as const } : {}),
-      }}
-    >
-      <span style={{ fontSize: "12px", color: "var(--text-primary)", letterSpacing: "0.05em", ...(isMobile ? { minWidth: 0 } : {}) }}>
-        {label}
-      </span>
-      <div
-        onClick={() =>
-          setOn((prev) => {
-            const next = !prev;
+    <SettingRow
+      label={label}
+      description={description}
+      divider={divider}
+      control={
+        <Switch
+          label={label}
+          checked={on}
+          onChange={(next) => {
             localStorage.setItem(storageKey, String(next));
-            return next;
-          })
-        }
-        style={{
-          width: isMobile ? "44px" : "32px",
-          height: isMobile ? "24px" : "16px",
-          background: on ? "var(--green)" : "var(--border-active)",
-          cursor: "pointer",
-          position: "relative",
-          display: "flex",
-          alignItems: "center",
-          ...(isMobile ? { flexShrink: 0 } : {}),
-        }}
-      >
-        <div
-          style={{
-            width: isMobile ? "18px" : "12px",
-            height: isMobile ? "18px" : "12px",
-            background: "var(--text-white)",
-            position: "absolute",
-            left: on ? (isMobile ? "23px" : "18px") : isMobile ? "3px" : "2px",
-            transition: "left 0.15s",
+            setOn(next);
           }}
         />
-      </div>
-    </div>
+      }
+    />
   );
 }
 
@@ -948,214 +794,165 @@ function DigestHistoryTab() {
   const generateDigest = useGenerateDigest();
   const [selectedDigestId, setSelectedDigestId] = useState<number | null>(null);
   const digestDetail = useDigestDetail(selectedDigestId);
-  const { isMobile, m } = useResponsive();
+  const { isMobile } = useResponsive();
+
+  const rows = digestHistory.data ?? [];
 
   return (
     <>
-      <div
-        style={{
-          background: "var(--bg-panel)",
-          borderBottom: "1px solid var(--border-default)",
-          padding: m("10px 12px", "5px 12px"),
-          fontSize: "11px",
-          letterSpacing: m("0.06em", "0.15em"),
-          color: "var(--text-muted)",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          ...(isMobile ? { padding: "6px 12px" } : {}),
-        }}
-      >
-        <span>DIGEST HISTORY</span>
-        <button
-          onClick={() => generateDigest.mutate()}
-          disabled={generateDigest.isPending}
-          style={{
-            fontSize: "10px",
-            letterSpacing: "0.08em",
-            padding: m("10px 12px", "3px 8px"),
-            color: "var(--green)",
-            border: "1px solid var(--border-active)",
-            background: "transparent",
-            cursor: "pointer",
-          }}
-        >
-          {generateDigest.isPending ? "GENERATING..." : "GENERATE NOW"}
-        </button>
-      </div>
+      <Card>
+        <SectionHeader
+          icon="list"
+          title="Digest history"
+          subtitle="Your weekly financial summaries"
+          action={
+            <Button size="sm" icon="spark" onClick={() => generateDigest.mutate()} disabled={generateDigest.isPending}>
+              {generateDigest.isPending ? "Generating…" : "Generate now"}
+            </Button>
+          }
+        />
 
-      {digestHistory.isLoading ? (
-        <div style={{ padding: "20px 12px", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
-          LOADING DIGEST HISTORY...
-        </div>
-      ) : digestHistory.isError ? (
-        <div style={{ padding: "20px 12px", color: "var(--red)", fontSize: "12px", textAlign: "center" }}>
-          FAILED TO LOAD DIGEST HISTORY
-        </div>
-      ) : (digestHistory.data ?? []).length === 0 ? (
-        <div style={{ padding: "20px 12px", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
-          NO DIGESTS YET — GENERATE YOUR FIRST ONE
-        </div>
-      ) : (
-        <div>
-          {(digestHistory.data ?? []).map((d) => (
-            <div
-              key={d.id}
-              onClick={() => setSelectedDigestId(selectedDigestId === d.id ? null : d.id)}
-              style={{
-                padding: m("10px 12px", "8px 12px"),
-                borderBottom: "1px solid var(--border-subtle)",
-                cursor: "pointer",
-                background: selectedDigestId === d.id ? "var(--bg-active)" : "transparent",
-                ...(isMobile ? { minHeight: "44px" } : {}),
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", ...(isMobile ? { gap: "10px" } : {}) }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  {!d.is_read && (
-                    <span
-                      style={{
-                        width: "6px",
-                        height: "6px",
-                        background: "var(--green)",
-                        display: "inline-block",
-                      }}
-                    />
-                  )}
-                  <span style={{ fontSize: "12px", color: "var(--text-primary)" }}>{d.week_label}</span>
-                </div>
-                <span style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.05em" }}>
-                  {d.generated_at
-                    ? new Date(d.generated_at).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                      }).toUpperCase()
-                    : "—"}
-                </span>
-              </div>
-              <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "2px" }}>
-                {d.headline || "—"}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+        {digestHistory.isLoading ? (
+          <div style={{ padding: "20px 0", color: "var(--muted)", fontSize: 13, textAlign: "center" }}>Loading digest history…</div>
+        ) : digestHistory.isError ? (
+          <div style={{ padding: "20px 0", color: "var(--neg)", fontSize: 13, textAlign: "center" }}>Couldn’t load digest history.</div>
+        ) : rows.length === 0 ? (
+          <EmptyState icon="list" title="No digests yet" body="Generate your first one to see it here." />
+        ) : (
+          <div>
+            {rows.map((d, i) => (
+              <ListRow
+                key={d.id}
+                onClick={() => setSelectedDigestId(selectedDigestId === d.id ? null : d.id)}
+                selected={selectedDigestId === d.id}
+                divider={i < rows.length - 1}
+                leading={<Avatar icon="bell" tone={d.is_read ? "neutral" : "accent"} size={34} />}
+                title={
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    {d.week_label}
+                    {!d.is_read && <Badge tone="accent">New</Badge>}
+                  </span>
+                }
+                subtitle={d.headline || "—"}
+                valueSub={
+                  d.generated_at
+                    ? new Date(d.generated_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })
+                    : "—"
+                }
+              />
+            ))}
+          </div>
+        )}
+      </Card>
 
       {/* Expanded digest detail */}
       {selectedDigestId && digestDetail.data && (
-        <div
-          style={{
-            margin: "12px",
-            border: "1px solid var(--border-default)",
-            background: "var(--bg-panel)",
-          }}
-        >
-          <div
-            style={{
-              padding: "8px 12px",
-              borderBottom: "1px solid var(--border-default)",
-              background: "var(--bg-ai-head)",
-              fontSize: "11px",
-              letterSpacing: m("0.06em", "0.12em"),
-              color: "var(--green)",
-            }}
-          >
-            {digestDetail.data.week_label}
-          </div>
-          <div style={{ padding: "10px 12px" }}>
-            <div style={{ fontSize: "13px", color: "var(--text-primary)", lineHeight: "1.5", marginBottom: "10px" }}>
-              {digestDetail.data.sections.headline}
-            </div>
+        <Card>
+          <SectionHeader icon="spark" title={digestDetail.data.week_label} subtitle="Weekly digest" />
+          <div style={{ fontSize: 15, lineHeight: 1.5 }}>{digestDetail.data.sections.headline}</div>
 
-            <DigestDetailRow label="NET WORTH" color={digestDetail.data.sections.net_worth.change >= 0 ? "var(--green)" : "var(--red)"}>
-              {digestDetail.data.sections.net_worth.change >= 0 ? "+" : ""}${digestDetail.data.sections.net_worth.change.toLocaleString()}
-              {" "}({digestDetail.data.sections.net_worth.change_pct >= 0 ? "+" : ""}{digestDetail.data.sections.net_worth.change_pct}%)
-              {" "}— Now ${digestDetail.data.sections.net_worth.current.toLocaleString()}
+          <div>
+            <DigestDetailRow label="Net worth">
+              <span style={{ color: digestDetail.data.sections.net_worth.change >= 0 ? "var(--pos)" : "var(--neg)", fontWeight: 600 }}>
+                {digestDetail.data.sections.net_worth.change >= 0 ? "+" : ""}${digestDetail.data.sections.net_worth.change.toLocaleString()}
+                {" "}({digestDetail.data.sections.net_worth.change_pct >= 0 ? "+" : ""}{digestDetail.data.sections.net_worth.change_pct}%)
+              </span>
+              {" "}— now ${digestDetail.data.sections.net_worth.current.toLocaleString()}
             </DigestDetailRow>
 
-            <DigestDetailRow label="SPENDING" color="var(--amber)">
+            <DigestDetailRow label="Spending">
               ${digestDetail.data.sections.spending.total.toLocaleString()} total
               {" "}({digestDetail.data.sections.spending.vs_weekly_avg <= 0 ? "" : "+"}
               ${digestDetail.data.sections.spending.vs_weekly_avg.toLocaleString()} vs avg)
             </DigestDetailRow>
 
-            <DigestDetailRow label="BIGGEST TX" color="var(--blue)">
+            <DigestDetailRow label="Biggest transaction">
               {digestDetail.data.sections.biggest_transaction.name} — ${digestDetail.data.sections.biggest_transaction.amount.toLocaleString()}
             </DigestDetailRow>
 
-            <DigestDetailRow label="GOALS" color="var(--amber)">
+            <DigestDetailRow label="Goals" last>
               {digestDetail.data.sections.goals.summary}
             </DigestDetailRow>
-
-            <div
-              style={{
-                marginTop: "8px",
-                padding: "8px",
-                background: "var(--bg-ai-head)",
-                border: "1px solid var(--border-ai)",
-              }}
-            >
-              <div style={{ fontSize: "10px", letterSpacing: "0.1em", color: "var(--amber)", marginBottom: "4px" }}>
-                ACTION ITEM — {digestDetail.data.sections.action_item.priority}
-              </div>
-              <div style={{ fontSize: "12px", color: "var(--text-primary)", marginBottom: "2px" }}>
-                {digestDetail.data.sections.action_item.title}
-              </div>
-              <div style={{ fontSize: "11px", color: "var(--text-muted)", lineHeight: "1.5" }}>
-                {digestDetail.data.sections.action_item.detail}
-              </div>
-            </div>
           </div>
-        </div>
+
+          <div
+            style={{
+              padding: isMobile ? 14 : 16,
+              borderRadius: "var(--radius-md)",
+              background: "var(--accent-soft)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 4,
+            }}
+          >
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12, fontWeight: 600, color: "var(--accent)" }}>
+              <Icon name="target" size={14} />
+              Action item · {sentence(digestDetail.data.sections.action_item.priority)} priority
+            </span>
+            <span style={{ fontSize: 14, fontWeight: 600 }}>{digestDetail.data.sections.action_item.title}</span>
+            <span style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5 }}>{digestDetail.data.sections.action_item.detail}</span>
+          </div>
+        </Card>
       )}
     </>
   );
 }
 
-function DigestDetailRow({ label, color, children }: { label: string; color: string; children: React.ReactNode }) {
+function DigestDetailRow({ label, children, last }: { label: string; children: ReactNode; last?: boolean }) {
   const { isMobile } = useResponsive();
+  const style: CSSProperties = {
+    display: "flex",
+    gap: isMobile ? 2 : 16,
+    padding: "10px 0",
+    borderBottom: last ? "none" : "1px solid var(--border)",
+    fontSize: 14,
+    alignItems: "baseline",
+    flexDirection: isMobile ? "column" : "row",
+  };
   return (
-    <div
-      style={{
-        display: "flex",
-        gap: isMobile ? "2px" : "8px",
-        marginBottom: isMobile ? "8px" : "6px",
-        fontSize: "11px",
-        alignItems: "baseline",
-        ...(isMobile ? { flexDirection: "column" as const } : {}),
-      }}
-    >
-      <span style={{ color, letterSpacing: isMobile ? "0.05em" : "0.08em", minWidth: "80px" }}>{label}</span>
-      <span style={{ color: "var(--text-primary)", ...(isMobile ? { overflowWrap: "anywhere" as const } : {}) }}>{children}</span>
+    <div style={style}>
+      <span style={{ color: "var(--muted)", minWidth: 150, fontSize: 13, fontWeight: 500 }}>{label}</span>
+      <span style={{ overflowWrap: "anywhere" }}>{children}</span>
     </div>
   );
 }
 
-function InputRow({ label, defaultValue, storageKey }: { label: string; defaultValue: string; storageKey: string }) {
+function InputRow({
+  label,
+  defaultValue,
+  storageKey,
+  type = "text",
+  placeholder,
+  divider = true,
+}: {
+  label: string;
+  defaultValue: string;
+  storageKey: string;
+  type?: string;
+  placeholder?: string;
+  divider?: boolean;
+}) {
   const [value, setValue] = useState<string>(() => localStorage.getItem(storageKey) ?? defaultValue);
   const { isMobile } = useResponsive();
-  return (
-    <div style={{ marginBottom: isMobile ? "12px" : "8px" }}>
-      <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: isMobile ? "0.05em" : "0.1em", marginBottom: isMobile ? "5px" : "3px" }}>
-        {label}
-      </div>
-      <input
-        type="text"
-        value={value}
-        onChange={(e) => {
-          setValue(e.target.value);
-          localStorage.setItem(storageKey, e.target.value);
-        }}
-        style={{
-          width: isMobile ? "100%" : "250px",
-          background: "var(--bg-page)",
-          border: "1px solid var(--border-default)",
-          color: "var(--text-primary)",
-          fontSize: "12px",
-          padding: isMobile ? "10px 8px" : "4px 6px",
-          ...(isMobile ? { boxSizing: "border-box" as const, minHeight: "44px" } : {}),
-        }}
-      />
-    </div>
+  const input = (
+    <TextInput
+      type={type}
+      value={value}
+      placeholder={placeholder}
+      aria-label={isMobile ? undefined : label}
+      onChange={(e) => {
+        setValue(e.target.value);
+        localStorage.setItem(storageKey, e.target.value);
+      }}
+      style={isMobile ? { height: 44 } : { width: 280 }}
+    />
   );
+  if (isMobile) {
+    return (
+      <div style={{ padding: "12px 0", borderBottom: divider ? "1px solid var(--border)" : "none" }}>
+        <Field label={label}>{input}</Field>
+      </div>
+    );
+  }
+  return <SettingRow label={label} control={input} divider={divider} />;
 }

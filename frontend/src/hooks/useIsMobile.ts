@@ -23,3 +23,17 @@ export function useResponsive() {
     m: <T,>(mobile: T, desktop: T): T => (isMobile ? mobile : desktop),
   };
 }
+
+/** True when the viewport is at least `px` wide — for in-between desktop layouts. */
+export function useMinWidth(px: number): boolean {
+  const query = `(min-width: ${px}px)`;
+  return useSyncExternalStore(
+    (onChange) => {
+      const mql = window.matchMedia(query);
+      mql.addEventListener("change", onChange);
+      return () => mql.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(query).matches,
+    () => true,
+  );
+}

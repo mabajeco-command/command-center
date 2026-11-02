@@ -3,28 +3,30 @@ import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getTransactions, takeSnapshot, syncAccounts, type Transaction } from "../services/api";
 import { useTheme } from "../context/ThemeContext";
+import { Icon, type IconName } from "./icons";
+import { useIsMobile } from "../hooks/useIsMobile";
 
 // ── Static command sources ─────────────────────────────────────────
 
-const PAGES: { label: string; path: string; keywords: string }[] = [
-  { label: "OVERVIEW", path: "/", keywords: "overview dashboard home" },
-  { label: "ACCOUNTS", path: "/accounts", keywords: "accounts banks balances" },
-  { label: "TRANSACTIONS", path: "/transactions", keywords: "transactions spending history" },
-  { label: "CALENDAR", path: "/calendar", keywords: "calendar monthly pnl" },
-  { label: "NET WORTH", path: "/networth", keywords: "net worth networth snapshots milestones" },
-  { label: "GOALS", path: "/goals", keywords: "goals targets savings" },
-  { label: "BILLS", path: "/bills", keywords: "bills payments due" },
-  { label: "BUSINESS", path: "/business", keywords: "business homewick mrr contractors" },
-  { label: "AI ADVISOR", path: "/advisor", keywords: "ai advisor chat insights claude" },
-  { label: "SETTINGS", path: "/settings", keywords: "settings plaid link configuration" },
+const PAGES: { label: string; path: string; keywords: string; icon: IconName }[] = [
+  { label: "Overview", path: "/", keywords: "overview dashboard home", icon: "home" },
+  { label: "Accounts", path: "/accounts", keywords: "accounts banks balances", icon: "wallet" },
+  { label: "Transactions", path: "/transactions", keywords: "transactions spending history", icon: "list" },
+  { label: "Calendar", path: "/calendar", keywords: "calendar monthly pnl", icon: "calendar" },
+  { label: "Net worth", path: "/networth", keywords: "net worth networth snapshots milestones", icon: "trend" },
+  { label: "Goals", path: "/goals", keywords: "goals targets savings", icon: "target" },
+  { label: "Bills", path: "/bills", keywords: "bills payments due", icon: "bill" },
+  { label: "Business", path: "/business", keywords: "business homewick mrr contractors", icon: "briefcase" },
+  { label: "AI Advisor", path: "/advisor", keywords: "ai advisor chat insights claude", icon: "spark" },
+  { label: "Settings", path: "/settings", keywords: "settings plaid link configuration", icon: "settings" },
 ];
 
 type ActionId = "sync" | "snapshot" | "theme";
 
-const ACTIONS: { id: ActionId; label: string; keywords: string }[] = [
-  { id: "sync", label: "SYNC ACCOUNTS NOW", keywords: "sync accounts now plaid refresh pull update" },
-  { id: "snapshot", label: "TAKE NET WORTH SNAPSHOT", keywords: "take net worth snapshot save record" },
-  { id: "theme", label: "TOGGLE THEME", keywords: "toggle theme dark light mode switch" },
+const ACTIONS: { id: ActionId; label: string; keywords: string; icon: IconName }[] = [
+  { id: "sync", label: "Sync accounts now", keywords: "sync accounts now plaid refresh pull update", icon: "refresh" },
+  { id: "snapshot", label: "Take net worth snapshot", keywords: "take net worth snapshot save record", icon: "trend" },
+  { id: "theme", label: "Toggle theme", keywords: "toggle theme dark light mode switch", icon: "moon" },
 ];
 
 // Substring first, then loose subsequence fallback
@@ -42,8 +44,8 @@ function matches(query: string, text: string): boolean {
 }
 
 type ResultItem =
-  | { kind: "page"; label: string; path: string }
-  | { kind: "action"; id: ActionId; label: string }
+  | { kind: "page"; label: string; path: string; icon: IconName }
+  | { kind: "action"; id: ActionId; label: string; icon: IconName }
   | { kind: "tx"; tx: Transaction }
   | { kind: "ask" };
 
@@ -57,7 +59,7 @@ const fmtAmt = (amount: number) => {
     maximumFractionDigits: 0,
   }).format(Math.abs(amount));
   // Convention: amount < 0 = money in
-  return amount < 0 ? `+${abs}` : `-${abs}`;
+  return amount < 0 ? `+${abs}` : `−${abs}`;
 };
 
 export default function CommandPalette() {
@@ -70,7 +72,8 @@ export default function CommandPalette() {
   const closeTimer = useRef<number | null>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { toggle: toggleTheme } = useTheme();
+  const { theme, toggle: toggleTheme } = useTheme();
+  const isMobile = useIsMobile();
 
   const close = useCallback(() => {
     setOpen(false);
@@ -143,11 +146,11 @@ export default function CommandPalette() {
     const q = debounced.trim();
     const pageItems: ResultItem[] = PAGES.filter(
       (p) => matches(q, p.label) || matches(q, p.keywords)
-    ).map((p) => ({ kind: "page", label: p.label, path: p.path }));
+    ).map((p) => ({ kind: "page", label: p.label, path: p.path, icon: p.icon }));
 
     const actionItems: ResultItem[] = ACTIONS.filter(
       (a) => matches(q, a.label) || matches(q, a.keywords)
-    ).map((a) => ({ kind: "action", id: a.id, label: a.label }));
+    ).map((a) => ({ kind: "action", id: a.id, label: a.label, icon: a.icon }));
 
     const txItems: ResultItem[] =
       txEnabled && txQuery.data
@@ -157,10 +160,10 @@ export default function CommandPalette() {
     const askItems: ResultItem[] = q.length > 0 ? [{ kind: "ask" }] : [];
 
     const g: { label: string; items: ResultItem[] }[] = [];
-    if (pageItems.length) g.push({ label: "PAGES", items: pageItems });
-    if (actionItems.length) g.push({ label: "ACTIONS", items: actionItems });
-    if (txItems.length) g.push({ label: "TRANSACTIONS", items: txItems });
-    if (askItems.length) g.push({ label: "ASK ADVISOR", items: askItems });
+    if (pageItems.length) g.push({ label: "Pages", items: pageItems });
+    if (actionItems.length) g.push({ label: "Actions", items: actionItems });
+    if (txItems.length) g.push({ label: "Transactions", items: txItems });
+    if (askItems.length) g.push({ label: "Ask AI Advisor", items: askItems });
 
     return { groups: g, flat: g.flatMap((grp) => grp.items) };
   }, [debounced, txEnabled, txQuery.data]);
@@ -227,12 +230,60 @@ export default function CommandPalette() {
   const actionRowLabel = (item: Extract<ResultItem, { kind: "action" }>) => {
     if (actionState && actionState.id === item.id) {
       if (actionState.phase === "running")
-        return item.id === "sync" ? "SYNCING..." : "TAKING SNAPSHOT...";
+        return item.id === "sync" ? "Syncing…" : "Taking snapshot…";
       if (actionState.phase === "done")
-        return item.id === "sync" ? "✓ SYNC DONE" : "✓ SNAPSHOT SAVED";
-      return "✗ FAILED — RETRY?";
+        return item.id === "sync" ? "Sync done" : "Snapshot saved";
+      return "Failed — retry?";
     }
+    if (item.id === "theme") return theme === "dark" ? "Switch to light theme" : "Switch to dark theme";
     return item.label;
+  };
+
+  const kbd: React.CSSProperties = {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    minWidth: 22,
+    height: 22,
+    padding: "0 6px",
+    borderRadius: 6,
+    border: "1px solid var(--border)",
+    background: "var(--surface-2)",
+    color: "var(--muted)",
+    fontSize: 11,
+    fontWeight: 500,
+    fontFamily: "var(--font-sans)",
+  };
+
+  const iconChip = (name: IconName, tone: "neutral" | "accent" | "pos" | "neg" | "warn" = "neutral") => {
+    const c =
+      tone === "accent"
+        ? { fg: "var(--accent)", bg: "var(--accent-soft)" }
+        : tone === "pos"
+        ? { fg: "var(--pos)", bg: "var(--pos-soft)" }
+        : tone === "neg"
+        ? { fg: "var(--neg)", bg: "var(--neg-soft)" }
+        : tone === "warn"
+        ? { fg: "var(--warn)", bg: "var(--warn-soft)" }
+        : { fg: "var(--muted)", bg: "var(--surface-2)" };
+    return (
+      <span
+        aria-hidden="true"
+        style={{
+          width: 30,
+          height: 30,
+          borderRadius: 9,
+          background: c.bg,
+          color: c.fg,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0,
+        }}
+      >
+        <Icon name={name} size={16} />
+      </span>
+    );
   };
 
   let flatIndex = -1;
@@ -244,69 +295,110 @@ export default function CommandPalette() {
         position: "fixed",
         inset: 0,
         zIndex: 1000,
-        background: "rgba(0, 0, 0, 0.6)",
+        background: "var(--overlay)",
         display: "flex",
         justifyContent: "center",
         alignItems: "flex-start",
-        paddingTop: "25vh",
+        padding: isMobile ? "12px 12px 0" : "0 24px",
+        paddingTop: isMobile ? "max(12px, env(safe-area-inset-top))" : "18vh",
       }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Command palette"
         onMouseDown={(e) => e.stopPropagation()}
         style={{
-          width: "560px",
-          maxWidth: "90vw",
-          background: "var(--bg-dropdown)",
-          border: "1px solid var(--border-default)",
-          boxShadow: "0 8px 40px rgba(0,0,0,0.5)",
+          width: 600,
+          maxWidth: "100%",
+          background: "var(--surface)",
+          border: "1px solid var(--border)",
+          borderRadius: isMobile ? "var(--radius-xl)" : "var(--radius-lg)",
+          boxShadow: "var(--shadow-pop)",
+          overflow: "hidden",
+          display: "flex",
+          flexDirection: "column",
         }}
       >
         {/* Input */}
-        <div style={{ display: "flex", alignItems: "center", borderBottom: "1px solid var(--border-default)" }}>
-          <span style={{ padding: "0 0 0 12px", color: "var(--green)", fontSize: "13px" }}>&gt;</span>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            padding: "0 16px",
+            minHeight: 56,
+            borderBottom: "1px solid var(--border)",
+          }}
+        >
+          <span style={{ color: "var(--muted)", display: "flex", flexShrink: 0 }}>
+            <Icon name="search" size={18} />
+          </span>
           <input
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onInputKeyDown}
-            placeholder="TYPE A COMMAND OR SEARCH..."
+            placeholder="Search pages, actions and transactions…"
+            aria-label="Search commands"
             spellCheck={false}
             style={{
               flex: 1,
+              minWidth: 0,
+              height: 54,
               background: "transparent",
               border: "none",
-              padding: "10px 12px",
-              fontSize: "13px",
-              letterSpacing: "0.05em",
-              color: "var(--text-primary)",
+              outline: "none",
+              boxShadow: "none",
+              padding: 0,
+              fontSize: isMobile ? 16 : 15,
+              color: "var(--text)",
             }}
           />
-          <span style={{ padding: "0 12px", fontSize: "10px", color: "var(--text-ghost)", letterSpacing: "0.1em" }}>
-            ESC
-          </span>
+          {isMobile ? (
+            <button
+              onClick={close}
+              aria-label="Close"
+              style={{
+                width: 44,
+                height: 44,
+                marginRight: -10,
+                borderRadius: 10,
+                border: "none",
+                background: "transparent",
+                color: "var(--muted)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: "pointer",
+              }}
+            >
+              <Icon name="close" size={18} />
+            </button>
+          ) : (
+            <span style={kbd}>Esc</span>
+          )}
         </div>
 
         {/* Results */}
-        <div style={{ maxHeight: "340px", overflowY: "auto" }}>
+        <div style={{ maxHeight: isMobile ? "60dvh" : 380, overflowY: "auto", padding: 8 }}>
           {flat.length === 0 && (
-            <div style={{ padding: "16px 12px", fontSize: "12px", color: "var(--text-muted)", textAlign: "center" }}>
-              {txEnabled && txQuery.isLoading ? "SEARCHING..." : "NO RESULTS"}
+            <div style={{ padding: "28px 12px", fontSize: 13, color: "var(--muted)", textAlign: "center" }}>
+              {txEnabled && txQuery.isLoading ? "Searching…" : "No results"}
             </div>
           )}
-          {groups.map((group) => (
-            <div key={group.label}>
+          {groups.map((group, gi) => (
+            <div key={group.label} style={{ marginTop: gi === 0 ? 0 : 6 }}>
               <div
                 style={{
-                  padding: "5px 12px 3px",
-                  fontSize: "10px",
-                  letterSpacing: "0.15em",
-                  color: "var(--text-ghost)",
-                  background: "var(--bg-panel)",
-                  borderBottom: "1px solid var(--border-subtle)",
+                  padding: "8px 10px 4px",
+                  fontSize: 12,
+                  fontWeight: 500,
+                  color: "var(--muted)",
                 }}
               >
                 {group.label}
-                {group.label === "TRANSACTIONS" && txQuery.isFetching ? " · SEARCHING..." : ""}
+                {group.label === "Transactions" && txQuery.isFetching ? " · Searching…" : ""}
               </div>
               {group.items.map((item) => {
                 flatIndex += 1;
@@ -314,14 +406,18 @@ export default function CommandPalette() {
                 const isSel = idx === selected;
                 const rowBase: React.CSSProperties = {
                   display: "flex",
-                  justifyContent: "space-between",
                   alignItems: "center",
-                  gap: "8px",
-                  padding: "6px 12px",
-                  fontSize: "12px",
+                  gap: 12,
+                  width: "100%",
+                  minHeight: isMobile ? 48 : 44,
+                  padding: "6px 10px",
+                  border: "none",
+                  borderRadius: "var(--radius-md)",
+                  fontSize: 14,
+                  textAlign: "left",
+                  color: "var(--text)",
                   cursor: "pointer",
-                  background: isSel ? "var(--bg-active)" : "transparent",
-                  borderLeft: isSel ? "2px solid var(--green)" : "2px solid transparent",
+                  background: isSel ? "var(--accent-soft)" : "transparent",
                 };
                 const key =
                   item.kind === "page"
@@ -331,9 +427,20 @@ export default function CommandPalette() {
                     : item.kind === "tx"
                     ? `tx-${item.tx.id}`
                     : "ask";
+                const meta: React.CSSProperties = { fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap", flexShrink: 0 };
+                const label: React.CSSProperties = {
+                  flex: 1,
+                  minWidth: 0,
+                  fontWeight: 500,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                  color: isSel ? "var(--accent)" : "var(--text)",
+                };
                 return (
-                  <div
+                  <button
                     key={key}
+                    type="button"
                     ref={isSel ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
                     onMouseEnter={() => setSelected(idx)}
                     onClick={() => execute(item)}
@@ -341,51 +448,47 @@ export default function CommandPalette() {
                   >
                     {item.kind === "page" && (
                       <>
-                        <span style={{ color: isSel ? "var(--text-primary)" : "var(--text-muted)" }}>
-                          → {item.label}
-                        </span>
-                        <span style={{ fontSize: "10px", color: "var(--text-ghost)" }}>{item.path}</span>
+                        {iconChip(item.icon, isSel ? "accent" : "neutral")}
+                        <span style={label}>{item.label}</span>
+                        <span style={meta}>{item.path}</span>
                       </>
                     )}
-                    {item.kind === "action" && (
-                      <>
-                        <span
-                          style={{
-                            color:
-                              actionState?.id === item.id && actionState.phase === "done"
-                                ? "var(--green)"
-                                : actionState?.id === item.id && actionState.phase === "error"
-                                ? "var(--red)"
-                                : actionState?.id === item.id
-                                ? "var(--amber)"
-                                : isSel
-                                ? "var(--text-primary)"
-                                : "var(--text-muted)",
-                          }}
-                        >
-                          ▶ {actionRowLabel(item)}
-                        </span>
-                        <span style={{ fontSize: "10px", color: "var(--text-ghost)" }}>ACTION</span>
-                      </>
-                    )}
+                    {item.kind === "action" && (() => {
+                      const st = actionState?.id === item.id ? actionState.phase : null;
+                      const tone = st === "done" ? "pos" : st === "error" ? "neg" : st === "running" ? "warn" : isSel ? "accent" : "neutral";
+                      const icon: IconName =
+                        st === "done" ? "check" : st === "error" ? "alert" : item.id === "theme" ? (theme === "dark" ? "sun" : "moon") : item.icon;
+                      return (
+                        <>
+                          {iconChip(icon, tone)}
+                          <span
+                            style={{
+                              ...label,
+                              color:
+                                st === "done" ? "var(--pos)" : st === "error" ? "var(--neg)" : st === "running" ? "var(--warn)" : label.color,
+                            }}
+                          >
+                            {actionRowLabel(item)}
+                          </span>
+                          <span style={meta}>Action</span>
+                        </>
+                      );
+                    })()}
                     {item.kind === "tx" && (
                       <>
-                        <span
-                          style={{
-                            color: isSel ? "var(--text-primary)" : "var(--text-muted)",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {new Date(item.tx.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-                          {" · "}
-                          {(item.tx.merchant_name || item.tx.name).toUpperCase()}
+                        {iconChip("list", isSel ? "accent" : "neutral")}
+                        <span style={{ ...label, display: "flex", flexDirection: "column", gap: 1 }}>
+                          <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{item.tx.merchant_name || item.tx.name}</span>
+                          <span style={{ fontSize: 12, fontWeight: 400, color: "var(--muted)" }}>
+                            {new Date(item.tx.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                          </span>
                         </span>
                         <span
                           style={{
-                            color: item.tx.amount < 0 ? "var(--green)" : "var(--red)",
+                            fontWeight: 600,
+                            color: item.tx.amount < 0 ? "var(--pos)" : "var(--text)",
                             whiteSpace: "nowrap",
+                            flexShrink: 0,
                           }}
                         >
                           {fmtAmt(item.tx.amount)}
@@ -394,13 +497,14 @@ export default function CommandPalette() {
                     )}
                     {item.kind === "ask" && (
                       <>
-                        <span style={{ color: isSel ? "var(--amber-nav)" : "var(--amber-dark)" }}>
-                          ASK ADVISOR: '{query.trim()}' ↵
+                        {iconChip("spark", "accent")}
+                        <span style={label}>
+                          Ask AI Advisor: <span style={{ color: isSel ? "var(--accent)" : "var(--muted)" }}>“{query.trim()}”</span>
                         </span>
-                        <span style={{ fontSize: "10px", color: "var(--text-ghost)" }}>AI</span>
+                        <span style={meta}>AI</span>
                       </>
                     )}
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -408,21 +512,32 @@ export default function CommandPalette() {
         </div>
 
         {/* Footer hints */}
-        <div
-          style={{
-            display: "flex",
-            gap: "12px",
-            padding: "5px 12px",
-            borderTop: "1px solid var(--border-default)",
-            fontSize: "10px",
-            letterSpacing: "0.1em",
-            color: "var(--text-ghost)",
-          }}
-        >
-          <span>↑↓ NAVIGATE</span>
-          <span>↵ SELECT</span>
-          <span>ESC CLOSE</span>
-        </div>
+        {!isMobile && (
+          <div
+            style={{
+              display: "flex",
+              gap: 16,
+              padding: "10px 16px",
+              borderTop: "1px solid var(--border)",
+              fontSize: 12,
+              color: "var(--muted)",
+            }}
+          >
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <span style={kbd}>↑</span>
+              <span style={kbd}>↓</span>
+              Navigate
+            </span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <span style={kbd}>↵</span>
+              Select
+            </span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <span style={kbd}>Esc</span>
+              Close
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );

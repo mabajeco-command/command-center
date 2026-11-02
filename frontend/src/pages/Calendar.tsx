@@ -1,11 +1,16 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import {
-  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend,
+  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend, CartesianGrid,
 } from "recharts";
 import { useCalendar, useCalendarMonth, useUpcomingPayments, useSpendingTrends } from "../hooks/useTransactions";
-import type { CalendarMonth, UpcomingPayment, TrendMonth } from "../services/api";
-import { CATEGORIES } from "../lib/categories";
+import type { CalendarMonth, TrendMonth } from "../services/api";
+import { CATEGORIES, getCategoryStyle } from "../lib/categories";
 import { useResponsive } from "../hooks/useIsMobile";
+import {
+  Page, PageHeader, Card, SectionHeader, Stat, StatTile, ListRow, Avatar, Badge, ProgressBar,
+  EmptyState, Segmented, Tabs, type Tone,
+} from "../components/ui";
+import { Icon, type IconName } from "../components/icons";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -23,108 +28,166 @@ const fmtDecimal = (n: number) =>
     maximumFractionDigits: 2,
   }).format(n);
 
+/** Signed amount with a real minus sign: "+$1,200" / "−$80". */
+const signed = (n: number, f: (n: number) => string = fmt) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${f(Math.abs(n))}`;
+
 const MONTH_NAMES = [
-  "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
-  "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+const MONTH_FULL = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
 ];
 
-type Tab = "monthly" | "upcoming" | "trends";
+/** "HOUSING" → "Housing"; leaves mixed-case strings alone. */
+const sentence = (s: string) => (s && s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s);
+/** "MARCH 2026" → "March 2026"; leaves mixed-case strings alone. */
+const titleCase = (s: string) => (s && s === s.toUpperCase() ? s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()) : s);
 
-const TAB_LABELS: Record<Tab, string> = {
-  monthly: "MONTHLY P&L",
-  upcoming: "UPCOMING PAYMENTS",
-  trends: "TRENDS",
-};
+const fmtShortDate = (d: string) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
-export default function Calendar() {
-  const [tab, setTab] = useState<Tab>("monthly");
-  const { isMobile, m: pick } = useResponsive();
-
+function CategoryPill({ category }: { category: string }) {
+  const st = getCategoryStyle(category);
   return (
-    <div>
-      {/* Tab header */}
-      <div
-        style={{
-          background: "var(--bg-panel)",
-          borderBottom: "1px solid var(--border-default)",
-          padding: pick("0 4px", "0 16px"),
-          display: "flex",
-          gap: "0",
-          ...(isMobile ? { overflowX: "auto" as const, flexWrap: "nowrap" as const, scrollbarWidth: "none" as const } : {}),
-        }}
-      >
-        {(["monthly", "upcoming", "trends"] as Tab[]).map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            style={{
-              background: "transparent",
-              border: "none",
-              borderBottom: tab === t ? "2px solid var(--green)" : "2px solid transparent",
-              color: tab === t ? "var(--text-primary)" : "var(--text-muted)",
-              fontSize: "12px",
-              letterSpacing: pick("0.05em", "0.12em"),
-              padding: pick("12px 10px", "10px 16px"),
-              cursor: "pointer",
-              ...(isMobile ? { whiteSpace: "nowrap" as const, flexShrink: 0, minHeight: "44px" } : {}),
-            }}
-          >
-            {TAB_LABELS[t]}
-          </button>
-        ))}
-      </div>
+    <span
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        height: 22,
+        padding: "0 8px",
+        borderRadius: 999,
+        background: st.bg,
+        color: st.text,
+        fontSize: 12,
+        fontWeight: 500,
+        whiteSpace: "nowrap",
+        maxWidth: "100%",
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+      }}
+    >
+      {sentence(category)}
+    </span>
+  );
+}
 
-      {tab === "monthly" ? <MonthlyPL /> : tab === "upcoming" ? <UpcomingPaymentsTab /> : <TrendsTab />}
+function StateNote({ children, tone }: { children: ReactNode; tone?: "neg" }) {
+  return (
+    <div style={{ padding: "48px 16px", textAlign: "center", color: tone === "neg" ? "var(--neg)" : "var(--muted)", fontSize: 13 }}>
+      {children}
     </div>
   );
 }
 
-// ── UPCOMING PAYMENTS TAB ─────────────────────────────────────────
+const thStyle: CSSProperties = {
+  fontSize: 12,
+  fontWeight: 500,
+  textTransform: "uppercase",
+  letterSpacing: "0.04em",
+  color: "var(--muted)",
+};
+
+const tooltipStyle: CSSProperties = {
+  backgroundColor: "var(--surface)",
+  border: "1px solid var(--border)",
+  borderRadius: 12,
+  fontSize: 12,
+  color: "var(--text)",
+  boxShadow: "var(--shadow-pop)",
+};
+const axisTick = { fill: "var(--muted)", fontSize: 12 };
+
+type Tab = "monthly" | "upcoming" | "trends";
+
+const TAB_LABELS: Record<Tab, string> = {
+  monthly: "Monthly P&L",
+  upcoming: "Upcoming payments",
+  trends: "Trends",
+};
+
+export default function Calendar() {
+  const [tab, setTab] = useState<Tab>("monthly");
+
+  return (
+    <Page>
+      <PageHeader title="Calendar" subtitle="Monthly P&L, upcoming payments and spending trends" />
+      <Tabs
+        options={(["monthly", "upcoming", "trends"] as Tab[]).map((t) => ({ value: t, label: TAB_LABELS[t] }))}
+        value={tab}
+        onChange={setTab}
+      />
+      {tab === "monthly" ? <MonthlyPL /> : tab === "upcoming" ? <UpcomingPaymentsTab /> : <TrendsTab />}
+    </Page>
+  );
+}
+
+// ── Upcoming payments tab ─────────────────────────────────────────
 
 function formatDateLabel(dateStr: string, daysUntil: number): string {
-  if (daysUntil === 0) return "TODAY";
-  if (daysUntil === 1) return "TOMORROW";
+  if (daysUntil === 0) return "Today";
+  if (daysUntil === 1) return "Tomorrow";
   const d = new Date(dateStr + "T00:00:00");
-  const month = d.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
+  const month = d.toLocaleDateString("en-US", { month: "short" });
   const day = d.getDate();
-  if (daysUntil <= 7) return `${month} ${day} (IN ${daysUntil} DAYS)`;
+  if (daysUntil <= 7) return `${month} ${day} · in ${daysUntil} days`;
   return `${month} ${day}`;
 }
 
 // Color by the server-provided danger threshold: below it is red,
-// within 2x of it is amber, above that is green.
+// within 2x of it is amber (warn), above that is green.
 function balanceColor(balance: number, dangerThreshold: number): string {
-  if (balance >= dangerThreshold * 2) return "var(--green)";
-  if (balance >= dangerThreshold) return "var(--amber)";
-  return "var(--red)";
+  if (balance >= dangerThreshold * 2) return "var(--pos)";
+  if (balance >= dangerThreshold) return "var(--warn)";
+  return "var(--neg)";
+}
+function balanceTone(balance: number, dangerThreshold: number): Tone {
+  if (balance >= dangerThreshold * 2) return "pos";
+  if (balance >= dangerThreshold) return "warn";
+  return "neg";
+}
+
+function DateTile({ dateStr }: { dateStr: string }) {
+  const d = new Date(dateStr + "T00:00:00");
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        width: 38,
+        height: 38,
+        borderRadius: 12,
+        background: "var(--surface-2)",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+        lineHeight: 1.05,
+      }}
+    >
+      <span style={{ fontSize: 10, fontWeight: 500, color: "var(--muted)" }}>{MONTH_NAMES[d.getMonth()]}</span>
+      <span style={{ fontSize: 15, fontWeight: 700 }}>{d.getDate()}</span>
+    </span>
+  );
 }
 
 function UpcomingPaymentsTab() {
   const upcoming = useUpcomingPayments();
   const { isMobile, m: pick } = useResponsive();
 
-  if (upcoming.isLoading) {
-    return (
-      <div style={{ padding: "60px 0", textAlign: "center", color: "var(--text-muted)", fontSize: "11px" }}>
-        LOADING UPCOMING PAYMENTS...
-      </div>
-    );
-  }
-
-  if (upcoming.isError) {
-    return (
-      <div style={{ padding: "60px 0", textAlign: "center", color: "var(--red)", fontSize: "11px" }}>
-        ERROR LOADING UPCOMING PAYMENTS
-      </div>
-    );
-  }
+  if (upcoming.isLoading) return <StateNote>Loading upcoming payments…</StateNote>;
+  if (upcoming.isError) return <StateNote tone="neg">Couldn’t load upcoming payments.</StateNote>;
 
   const data = upcoming.data;
   if (!data || data.upcoming.length === 0) {
     return (
-      <div style={{ padding: "60px 0", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
-        NO RECURRING TRANSACTIONS DETECTED — CONNECT ACCOUNTS AND ALLOW 90 DAYS OF HISTORY
-      </div>
+      <Card>
+        <EmptyState
+          icon="calendar"
+          title="No recurring transactions detected"
+          body="Connect accounts and allow about 90 days of history for recurring payments to show up here."
+        />
+      </Card>
     );
   }
 
@@ -147,197 +210,106 @@ function UpcomingPaymentsTab() {
   }));
 
   return (
-    <div>
-      {/* Summary header */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: pick("flex-start", "center"),
-          padding: pick("10px 12px", "10px 16px"),
-          borderBottom: "1px solid var(--border-default)",
-          ...(isMobile ? { flexDirection: "column" as const, gap: "4px" } : {}),
-        }}
-      >
-        <div style={{ fontSize: "12px", letterSpacing: pick("0.06em", "0.12em"), color: "var(--text-muted)" }}>
-          UPCOMING PAYMENTS — NEXT 30 DAYS
-        </div>
-        <div style={{ fontSize: "14px", color: "var(--red)", whiteSpace: pick("nowrap", undefined) }}>
-          TOTAL DUE: {fmtDecimal(totalExpenses)}
-        </div>
+    <div style={{ display: "flex", flexDirection: "column", gap: pick(16, 18) }}>
+      {/* Summary */}
+      <div style={{ display: "grid", gridTemplateColumns: pick("repeat(2, minmax(0, 1fr))", "repeat(3, minmax(0, 1fr))"), gap: pick(10, 14) }}>
+        <Card>
+          <Stat size={isMobile ? "md" : "lg"} label="Due in the next 30 days" value={fmtDecimal(Math.abs(totalExpenses))} />
+        </Card>
+        <Card>
+          <Stat size={isMobile ? "md" : "lg"} label="Expected in" value={fmtDecimal(totalIncome)} tone="pos" />
+        </Card>
+        <Card style={isMobile ? { gridColumn: "1 / -1" } : undefined}>
+          <Stat
+            size={isMobile ? "md" : "lg"}
+            label="Balance today"
+            value={fmt(data.starting_balance)}
+            tone={balanceTone(data.starting_balance, threshold)}
+          />
+        </Card>
       </div>
 
       {/* Danger warning banner */}
       {data.danger_detected && (
         <div
+          role="status"
           style={{
-            padding: pick("8px 12px", "8px 16px"),
-            background: "rgba(204, 51, 51, 0.1)",
-            borderBottom: "1px solid var(--red)",
-            fontSize: "12px",
-            color: "var(--red)",
-            letterSpacing: pick("0.05em", "0.08em"),
+            display: "flex",
+            alignItems: "flex-start",
+            gap: 10,
+            padding: "12px 14px",
+            borderRadius: "var(--radius-md)",
+            background: "var(--neg-soft)",
+            color: "var(--neg)",
+            fontSize: 13,
+            fontWeight: 500,
           }}
         >
-          CASH FLOW WARNING: Balance drops to {fmt(data.lowest_projected_balance)} on{" "}
-          {new Date(data.lowest_balance_date + "T00:00:00").toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-          })}
+          <span style={{ display: "flex", flexShrink: 0, marginTop: 1 }}>
+            <Icon name="alert" size={16} />
+          </span>
+          <span>
+            Cash flow warning: balance drops to {fmt(data.lowest_projected_balance)} on{" "}
+            {new Date(data.lowest_balance_date + "T00:00:00").toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+            })}
+          </span>
         </div>
       )}
 
-      {/* TODAY divider */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          padding: pick("8px 12px", "8px 16px"),
-          background: "var(--bg-ai)",
-          borderBottom: "2px solid var(--amber)",
-        }}
-      >
-        <span style={{ fontSize: "12px", letterSpacing: "0.12em", color: "var(--amber)" }}>
-          TODAY
-        </span>
-        <span style={{ fontSize: "12px", color: balanceColor(data.starting_balance, threshold) }}>
-          BAL: {fmt(data.starting_balance)}
-        </span>
-      </div>
-
       {/* Payment rows */}
-      <div>
-        {rows.map((u, i) => isMobile ? (
-          <div
-            key={`${u.name}-${u.expected_date}-${i}`}
-            style={{
-              padding: "8px 12px",
-              borderBottom: "1px solid var(--border-subtle)",
-              background: i % 2 === 0 ? "transparent" : "var(--bg-ai)",
-              minHeight: "40px",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "10px" }}>
-              <div style={{ fontSize: "13px", color: "var(--text-primary)", minWidth: 0, overflowWrap: "anywhere" }}>
-                {u.name}
-              </div>
-              <div
-                style={{
-                  fontSize: "13px",
-                  color: u.is_income ? "var(--green)" : "var(--red)",
-                  textAlign: "right",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {u.is_income ? "+" : ""}{fmtDecimal(Math.abs(u.amount))}
-              </div>
-            </div>
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "baseline",
-                gap: "10px",
-                marginTop: "3px",
-                fontSize: "11px",
-                letterSpacing: "0.05em",
-              }}
-            >
-              <div style={{ color: "var(--text-muted)", minWidth: 0, overflowWrap: "anywhere" }}>
-                {formatDateLabel(u.expected_date, u.days_until)} · {u.category}
-              </div>
-              <div
-                style={{
-                  whiteSpace: "nowrap",
-                  color:
-                    u.projected_balance !== undefined
-                      ? balanceColor(u.projected_balance, threshold)
-                      : "var(--text-muted)",
-                }}
-              >
-                {u.projected_balance !== undefined ? `BAL: ${fmt(u.projected_balance)}` : "—"}
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div
-            key={`${u.name}-${u.expected_date}-${i}`}
-            style={{
-              display: "grid",
-              gridTemplateColumns: "90px 1fr 130px 110px 120px",
-              alignItems: "center",
-              padding: "8px 16px",
-              borderBottom: "1px solid var(--border-subtle)",
-              background: i % 2 === 0 ? "transparent" : "var(--bg-ai)",
-            }}
-          >
-            {/* Date */}
-            <div style={{ fontSize: "12px", color: "var(--text-muted)", letterSpacing: "0.05em" }}>
-              {formatDateLabel(u.expected_date, u.days_until)}
-            </div>
-
-            {/* Name */}
-            <div style={{ fontSize: "13px", color: "var(--text-primary)" }}>
-              {u.name}
-            </div>
-
-            {/* Category */}
-            <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.05em" }}>
-              {u.category}
-            </div>
-
-            {/* Amount */}
-            <div
-              style={{
-                fontSize: "13px",
-                color: u.is_income ? "var(--green)" : "var(--red)",
-                textAlign: "right",
-              }}
-            >
-              {u.is_income ? "+" : ""}{fmtDecimal(Math.abs(u.amount))}
-            </div>
-
-            {/* Projected balance (from server cash-flow projection) */}
-            <div
-              style={{
-                fontSize: "12px",
-                color:
-                  u.projected_balance !== undefined
-                    ? balanceColor(u.projected_balance, threshold)
-                    : "var(--text-muted)",
-                textAlign: "right",
-              }}
-            >
-              {u.projected_balance !== undefined ? `BAL: ${fmt(u.projected_balance)}` : "—"}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Summary footer */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          padding: pick("10px 12px", "10px 16px"),
-          borderTop: "2px solid var(--border-default)",
-          background: "var(--bg-panel)",
-          ...(isMobile ? { flexDirection: "column" as const, gap: "6px" } : {}),
-        }}
-      >
-        <div style={{ fontSize: "12px", color: "var(--red)", letterSpacing: pick("0.05em", "0.08em") }}>
-          TOTAL DUE  {fmtDecimal(totalExpenses)}
+      <Card>
+        <SectionHeader
+          icon="bill"
+          title="Next 30 days"
+          subtitle={`${rows.length} expected payment${rows.length === 1 ? "" : "s"}`}
+        />
+        <div>
+          {/* Today marker */}
+          <ListRow
+            leading={<Avatar icon="calendar" tone="accent" />}
+            title="Today"
+            subtitle="Starting balance"
+            value={fmt(data.starting_balance)}
+            valueColor={balanceColor(data.starting_balance, threshold)}
+          />
+          {rows.map((u, i) => (
+            <ListRow
+              key={`${u.name}-${u.expected_date}-${i}`}
+              leading={<DateTile dateStr={u.expected_date} />}
+              title={u.name}
+              subtitle={
+                <span style={{ display: "inline-flex", alignItems: "center", flexWrap: "wrap", gap: "4px 8px" }}>
+                  <span>{formatDateLabel(u.expected_date, u.days_until)}</span>
+                  <CategoryPill category={u.category} />
+                </span>
+              }
+              value={`${u.is_income ? "+" : "−"}${fmtDecimal(Math.abs(u.amount))}`}
+              valueColor={u.is_income ? "var(--pos)" : "var(--text)"}
+              valueSub={
+                u.projected_balance !== undefined ? (
+                  <span style={{ color: balanceColor(u.projected_balance, threshold) }}>Bal {fmt(u.projected_balance)}</span>
+                ) : (
+                  "—"
+                )
+              }
+              divider={i < rows.length - 1}
+            />
+          ))}
         </div>
-        <div style={{ fontSize: "12px", color: "var(--green)", letterSpacing: pick("0.05em", "0.08em") }}>
-          TOTAL EXPECTED IN  {fmtDecimal(totalIncome)}
-        </div>
-      </div>
+      </Card>
     </div>
   );
 }
 
-// ── TRENDS TAB ────────────────────────────────────────────────────
+// ── Trends tab ────────────────────────────────────────────────────
+
+const INSIGHT_ICON: Record<string, { icon: IconName; tone: Tone }> = {
+  "▲": { icon: "alert", tone: "neg" },
+  "▼": { icon: "check", tone: "pos" },
+  "→": { icon: "trend", tone: "info" },
+};
 
 function TrendsTab() {
   const [period, setPeriod] = useState(6);
@@ -381,8 +353,8 @@ function TrendsTab() {
     if (biggestSpikeCat && biggestSpikePct > 20) {
       result.push({
         icon: "▲",
-        text: `${biggestSpikeCat} up ${Math.round(biggestSpikePct)}% in ${last.month_short} vs average`,
-        color: "var(--red)",
+        text: `${sentence(biggestSpikeCat)} up ${Math.round(biggestSpikePct)}% in ${titleCase(last.month_short)} vs average`,
+        color: "var(--neg)",
       });
     }
 
@@ -403,8 +375,8 @@ function TrendsTab() {
     if (biggestDropCat && biggestDropPct > 20) {
       result.push({
         icon: "▼",
-        text: `${biggestDropCat} down ${Math.round(biggestDropPct)}% in ${last.month_short} — best in ${months.length} months`,
-        color: "var(--green)",
+        text: `${sentence(biggestDropCat)} down ${Math.round(biggestDropPct)}% in ${titleCase(last.month_short)} — best in ${months.length} months`,
+        color: "var(--pos)",
       });
     }
 
@@ -428,8 +400,8 @@ function TrendsTab() {
       const max = Math.round(Math.max(...vals));
       result.push({
         icon: "→",
-        text: `${mostConsistent} consistent — ${fmt(min)} to ${fmt(max)} every month`,
-        color: "var(--amber)",
+        text: `${sentence(mostConsistent)} consistent — ${fmt(min)} to ${fmt(max)} every month`,
+        color: "var(--text)",
       });
     }
 
@@ -440,7 +412,7 @@ function TrendsTab() {
         result.push({
           icon: "▼",
           text: `Total spending down ${drop}% month-over-month`,
-          color: "var(--green)",
+          color: "var(--pos)",
         });
       }
     }
@@ -448,352 +420,225 @@ function TrendsTab() {
     return result.slice(0, 4);
   }, [months, allCats]);
 
-  if (trends.isLoading) {
-    return (
-      <div style={{ padding: "60px 0", textAlign: "center", color: "var(--text-muted)", fontSize: "11px" }}>
-        LOADING SPENDING TRENDS...
-      </div>
-    );
-  }
+  const periodPicker = (
+    <Segmented
+      options={[3, 6, 12].map((p) => ({ value: String(p), label: `${p} months` }))}
+      value={String(period)}
+      onChange={(v) => setPeriod(Number(v))}
+    />
+  );
 
-  if (trends.isError) {
-    return (
-      <div style={{ padding: "60px 0", textAlign: "center", color: "var(--red)", fontSize: "11px" }}>
-        ERROR LOADING TRENDS
+  const header = (
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: pick("flex-start", "center"), gap: 10, flexDirection: pick("column", "row") }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+        <span style={{ fontSize: 17, fontWeight: 600 }}>Spending trends</span>
+        {data?.period && <span style={{ fontSize: 13, color: "var(--muted)" }}>{titleCase(data.period)}</span>}
       </div>
-    );
-  }
+      {periodPicker}
+    </div>
+  );
+
+  if (trends.isLoading) return <StateNote>Loading spending trends…</StateNote>;
+  if (trends.isError) return <StateNote tone="neg">Couldn’t load trends.</StateNote>;
 
   if (months.length < 2) {
     return (
-      <div style={{ padding: "60px 0", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
-        NEED AT LEAST 2 MONTHS OF DATA FOR TRENDS
+      <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        {header}
+        <Card>
+          <EmptyState icon="trend" title="Not enough data yet" body="Trends need at least 2 months of transactions." />
+        </Card>
       </div>
     );
   }
 
+  const tableRow = (cols: string): CSSProperties => ({
+    display: "grid",
+    gridTemplateColumns: cols,
+    gap: 8,
+    alignItems: "center",
+    padding: "10px 0",
+    borderBottom: "1px solid var(--border)",
+    fontSize: 13,
+    whiteSpace: "nowrap",
+  });
+
+  const overviewCols = `110px repeat(${months.length}, minmax(0, 1fr))`;
+  const catCols = pick(`120px repeat(${months.length}, minmax(0, 1fr)) 72px`, `150px repeat(${months.length}, minmax(0, 1fr)) 84px`);
+
   return (
-    <div>
-      {/* Header + period selector */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: pick("flex-start", "center"),
-          padding: pick("10px 12px", "10px 16px"),
-          borderBottom: "1px solid var(--border-default)",
-          background: "var(--bg-panel)",
-          ...(isMobile ? { flexDirection: "column" as const, gap: "8px" } : {}),
-        }}
-      >
-        <span style={{ fontSize: "12px", letterSpacing: pick("0.06em", "0.12em"), color: "var(--text-muted)" }}>
-          SPENDING TRENDS — {data?.period?.toUpperCase()}
-        </span>
-        <div style={{ display: "flex", gap: "4px" }}>
-          {[3, 6, 12].map((p) => (
-            <button
-              key={p}
-              onClick={() => setPeriod(p)}
-              style={{
-                background: period === p ? "var(--bg-active)" : "transparent",
-                border: period === p ? "1px solid var(--border-active)" : "1px solid var(--border-default)",
-                color: period === p ? "var(--text-primary)" : "var(--text-muted)",
-                fontSize: "11px",
-                padding: pick("10px 12px", "3px 10px"),
-                cursor: "pointer",
-                letterSpacing: pick("0.05em", "0.08em"),
-              }}
-            >
-              {p} MONTHS
-            </button>
-          ))}
-        </div>
-      </div>
+    <div style={{ display: "flex", flexDirection: "column", gap: pick(16, 18) }}>
+      {header}
 
-      {/* Monthly overview header */}
-      <div style={{ padding: pick("6px 12px", "6px 16px"), borderBottom: "1px solid var(--border-subtle)" }}>
-        <span style={{ fontSize: "11px", letterSpacing: pick("0.06em", "0.12em"), color: "var(--text-muted)" }}>
-          MONTHLY OVERVIEW
-        </span>
-      </div>
-
-      {isMobile ? (
-        /* Mobile: one row per month (MONTH / INCOME / SPENT / NET) */
-        <div style={{ borderBottom: "1px solid var(--border-default)" }}>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "44px 1fr 1fr 1fr",
-              gap: "6px",
-              padding: "6px 12px",
-              borderBottom: "1px solid var(--border-subtle)",
-              fontSize: "11px",
-              letterSpacing: "0.05em",
-              color: "var(--text-muted)",
-            }}
-          >
-            <span></span>
-            <span style={{ textAlign: "right" }}>INCOME</span>
-            <span style={{ textAlign: "right" }}>SPENT</span>
-            <span style={{ textAlign: "right" }}>NET</span>
-          </div>
-          {months.map((mo) => (
-            <div
-              key={mo.month}
-              style={{
-                display: "grid",
-                gridTemplateColumns: "44px 1fr 1fr 1fr",
-                gap: "6px",
-                padding: "6px 12px",
-                borderBottom: "1px solid var(--border-subtle)",
-                fontSize: "12px",
-                fontFamily: "monospace",
-                whiteSpace: "nowrap",
-              }}
-            >
-              <span style={{ color: "var(--text-muted)", letterSpacing: "0.05em" }}>{mo.month_short}</span>
-              <span style={{ color: "var(--green)", textAlign: "right" }}>{fmt(mo.total_income)}</span>
-              <span style={{ color: "var(--red)", textAlign: "right" }}>{fmt(mo.total_spending)}</span>
-              <span style={{ color: mo.net >= 0 ? "var(--green)" : "var(--red)", textAlign: "right" }}>
-                {mo.net >= 0 ? "+" : ""}{fmt(mo.net)}
-              </span>
+      {/* Monthly overview */}
+      <Card>
+        <SectionHeader title="Monthly overview" />
+        {isMobile ? (
+          /* Mobile: one row per month (month / income / spent / net) */
+          <div>
+            <div style={{ ...tableRow("44px repeat(3, minmax(0, 1fr))"), padding: "0 0 8px" }}>
+              <span style={thStyle}>Month</span>
+              <span style={{ ...thStyle, textAlign: "right" }}>Income</span>
+              <span style={{ ...thStyle, textAlign: "right" }}>Spent</span>
+              <span style={{ ...thStyle, textAlign: "right" }}>Net</span>
             </div>
-          ))}
-        </div>
-      ) : (<>
-      {/* Summary row */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: `100px repeat(${months.length}, 1fr)`,
-          padding: "6px 16px",
-          borderBottom: "1px solid var(--border-subtle)",
-          fontSize: "11px",
-          letterSpacing: "0.06em",
-        }}
-      >
-        <span style={{ color: "var(--text-muted)" }}></span>
-        {months.map((m) => (
-          <span key={m.month} style={{ color: "var(--text-muted)", textAlign: "right" }}>
-            {m.month_short}
-          </span>
-        ))}
-      </div>
-      {/* Income row */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: `100px repeat(${months.length}, 1fr)`,
-          padding: "4px 16px",
-          fontSize: "11px",
-        }}
-      >
-        <span style={{ color: "var(--text-muted)", letterSpacing: "0.08em" }}>INCOME</span>
-        {months.map((m) => (
-          <span key={m.month} style={{ color: "var(--green)", textAlign: "right", fontFamily: "monospace" }}>
-            {fmt(m.total_income)}
-          </span>
-        ))}
-      </div>
-      {/* Spending row */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: `100px repeat(${months.length}, 1fr)`,
-          padding: "4px 16px",
-          fontSize: "11px",
-        }}
-      >
-        <span style={{ color: "var(--text-muted)", letterSpacing: "0.08em" }}>SPENT</span>
-        {months.map((m) => (
-          <span key={m.month} style={{ color: "var(--red)", textAlign: "right", fontFamily: "monospace" }}>
-            {fmt(m.total_spending)}
-          </span>
-        ))}
-      </div>
-      {/* Net row */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: `100px repeat(${months.length}, 1fr)`,
-          padding: "4px 16px",
-          borderBottom: "1px solid var(--border-default)",
-          fontSize: "11px",
-        }}
-      >
-        <span style={{ color: "var(--text-muted)", letterSpacing: "0.08em" }}>NET</span>
-        {months.map((m) => (
-          <span
-            key={m.month}
-            style={{
-              color: m.net >= 0 ? "var(--green)" : "var(--red)",
-              textAlign: "right",
-              fontFamily: "monospace",
-            }}
-          >
-            {m.net >= 0 ? "+" : ""}{fmt(m.net)}
-          </span>
-        ))}
-      </div>
-      </>)}
-
-      {/* Grouped bar chart */}
-      <div style={{ padding: pick("12px 8px 12px 0", "16px"), borderBottom: "1px solid var(--border-default)" }}>
-        <ResponsiveContainer width="100%" height={pick(180, 200)}>
-          <BarChart data={months}>
-            <XAxis dataKey="month_short" stroke="var(--text-muted)" tick={{ fontSize: 10 }} />
-            <YAxis stroke="var(--text-muted)" tick={{ fontSize: 9 }} tickFormatter={(v: number) => `$${(v / 1000).toFixed(0)}K`} />
-            <Tooltip
-              contentStyle={{ backgroundColor: "var(--bg-dropdown)", border: "1px solid var(--border-default)", fontSize: "11px" }}
-              formatter={(value: number) => [`$${value.toLocaleString()}`, ""]}
-            />
-            <Legend wrapperStyle={{ fontSize: "10px" }} />
-            <Bar dataKey="total_income" fill="var(--green)" name="Income" />
-            <Bar dataKey="total_spending" fill="var(--red)" name="Spending" />
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-
-      {/* Category breakdown table */}
-      <div style={{ padding: pick("6px 12px", "6px 16px"), borderBottom: "1px solid var(--border-subtle)" }}>
-        <span style={{ fontSize: "11px", letterSpacing: pick("0.06em", "0.12em"), color: "var(--text-muted)" }}>
-          CATEGORY BREAKDOWN{isMobile ? " — SWIPE FOR MONTHS" : ""}
-        </span>
-      </div>
-
-      {/* Category table: on mobile it scrolls sideways inside its own box */}
-      <div style={isMobile ? { overflowX: "auto" } : undefined}>
-      <div style={isMobile ? { minWidth: `${110 + months.length * 62 + 72}px` } : undefined}>
-      {/* Category header */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: pick(`100px repeat(${months.length}, 1fr) 72px`, `120px repeat(${months.length}, 1fr) 80px`),
-          padding: pick("5px 12px", "5px 16px"),
-          borderBottom: "1px solid var(--border-subtle)",
-          fontSize: "11px",
-          letterSpacing: "0.06em",
-          color: "var(--text-ghost)",
-        }}
-      >
-        <span>CATEGORY</span>
-        {months.map((m) => (
-          <span key={m.month} style={{ textAlign: "right" }}>{m.month_short}</span>
-        ))}
-        <span style={{ textAlign: "right" }}>AVG</span>
-      </div>
-
-      {/* Category rows — priority order. The trends endpoint returns the
-          app's own taxonomy (see lib/categories), not Plaid-style names. */}
-      {(() => {
-        const EXCLUDED_CATEGORIES = ["INCOME", "TRANSFER", "FEES"];
-        const PRIORITY_CATEGORIES = CATEGORIES.filter(
-          (c) => c !== "OTHER" && !EXCLUDED_CATEGORIES.includes(c)
-        );
-
-        const catTotal = (cat: string) =>
-          months.reduce((s, m) => s + (m.by_category[cat] || 0), 0);
-
-        // Priority cats that have data
-        const priorityRows = PRIORITY_CATEGORIES.filter((cat) => catTotal(cat) > 0);
-
-        // "Other" = everything not in priority or excluded, with spend > 0
-        const otherCats = allCats.filter(
-          (cat) =>
-            !PRIORITY_CATEGORIES.includes(cat) &&
-            !EXCLUDED_CATEGORIES.includes(cat) &&
-            catTotal(cat) > 0
-        );
-
-        const renderRow = (label: string, getCatValues: (m: any) => number, muted = false) => {
-          const values = months.map(getCatValues);
-          const avg = values.reduce((a, b) => a + b, 0) / values.length;
-          if (avg === 0 && values.every((v) => v === 0)) return null;
-          return (
-            <div
-              key={label}
-              style={{
-                display: "grid",
-                gridTemplateColumns: pick(`100px repeat(${months.length}, 1fr) 72px`, `120px repeat(${months.length}, 1fr) 80px`),
-                padding: pick("5px 12px", "5px 16px"),
-                borderBottom: "1px solid var(--border-subtle)",
-                fontSize: "11px",
-                alignItems: "center",
-                opacity: muted ? 0.5 : 1,
-              }}
-            >
-              <span style={{ color: "var(--text-primary)", letterSpacing: "0.06em", fontStyle: muted ? "italic" : "normal" }}>
-                {label}
-              </span>
-              {values.map((v, i) => (
-                <span
-                  key={i}
-                  style={{
-                    textAlign: "right",
-                    fontFamily: "monospace",
-                    color: v === 0 ? "var(--text-ghost)" : "var(--text-muted)",
-                  }}
-                >
-                  {v === 0 ? "—" : fmt(v)}
+            {months.map((mo, i) => (
+              <div key={mo.month} style={{ ...tableRow("44px repeat(3, minmax(0, 1fr))"), borderBottom: i < months.length - 1 ? "1px solid var(--border)" : "none" }}>
+                <span style={{ color: "var(--muted)", fontWeight: 500 }}>{titleCase(mo.month_short)}</span>
+                <span style={{ color: "var(--pos)", textAlign: "right", fontWeight: 500 }}>{fmt(mo.total_income)}</span>
+                <span style={{ textAlign: "right" }}>{fmt(mo.total_spending)}</span>
+                <span style={{ color: mo.net >= 0 ? "var(--pos)" : "var(--neg)", textAlign: "right", fontWeight: 600 }}>{signed(mo.net)}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div>
+            <div style={{ ...tableRow(overviewCols), padding: "0 0 8px" }}>
+              <span />
+              {months.map((m) => (
+                <span key={m.month} style={{ ...thStyle, textAlign: "right" }}>{titleCase(m.month_short)}</span>
+              ))}
+            </div>
+            <div style={tableRow(overviewCols)}>
+              <span style={{ color: "var(--muted)", fontWeight: 500 }}>Income</span>
+              {months.map((m) => (
+                <span key={m.month} style={{ color: "var(--pos)", textAlign: "right", fontWeight: 500 }}>{fmt(m.total_income)}</span>
+              ))}
+            </div>
+            <div style={tableRow(overviewCols)}>
+              <span style={{ color: "var(--muted)", fontWeight: 500 }}>Spent</span>
+              {months.map((m) => (
+                <span key={m.month} style={{ textAlign: "right" }}>{fmt(m.total_spending)}</span>
+              ))}
+            </div>
+            <div style={{ ...tableRow(overviewCols), borderBottom: "none" }}>
+              <span style={{ color: "var(--muted)", fontWeight: 500 }}>Net</span>
+              {months.map((m) => (
+                <span key={m.month} style={{ color: m.net >= 0 ? "var(--pos)" : "var(--neg)", textAlign: "right", fontWeight: 600 }}>
+                  {signed(m.net)}
                 </span>
               ))}
-              <span
-                style={{
-                  textAlign: "right",
-                  fontFamily: "monospace",
-                  color: "var(--text-primary)",
-                  fontWeight: 600,
-                }}
-              >
-                {fmt(avg)}
-              </span>
             </div>
-          );
-        };
+          </div>
+        )}
+      </Card>
 
-        return (
-          <>
-            {priorityRows.map((cat) =>
-              renderRow(cat, (m) => m.by_category[cat] || 0)
-            )}
-            {otherCats.length > 0 &&
-              renderRow(
-                "OTHER",
-                (m) => otherCats.reduce((s, c) => s + (m.by_category[c] || 0), 0),
-                true
-              )}
-          </>
-        );
-      })()}
-      </div>
-      </div>
+      {/* Grouped bar chart */}
+      <Card>
+        <SectionHeader title="Income vs spending" />
+        <ResponsiveContainer width="100%" height={pick(200, 240)}>
+          <BarChart data={months.map((m) => ({ ...m, month_short: titleCase(m.month_short) }))} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barGap={4}>
+            <CartesianGrid vertical={false} stroke="var(--border)" />
+            <XAxis dataKey="month_short" tick={axisTick} axisLine={false} tickLine={false} />
+            <YAxis tick={axisTick} axisLine={false} tickLine={false} width={44} tickFormatter={(v: number) => `$${(v / 1000).toFixed(0)}K`} />
+            <Tooltip
+              cursor={{ fill: "var(--surface-2)" }}
+              contentStyle={tooltipStyle}
+              labelStyle={{ color: "var(--muted)", marginBottom: 4 }}
+              formatter={(value: number, name: string) => [`$${value.toLocaleString()}`, name]}
+            />
+            <Legend wrapperStyle={{ fontSize: 12, color: "var(--muted)", paddingTop: 4 }} iconType="circle" iconSize={8} />
+            <Bar dataKey="total_income" fill="var(--pos)" name="Income" radius={[6, 6, 0, 0]} maxBarSize={24} />
+            <Bar dataKey="total_spending" fill="var(--neg)" name="Spending" radius={[6, 6, 0, 0]} maxBarSize={24} />
+          </BarChart>
+        </ResponsiveContainer>
+      </Card>
+
+      {/* Category breakdown table */}
+      <Card>
+        <SectionHeader title="Category breakdown" subtitle={isMobile ? "Swipe sideways for more months" : undefined} />
+        {/* On mobile the table scrolls sideways inside its own box */}
+        <div style={isMobile ? { overflowX: "auto", margin: "0 -16px", padding: "0 16px" } : undefined}>
+          <div style={isMobile ? { minWidth: `${120 + months.length * 66 + 72}px` } : undefined}>
+            <div style={{ ...tableRow(catCols), padding: "0 0 8px" }}>
+              <span style={thStyle}>Category</span>
+              {months.map((m) => (
+                <span key={m.month} style={{ ...thStyle, textAlign: "right" }}>{titleCase(m.month_short)}</span>
+              ))}
+              <span style={{ ...thStyle, textAlign: "right" }}>Avg</span>
+            </div>
+
+            {/* Category rows — priority order. The trends endpoint returns the
+                app's own taxonomy (see lib/categories), not Plaid-style names. */}
+            {(() => {
+              const EXCLUDED_CATEGORIES = ["INCOME", "TRANSFER", "FEES"];
+              const PRIORITY_CATEGORIES = CATEGORIES.filter(
+                (c) => c !== "OTHER" && !EXCLUDED_CATEGORIES.includes(c)
+              );
+
+              const catTotal = (cat: string) =>
+                months.reduce((s, m) => s + (m.by_category[cat] || 0), 0);
+
+              // Priority cats that have data
+              const priorityRows = PRIORITY_CATEGORIES.filter((cat) => catTotal(cat) > 0);
+
+              // "Other" = everything not in priority or excluded, with spend > 0
+              const otherCats = allCats.filter(
+                (cat) =>
+                  !PRIORITY_CATEGORIES.includes(cat) &&
+                  !EXCLUDED_CATEGORIES.includes(cat) &&
+                  catTotal(cat) > 0
+              );
+
+              const renderRow = (label: string, getCatValues: (m: TrendMonth) => number, muted = false) => {
+                const values = months.map(getCatValues);
+                const avg = values.reduce((a, b) => a + b, 0) / values.length;
+                if (avg === 0 && values.every((v) => v === 0)) return null;
+                return (
+                  <div key={label} style={{ ...tableRow(catCols), opacity: muted ? 0.7 : 1 }}>
+                    <span style={{ minWidth: 0 }}>
+                      <CategoryPill category={label} />
+                    </span>
+                    {values.map((v, i) => (
+                      <span key={i} style={{ textAlign: "right", color: v === 0 ? "var(--faint)" : "var(--muted)" }}>
+                        {v === 0 ? "—" : fmt(v)}
+                      </span>
+                    ))}
+                    <span style={{ textAlign: "right", color: "var(--text)", fontWeight: 600 }}>{fmt(avg)}</span>
+                  </div>
+                );
+              };
+
+              return (
+                <>
+                  {priorityRows.map((cat) => renderRow(cat, (m) => m.by_category[cat] || 0))}
+                  {otherCats.length > 0 &&
+                    renderRow(
+                      "OTHER",
+                      (m) => otherCats.reduce((s, c) => s + (m.by_category[c] || 0), 0),
+                      true
+                    )}
+                </>
+              );
+            })()}
+          </div>
+        </div>
+      </Card>
 
       {/* Insights */}
       {insights.length > 0 && (
-        <div style={{ padding: pick("12px", "12px 16px"), borderTop: "1px solid var(--border-default)" }}>
-          <div style={{ fontSize: "11px", letterSpacing: pick("0.06em", "0.12em"), color: "var(--text-muted)", marginBottom: "8px" }}>
-            INSIGHTS
+        <Card>
+          <SectionHeader icon="spark" title="Insights" />
+          <div>
+            {insights.map((ins, i) => {
+              const meta = INSIGHT_ICON[ins.icon] ?? { icon: "trend" as IconName, tone: "neutral" as Tone };
+              return (
+                <ListRow
+                  key={i}
+                  leading={<Avatar icon={meta.icon} tone={meta.tone} size={34} />}
+                  title={<span style={{ color: ins.color }}>{ins.text}</span>}
+                  divider={i < insights.length - 1}
+                />
+              );
+            })}
           </div>
-          {insights.map((ins, i) => (
-            <div
-              key={i}
-              style={{
-                padding: "6px 0",
-                fontSize: "12px",
-                color: ins.color,
-                borderBottom: i < insights.length - 1 ? "1px solid var(--border-subtle)" : "none",
-              }}
-            >
-              {ins.icon} {ins.text}
-            </div>
-          ))}
-        </div>
+        </Card>
       )}
     </div>
   );
 }
 
-// ── MONTHLY P&L TAB ───────────────────────────────────────────────
+// ── Monthly P&L tab ───────────────────────────────────────────────
 
 function MonthlyPL() {
   const calendar = useCalendar();
@@ -820,118 +665,55 @@ function MonthlyPL() {
   const yearNet = yearIncome - yearSpending;
   const yearTxCount = yearMonths.reduce((s, m) => s + m.transaction_count, 0);
 
-  if (calendar.isLoading) {
-    return (
-      <div style={{ padding: "60px 0", textAlign: "center", color: "var(--text-muted)", fontSize: "11px" }}>
-        LOADING CALENDAR DATA...
-      </div>
-    );
-  }
-
-  if (calendar.isError) {
-    return (
-      <div style={{ padding: "60px 0", textAlign: "center", color: "var(--red)", fontSize: "11px" }}>
-        ERROR LOADING CALENDAR DATA
-      </div>
-    );
-  }
+  if (calendar.isLoading) return <StateNote>Loading calendar data…</StateNote>;
+  if (calendar.isError) return <StateNote tone="neg">Couldn’t load calendar data.</StateNote>;
 
   if (months.length === 0) {
     return (
-      <div style={{ padding: "60px 0", textAlign: "center", color: "var(--text-muted)", fontSize: "11px" }}>
-        NO TRANSACTION DATA — CONNECT AN ACCOUNT TO VIEW MONTHLY P&L
-      </div>
+      <Card>
+        <EmptyState icon="calendar" title="No transaction data" body="Connect an account to view your monthly P&L." />
+      </Card>
     );
   }
 
   return (
-    <div>
-      {/* Header with year nav */}
-      <div
-        style={{
-          background: "var(--bg-panel)",
-          borderBottom: "1px solid var(--border-default)",
-          padding: pick("8px 12px", "8px 16px"),
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          ...(isMobile ? { flexWrap: "wrap" as const, rowGap: "6px", columnGap: "12px" } : {}),
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: pick("8px", "12px"),
-            ...(isMobile ? { flexWrap: "wrap" as const, minWidth: 0 } : {}),
+    <div style={{ display: "flex", flexDirection: "column", gap: pick(16, 18) }}>
+      {/* Year switcher */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <Segmented
+          options={years.map((y) => ({ value: String(y), label: String(y) }))}
+          value={String(effectiveYear)}
+          onChange={(v) => {
+            setSelectedYear(Number(v));
+            setExpandedMonth(null);
           }}
-        >
-          <span style={{ fontSize: "12px", letterSpacing: pick("0.06em", "0.15em"), color: "var(--text-muted)" }}>
-            FINANCIAL CALENDAR
-          </span>
-          <div style={{ display: "flex", gap: "4px", ...(isMobile ? { flexWrap: "wrap" as const } : {}) }}>
-            {years.map((y) => (
-              <button
-                key={y}
-                onClick={() => { setSelectedYear(y); setExpandedMonth(null); }}
-                style={{
-                  background: y === effectiveYear ? "var(--bg-active)" : "transparent",
-                  border: y === effectiveYear ? "1px solid var(--border-active)" : "1px solid transparent",
-                  color: y === effectiveYear ? "var(--text-primary)" : "var(--text-muted)",
-                  fontSize: "12px",
-                  padding: pick("10px 12px", "3px 10px"),
-                  cursor: "pointer",
-                  letterSpacing: pick("0.05em", "0.08em"),
-                }}
-              >
-                {y}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div style={{ fontSize: pick("11px", "12px"), color: "var(--text-muted)", letterSpacing: pick("0.05em", "0.08em") }}>
-          {yearTxCount} TRANSACTIONS
-        </div>
+        />
+        <span style={{ fontSize: 13, color: "var(--muted)" }}>
+          {yearTxCount.toLocaleString()} transactions
+        </span>
       </div>
 
-      {/* Year summary row */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1fr 1fr 1fr",
-          borderBottom: "1px solid var(--border-default)",
-        }}
-      >
-        <div style={{ padding: pick("8px", "10px 16px"), borderRight: "1px solid var(--border-default)", minWidth: pick(0, undefined) }}>
-          <div style={{ fontSize: pick("10px", "11px"), color: "var(--text-muted)", letterSpacing: pick("0.04em", "0.12em"), marginBottom: "3px" }}>
-            {effectiveYear} INCOME
-          </div>
-          <div style={{ fontSize: pick("15px", "18px"), color: "var(--green)", whiteSpace: pick("nowrap", undefined) }}>{fmt(yearIncome)}</div>
+      {/* Year summary */}
+      <Card>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: pick(8, 14) }}>
+          {isMobile ? (
+            <>
+              <StatTile label="Income" value={fmt(yearIncome)} tone="pos" />
+              <StatTile label="Spending" value={fmt(yearSpending)} />
+              <StatTile label="Net" value={signed(yearNet)} tone={yearNet >= 0 ? "pos" : "neg"} />
+            </>
+          ) : (
+            <>
+              <Stat size="lg" label={`${effectiveYear} income`} value={fmt(yearIncome)} tone="pos" />
+              <Stat size="lg" label={`${effectiveYear} spending`} value={fmt(yearSpending)} />
+              <Stat size="lg" label={`${effectiveYear} net`} value={signed(yearNet)} tone={yearNet >= 0 ? "pos" : "neg"} />
+            </>
+          )}
         </div>
-        <div style={{ padding: pick("8px", "10px 16px"), borderRight: "1px solid var(--border-default)", minWidth: pick(0, undefined) }}>
-          <div style={{ fontSize: pick("10px", "11px"), color: "var(--text-muted)", letterSpacing: pick("0.04em", "0.12em"), marginBottom: "3px" }}>
-            {effectiveYear} SPENDING
-          </div>
-          <div style={{ fontSize: pick("15px", "18px"), color: "var(--red)", whiteSpace: pick("nowrap", undefined) }}>{fmt(yearSpending)}</div>
-        </div>
-        <div style={{ padding: pick("8px", "10px 16px"), minWidth: pick(0, undefined) }}>
-          <div style={{ fontSize: pick("10px", "11px"), color: "var(--text-muted)", letterSpacing: pick("0.04em", "0.12em"), marginBottom: "3px" }}>
-            {effectiveYear} NET
-          </div>
-          <div style={{ fontSize: pick("15px", "18px"), color: yearNet >= 0 ? "var(--green)" : "var(--red)", whiteSpace: pick("nowrap", undefined) }}>
-            {yearNet >= 0 ? "+" : ""}{fmt(yearNet)}
-          </div>
-        </div>
-      </div>
+      </Card>
 
       {/* Month cards grid */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: pick("repeat(2, minmax(0, 1fr))", "repeat(4, 1fr)"),
-          gap: "0",
-        }}
-      >
+      <div style={{ display: "grid", gridTemplateColumns: pick("repeat(2, minmax(0, 1fr))", "repeat(4, minmax(0, 1fr))"), gap: pick(10, 14) }}>
         {yearMonths.map((m) => (
           <MonthCard
             key={`${m.year}-${m.month}`}
@@ -951,7 +733,7 @@ function MonthlyPL() {
       {/* Expanded detail panel */}
       {expandedMonth && (
         <div ref={detailRef} style={isMobile ? { scrollMarginTop: "8px" } : undefined}>
-          <MonthDetail year={expandedMonth.year} month={expandedMonth.month} />
+          <MonthDetail year={expandedMonth.year} month={expandedMonth.month} onClose={() => setExpandedMonth(null)} />
         </div>
       )}
     </div>
@@ -967,99 +749,98 @@ function MonthCard({
   isExpanded: boolean;
   onToggle: () => void;
 }) {
-  const netColor = m.net > 0 ? "var(--green)" : m.net < 0 ? "var(--red)" : "var(--amber)";
+  const netColor = m.net > 0 ? "var(--pos)" : m.net < 0 ? "var(--neg)" : "var(--text)";
   const { isMobile, m: pick } = useResponsive();
+  const total = m.total_income + m.total_spending;
 
   return (
-    <div
+    <button
+      type="button"
       onClick={onToggle}
+      aria-pressed={isExpanded}
       style={{
-        borderRight: "1px solid var(--border-default)",
-        borderBottom: "1px solid var(--border-default)",
-        padding: pick("10px", "12px 14px"),
+        display: "flex",
+        flexDirection: "column",
+        gap: 8,
+        textAlign: "left",
+        color: "var(--text)",
+        padding: pick("14px", "16px 18px"),
         cursor: "pointer",
-        minWidth: pick(0, undefined),
-        background: isExpanded ? "var(--bg-active)" : "var(--bg-ai)",
-        borderLeft: isExpanded ? `3px solid ${netColor}` : "3px solid transparent",
-        transition: "background 0.15s",
+        minWidth: 0,
+        borderRadius: isMobile ? 18 : "var(--radius-lg)",
+        border: `1px solid ${isExpanded ? "var(--accent)" : "var(--border)"}`,
+        background: isExpanded ? "var(--accent-soft)" : "var(--surface)",
+        transition: "background 0.15s, border-color 0.15s",
       }}
       onMouseEnter={(e) => {
-        if (!isExpanded) e.currentTarget.style.background = "var(--bg-ai-head)";
+        if (!isExpanded) e.currentTarget.style.background = "var(--surface-2)";
       }}
       onMouseLeave={(e) => {
-        if (!isExpanded) e.currentTarget.style.background = "var(--bg-ai)";
+        if (!isExpanded) e.currentTarget.style.background = "var(--surface)";
       }}
     >
       {/* Month label */}
-      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
-        <span style={{ fontSize: "11px", letterSpacing: pick("0.06em", "0.1em"), color: "var(--text-primary)", fontWeight: 600 }}>
-          {MONTH_NAMES[m.month - 1]}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, width: "100%" }}>
+        <span style={{ fontSize: 15, fontWeight: 600, color: isExpanded ? "var(--accent)" : "var(--text)" }}>
+          {isMobile ? MONTH_NAMES[m.month - 1] : MONTH_FULL[m.month - 1]}
         </span>
-        <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-          {m.transaction_count} tx
-        </span>
+        <span style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap" }}>{m.transaction_count} tx</span>
       </div>
 
       {/* Net */}
-      <div style={{ fontSize: pick("15px", "16px"), color: netColor, marginBottom: "8px", whiteSpace: pick("nowrap", undefined) }}>
-        {m.net >= 0 ? "+" : ""}{fmt(m.net)}
+      <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+        <span style={{ fontSize: 12, color: "var(--muted)" }}>Net</span>
+        <span style={{ fontSize: pick(18, 22), fontWeight: 700, letterSpacing: "-0.01em", color: netColor, whiteSpace: "nowrap" }}>
+          {signed(m.net)}
+        </span>
       </div>
 
       {/* Income / Spending */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          fontSize: "11px",
-          ...(isMobile ? { flexWrap: "wrap" as const, columnGap: "6px", whiteSpace: "nowrap" as const } : {}),
-        }}
-      >
-        <span style={{ color: "var(--green)" }}>IN {fmt(m.total_income)}</span>
-        <span style={{ color: "var(--red)" }}>OUT {fmt(m.total_spending)}</span>
+      <div style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 13, width: "100%" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
+          <span style={{ color: "var(--muted)" }}>Income</span>
+          <span style={{ color: "var(--pos)", fontWeight: 600, whiteSpace: "nowrap" }}>{fmt(m.total_income)}</span>
+        </div>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
+          <span style={{ color: "var(--muted)" }}>Spent</span>
+          <span style={{ fontWeight: 600, whiteSpace: "nowrap" }}>{fmt(m.total_spending)}</span>
+        </div>
       </div>
 
-      {/* Mini bar */}
-      <div style={{ marginTop: "6px", height: "3px", background: "var(--bar-track)", display: "flex" }}>
-        {m.total_income + m.total_spending > 0 && (
+      {/* Mini bar: income share vs spending share */}
+      <div style={{ width: "100%", height: 6, borderRadius: 999, background: "var(--surface-3)", display: "flex", overflow: "hidden", gap: total > 0 ? 2 : 0 }}>
+        {total > 0 && (
           <>
-            <div
-              style={{
-                height: "100%",
-                width: `${(m.total_income / (m.total_income + m.total_spending)) * 100}%`,
-                background: "var(--green)",
-              }}
-            />
-            <div
-              style={{
-                height: "100%",
-                width: `${(m.total_spending / (m.total_income + m.total_spending)) * 100}%`,
-                background: "var(--red)",
-              }}
-            />
+            <div style={{ height: "100%", width: `${(m.total_income / total) * 100}%`, background: "var(--pos)", borderRadius: 999 }} />
+            <div style={{ height: "100%", flex: 1, background: "var(--faint)", opacity: 0.6, borderRadius: 999 }} />
           </>
         )}
       </div>
-    </div>
+    </button>
   );
 }
 
-function MonthDetail({ year, month }: { year: number; month: number }) {
+function DetailSubhead({ children }: { children: ReactNode }) {
+  return <span style={{ fontSize: 13, fontWeight: 600, color: "var(--muted)", marginBottom: 4 }}>{children}</span>;
+}
+
+function MonthDetail({ year, month, onClose }: { year: number; month: number; onClose: () => void }) {
   const detail = useCalendarMonth(year, month);
   const { isMobile, m: pick } = useResponsive();
 
   if (detail.isLoading) {
     return (
-      <div style={{ padding: "30px 0", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
-        LOADING {MONTH_NAMES[month - 1]} {year} DETAIL...
-      </div>
+      <Card>
+        <StateNote>Loading {MONTH_FULL[month - 1]} {year} details…</StateNote>
+      </Card>
     );
   }
 
   if (detail.isError || !detail.data) {
     return (
-      <div style={{ padding: "30px 0", textAlign: "center", color: "var(--red)", fontSize: "12px" }}>
-        ERROR LOADING MONTH DETAIL
-      </div>
+      <Card>
+        <StateNote tone="neg">Couldn’t load the month details.</StateNote>
+      </Card>
     );
   }
 
@@ -1068,72 +849,73 @@ function MonthDetail({ year, month }: { year: number; month: number }) {
   const incomeCategories = d.categories.filter((c) => c.is_income);
   const maxCatAmount = Math.max(...expenseCategories.map((c) => c.amount), 1);
 
-  return (
-    <div style={{ borderTop: "2px solid var(--border-active)" }}>
-      {/* Detail header */}
-      <div
-        style={{
-          background: "var(--bg-panel)",
-          borderBottom: "1px solid var(--border-default)",
-          padding: pick("8px 12px", "6px 16px"),
-          fontSize: "11px",
-          letterSpacing: pick("0.05em", "0.15em"),
-          color: "var(--text-muted)",
-          display: "flex",
-          justifyContent: "space-between",
-          ...(isMobile ? { flexWrap: "wrap" as const, gap: "4px 12px" } : {}),
-        }}
-      >
-        <span>{d.label.toUpperCase()} // BREAKDOWN</span>
-        <span>{d.transaction_count} TRANSACTIONS</span>
-      </div>
+  const closeBtn = (
+    <button
+      type="button"
+      onClick={onClose}
+      aria-label="Close breakdown"
+      style={{
+        width: pick(44, 34),
+        height: pick(44, 34),
+        borderRadius: 10,
+        border: "none",
+        background: "var(--surface-2)",
+        color: "var(--text)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        cursor: "pointer",
+        flexShrink: 0,
+      }}
+    >
+      <Icon name="close" size={16} />
+    </button>
+  );
 
-      <div style={{ display: "grid", gridTemplateColumns: pick("minmax(0, 1fr)", "1fr 1fr 1fr") }}>
+  const column: CSSProperties = { minWidth: 0, display: "flex", flexDirection: "column", gap: 6 };
+
+  return (
+    <Card style={{ gap: 18 }}>
+      <SectionHeader
+        icon="calendar"
+        title={`${titleCase(d.label)} breakdown`}
+        subtitle={`${d.transaction_count} transactions`}
+        action={closeBtn}
+      />
+
+      <div style={{ display: "grid", gridTemplateColumns: pick("minmax(0, 1fr)", "repeat(3, minmax(0, 1fr))"), gap: pick(22, 28) }}>
         {/* Col 1: Category breakdown */}
-        <div style={isMobile ? { borderBottom: "1px solid var(--border-default)", padding: "10px 12px" } : { borderRight: "1px solid var(--border-default)", padding: "10px 16px" }}>
-          <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: pick("0.06em", "0.12em"), marginBottom: "8px" }}>
-            SPENDING BY CATEGORY
-          </div>
+        <div style={column}>
+          <DetailSubhead>Spending by category</DetailSubhead>
           {expenseCategories.length === 0 ? (
-            <div style={{ fontSize: "12px", color: "var(--text-muted)", padding: "10px 0" }}>NO EXPENSES</div>
+            <div style={{ fontSize: 13, color: "var(--muted)", padding: "10px 0" }}>No expenses</div>
           ) : (
-            expenseCategories
-              .sort((a, b) => b.amount - a.amount)
-              .map((c) => (
-                <div key={c.category} style={{ marginBottom: "8px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "2px", ...(isMobile ? { gap: "10px" } : {}) }}>
-                    <span style={{ color: "var(--text-primary)", ...(isMobile ? { minWidth: 0, overflowWrap: "anywhere" as const } : {}) }}>{c.category}</span>
-                    <span style={{ color: "var(--red)", whiteSpace: pick("nowrap", undefined) }}>{fmtDecimal(c.amount)}</span>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {expenseCategories
+                .sort((a, b) => b.amount - a.amount)
+                .map((c) => (
+                  <div key={c.category} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+                      <CategoryPill category={c.category} />
+                      <span style={{ fontSize: 14, fontWeight: 600, whiteSpace: "nowrap" }}>{fmtDecimal(c.amount)}</span>
+                    </div>
+                    <ProgressBar value={c.amount / maxCatAmount} />
+                    <span style={{ fontSize: 12, color: "var(--muted)" }}>{c.transaction_count} transactions</span>
                   </div>
-                  <div style={{ height: "4px", background: "var(--bar-track)" }}>
-                    <div
-                      style={{
-                        height: "100%",
-                        width: `${(c.amount / maxCatAmount) * 100}%`,
-                        background: "var(--red)",
-                      }}
-                    />
-                  </div>
-                  <div style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "1px" }}>
-                    {c.transaction_count} transactions
-                  </div>
-                </div>
-              ))
+                ))}
+            </div>
           )}
 
           {incomeCategories.length > 0 && (
             <>
-              <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: pick("0.06em", "0.12em"), margin: "12px 0 8px" }}>
-                INCOME BY CATEGORY
-              </div>
+              <div style={{ height: 8 }} />
+              <DetailSubhead>Income by category</DetailSubhead>
               {incomeCategories
                 .sort((a, b) => b.amount - a.amount)
                 .map((c) => (
-                  <div key={c.category} style={{ marginBottom: "6px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px" }}>
-                      <span style={{ color: "var(--text-primary)" }}>{c.category}</span>
-                      <span style={{ color: "var(--green)" }}>{fmtDecimal(c.amount)}</span>
-                    </div>
+                  <div key={c.category} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, minHeight: 32 }}>
+                    <CategoryPill category={c.category} />
+                    <span style={{ fontSize: 14, fontWeight: 600, color: "var(--pos)", whiteSpace: "nowrap" }}>+{fmtDecimal(c.amount)}</span>
                   </div>
                 ))}
             </>
@@ -1141,66 +923,43 @@ function MonthDetail({ year, month }: { year: number; month: number }) {
         </div>
 
         {/* Col 2: Top expenses */}
-        <div style={isMobile ? { borderBottom: "1px solid var(--border-default)", padding: "10px 12px" } : { borderRight: "1px solid var(--border-default)", padding: "10px 16px" }}>
-          <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: pick("0.06em", "0.12em"), marginBottom: "8px" }}>
-            TOP EXPENSES
-          </div>
+        <div style={column}>
+          <DetailSubhead>Top expenses</DetailSubhead>
           {d.top_expenses.length === 0 ? (
-            <div style={{ fontSize: "12px", color: "var(--text-muted)", padding: "10px 0" }}>NONE</div>
+            <div style={{ fontSize: 13, color: "var(--muted)", padding: "10px 0" }}>None</div>
           ) : (
-            d.top_expenses.map((t) => (
-              <div
-                key={t.id}
-                style={{
-                  padding: "5px 0",
-                  borderBottom: "1px solid var(--border-subtle)",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  ...(isMobile ? { gap: "10px", minHeight: "40px" } : {}),
-                }}
-              >
-                <div style={isMobile ? { minWidth: 0, overflowWrap: "anywhere" } : undefined}>
-                  <div style={{ fontSize: "12px", color: "var(--text-primary)" }}>{t.name}</div>
-                  <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-                    {new Date(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · {t.category}
-                  </div>
-                </div>
-                <span style={{ fontSize: "12px", color: "var(--red)", whiteSpace: pick("nowrap", undefined) }}>-{fmtDecimal(t.amount)}</span>
-              </div>
-            ))
+            <div>
+              {d.top_expenses.map((t, i) => (
+                <ListRow
+                  key={t.id}
+                  title={t.name}
+                  subtitle={`${fmtShortDate(t.date)} · ${sentence(t.category)}`}
+                  value={`−${fmtDecimal(t.amount)}`}
+                  divider={i < d.top_expenses.length - 1}
+                />
+              ))}
+            </div>
           )}
         </div>
 
         {/* Col 3: Top income */}
-        <div style={{ padding: pick("10px 12px", "10px 16px") }}>
-          <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: pick("0.06em", "0.12em"), marginBottom: "8px" }}>
-            TOP INCOME
-          </div>
+        <div style={column}>
+          <DetailSubhead>Top income</DetailSubhead>
           {d.top_income.length === 0 ? (
-            <div style={{ fontSize: "12px", color: "var(--text-muted)", padding: "10px 0" }}>NONE</div>
+            <div style={{ fontSize: 13, color: "var(--muted)", padding: "10px 0" }}>None</div>
           ) : (
-            d.top_income.map((t) => (
-              <div
-                key={t.id}
-                style={{
-                  padding: "5px 0",
-                  borderBottom: "1px solid var(--border-subtle)",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  ...(isMobile ? { gap: "10px", minHeight: "40px" } : {}),
-                }}
-              >
-                <div style={isMobile ? { minWidth: 0, overflowWrap: "anywhere" } : undefined}>
-                  <div style={{ fontSize: "12px", color: "var(--text-primary)" }}>{t.name}</div>
-                  <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-                    {new Date(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · {t.category}
-                  </div>
-                </div>
-                <span style={{ fontSize: "12px", color: "var(--green)", whiteSpace: pick("nowrap", undefined) }}>+{fmtDecimal(t.amount)}</span>
-              </div>
-            ))
+            <div>
+              {d.top_income.map((t, i) => (
+                <ListRow
+                  key={t.id}
+                  title={t.name}
+                  subtitle={`${fmtShortDate(t.date)} · ${sentence(t.category)}`}
+                  value={`+${fmtDecimal(t.amount)}`}
+                  valueColor="var(--pos)"
+                  divider={i < d.top_income.length - 1}
+                />
+              ))}
+            </div>
           )}
         </div>
       </div>
@@ -1208,51 +967,30 @@ function MonthDetail({ year, month }: { year: number; month: number }) {
       {/* Internal transfers — money moved between own accounts, neither
           income nor spending */}
       {d.transfers && d.transfers.transaction_count > 0 && (
-        <div style={{ borderTop: "1px solid var(--border-default)", padding: pick("10px 12px", "10px 16px") }}>
-          <div
-            style={{
-              fontSize: "11px",
-              color: "var(--text-muted)",
-              letterSpacing: pick("0.05em", "0.12em"),
-              marginBottom: "8px",
-              display: "flex",
-              justifyContent: "space-between",
-              ...(isMobile ? { flexDirection: "column" as const, gap: "4px" } : {}),
-            }}
-          >
-            <span>INTERNAL TRANSFERS — NOT COUNTED AS INCOME OR SPENDING</span>
-            <span>
-              {d.transfers.transaction_count} TRANSACTIONS · {fmtDecimal(d.transfers.total_moved)} MOVED
-            </span>
+        <div style={{ borderTop: "1px solid var(--border)", paddingTop: 14, display: "flex", flexDirection: "column", gap: 6 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: isMobile ? "flex-start" : "center", gap: "8px 12px", flexDirection: isMobile ? "column" : "row" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <span style={{ fontSize: 14, fontWeight: 600 }}>Internal transfers</span>
+              <span style={{ fontSize: 12, color: "var(--muted)" }}>Not counted as income or spending</span>
+            </div>
+            <Badge>
+              {d.transfers.transaction_count} transactions · {fmtDecimal(d.transfers.total_moved)} moved
+            </Badge>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: pick("minmax(0, 1fr)", "1fr 1fr"), columnGap: "24px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: pick("minmax(0, 1fr)", "repeat(2, minmax(0, 1fr))"), columnGap: 28 }}>
             {d.transfers.top.map((t) => (
-              <div
+              <ListRow
                 key={t.id}
-                style={{
-                  padding: "5px 0",
-                  borderBottom: "1px solid var(--border-subtle)",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  ...(isMobile ? { gap: "10px", minHeight: "40px" } : {}),
-                }}
-              >
-                <div style={isMobile ? { minWidth: 0, overflowWrap: "anywhere" } : undefined}>
-                  <div style={{ fontSize: "12px", color: "var(--text-primary)" }}>{t.name}</div>
-                  <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-                    {new Date(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })} ·{" "}
-                    {t.direction === "out" ? "MONEY OUT" : "MONEY IN"}
-                  </div>
-                </div>
-                <span style={{ fontSize: "12px", color: "var(--text-muted)", whiteSpace: pick("nowrap", undefined) }}>
-                  {t.direction === "out" ? "→" : "←"} {fmtDecimal(t.amount)}
-                </span>
-              </div>
+                leading={<Avatar icon={t.direction === "out" ? "send" : "back"} size={34} />}
+                title={t.name}
+                subtitle={`${fmtShortDate(t.date)} · ${t.direction === "out" ? "Money out" : "Money in"}`}
+                value={fmtDecimal(t.amount)}
+                valueColor="var(--muted)"
+              />
             ))}
           </div>
         </div>
       )}
-    </div>
+    </Card>
   );
 }
