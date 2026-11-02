@@ -11,6 +11,8 @@ export default defineConfig({
   server: {
     port: 8100,
     open: false,
+    // Allow access through `tailscale serve` (https://<machine>.<tailnet>.ts.net)
+    allowedHosts: [".ts.net"],
     proxy: {
       "/api": {
         target: "http://localhost:8101",
