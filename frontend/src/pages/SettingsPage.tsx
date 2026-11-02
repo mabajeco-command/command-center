@@ -12,6 +12,7 @@ import {
 import type { Transaction } from "../services/api";
 import { useNetworthCurrent, useSchedulerStatus, useSnapshot } from "../hooks/useNetworth";
 import { useSetAccountBusiness } from "../hooks/useBusiness";
+import { useHiddenRecurring, useUnhideRecurring } from "../hooks/useHiddenRecurring";
 import { useDigestHistory, useDigestDetail, useGenerateDigest } from "../hooks/useDigest";
 import ConnectAccount from "../components/ConnectAccount";
 import { useResponsive } from "../hooks/useIsMobile";
@@ -645,7 +646,50 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
           }
         />
       </Card>
+
+      <HiddenRecurringCard />
     </>
+  );
+}
+
+function HiddenRecurringCard() {
+  const hidden = useHiddenRecurring();
+  const unhide = useUnhideRecurring();
+  const items = hidden.data ?? [];
+
+  return (
+    <Card>
+      <SectionHeader
+        icon="trash"
+        title="Removed from recurring"
+        subtitle="Merchants you removed from upcoming payments, recurring and subscriptions."
+      />
+      {hidden.isLoading ? (
+        <span style={{ fontSize: 13, color: "var(--muted)" }}>Loading…</span>
+      ) : items.length === 0 ? (
+        <span style={{ fontSize: 13, color: "var(--muted)" }}>Nothing removed. Use the trash icon on any upcoming or recurring item.</span>
+      ) : (
+        <div>
+          {items.map((h, i) => (
+            <ListRow
+              key={h.id}
+              title={h.name}
+              trailing={
+                <Button
+                  size="sm"
+                  icon="refresh"
+                  disabled={unhide.isPending && unhide.variables === h.id}
+                  onClick={() => unhide.mutate(h.id)}
+                >
+                  Restore
+                </Button>
+              }
+              divider={i < items.length - 1}
+            />
+          ))}
+        </div>
+      )}
+    </Card>
   );
 }
 

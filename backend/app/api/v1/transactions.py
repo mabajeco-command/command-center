@@ -5,12 +5,15 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy import and_, case, extract, func, or_
 from sqlalchemy.orm import Session
 from thefuzz import fuzz
 
 from app.core.database import get_db
+from app.api.v1.subscriptions import clear_cache as clear_subscriptions_cache
 from app.models.account import Account, personal_transactions_only
+from app.models.hidden_recurring import HiddenRecurring
 from app.models.merchant_category_memory import MerchantCategoryMemory
 from app.models.transaction import Transaction
 from app.schemas.transaction import (
@@ -226,6 +229,7 @@ def get_upcoming(db: Session = Depends(get_db)):
             amount = -r["avg_amount"] if not r["is_income"] else r["avg_amount"]
             upcoming.append({
                 "name": r["name"],
+                "normalized_name": r["normalized_name"],
                 "expected_date": check_date.isoformat(),
                 "days_until": (check_date - today).days,
                 "amount": round(amount, 2),
@@ -313,6 +317,49 @@ def get_recurring_summary(db: Session = Depends(get_db)):
     expenses = [r for r in recurring if not r["is_income"]]
     top_names = [r["name"] for r in expenses[:5]]
     return {**summary, "top_names": top_names}
+
+
+class HideRecurringRequest(BaseModel):
+    normalized_name: str
+    name: str
+
+
+@router.get("/recurring/hidden")
+def list_hidden_recurring(db: Session = Depends(get_db)):
+    """Merchants the user removed from recurring/upcoming detection."""
+    rows = db.query(HiddenRecurring).order_by(HiddenRecurring.created_at.desc()).all()
+    return [
+        {"id": h.id, "normalized_name": h.normalized_name, "name": h.display_name}
+        for h in rows
+    ]
+
+
+@router.post("/recurring/hidden", status_code=201)
+def hide_recurring(body: HideRecurringRequest, db: Session = Depends(get_db)):
+    """Stop treating a merchant as recurring (removes it from upcoming,
+    recurring, subscriptions and the advisor's context). Transactions are kept."""
+    key = body.normalized_name.strip()
+    if not key:
+        raise HTTPException(status_code=400, detail="normalized_name is required")
+    existing = db.query(HiddenRecurring).filter_by(normalized_name=key).first()
+    if not existing:
+        existing = HiddenRecurring(normalized_name=key, display_name=body.name.strip() or key)
+        db.add(existing)
+        db.commit()
+        db.refresh(existing)
+    clear_subscriptions_cache()
+    return {"id": existing.id, "normalized_name": existing.normalized_name, "name": existing.display_name}
+
+
+@router.delete("/recurring/hidden/{hidden_id}", status_code=204)
+def unhide_recurring(hidden_id: int, db: Session = Depends(get_db)):
+    """Restore a hidden merchant to recurring detection."""
+    row = db.get(HiddenRecurring, hidden_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Not found")
+    db.delete(row)
+    db.commit()
+    clear_subscriptions_cache()
 
 
 @router.get("/calendar")

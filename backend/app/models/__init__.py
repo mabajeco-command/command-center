@@ -11,6 +11,7 @@ from app.models.plaid_item import PlaidItem
 from app.models.bill import Bill
 from app.models.budget_plan import BudgetPlan
 from app.models.monthly_review import MonthlyReview
+from app.models.hidden_recurring import HiddenRecurring
 
 __all__ = [
     "Institution",
@@ -26,4 +27,5 @@ __all__ = [
     "Bill",
     "BudgetPlan",
     "MonthlyReview",
+    "HiddenRecurring",
 ]

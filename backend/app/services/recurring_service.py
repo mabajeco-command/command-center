@@ -4,6 +4,7 @@ from collections import defaultdict
 
 from sqlalchemy.orm import Session
 
+from app.models.hidden_recurring import HiddenRecurring
 from app.models.transaction import Transaction
 
 SUBSCRIPTION_CATEGORIES = {"SUBSCRIPTIONS"}
@@ -38,10 +39,12 @@ def detect_recurring_streams(
         query = query.filter(personal_transactions_only())
     transactions = query.order_by(Transaction.date.asc()).all()
 
+    hidden = {h.normalized_name for h in db.query(HiddenRecurring.normalized_name)}
+
     groups: dict[str, list] = defaultdict(list)
     for tx in transactions:
         key = normalize_name(tx.merchant_name or tx.name)
-        if key.strip():
+        if key.strip() and key not in hidden:
             groups[key].append(tx)
 
     recurring: list[tuple[dict, list[Transaction]]] = []

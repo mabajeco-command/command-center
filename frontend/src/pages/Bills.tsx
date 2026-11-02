@@ -24,6 +24,7 @@ import {
   Field,
 } from "../components/ui";
 import { Icon } from "../components/icons";
+import { HideRecurringButton } from "../components/HideRecurring";
 
 const LEGACY_STORAGE_KEY = "command-center-bills";
 
@@ -653,6 +654,7 @@ function SubscriptionRow({
               ))}
             </div>
           )}
+          <HideRecurringButton name={sub.name} normalizedName={sub.normalized_name} label="Not a subscription" />
         </div>
       )}
     </div>

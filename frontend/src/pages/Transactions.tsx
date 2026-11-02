@@ -5,6 +5,7 @@ import { useTransactions, useUpdateTransaction, useRecurringTransactions } from 
 import { useNetworthCurrent } from "../hooks/useNetworth";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import type { Transaction, RecurringItem } from "../services/api";
+import { HideRecurringButton } from "../components/HideRecurring";
 import { getAccounts } from "../services/api";
 import { CATEGORIES, getCategoryStyle } from "../lib/categories";
 import { useMinWidth, useResponsive } from "../hooks/useIsMobile";
@@ -929,8 +930,8 @@ function RecurringSection({
   const wide = useMinWidth(1400);
   // Narrow desktops fold Frequency and Last into the name cell's subtitle.
   const cols = wide
-    ? "minmax(0,1fr) 100px 100px 120px 80px 80px 130px"
-    : "minmax(0,1fr) 100px 110px 70px 130px";
+    ? "minmax(0,1fr) 100px 100px 120px 80px 80px 130px 32px"
+    : "minmax(0,1fr) 100px 110px 70px 130px 32px";
   const summaryText = (
     <span style={{ fontSize: 13, color: "var(--muted)", whiteSpace: "nowrap" }}>
       {count} {count === 1 ? "item" : "items"} ·{" "}
@@ -967,6 +968,7 @@ function RecurringSection({
           {wide && <span style={{ ...thStyle, textAlign: "right" }}>Last</span>}
           <span style={{ ...thStyle, textAlign: "right" }}>Next</span>
           <span style={{ ...thStyle, textAlign: "right" }}>Category</span>
+          <span />
         </div>
       )}
 
@@ -987,8 +989,11 @@ function RecurringSection({
               }}
             >
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10 }}>
-                <span style={{ fontSize: 15, fontWeight: 500, minWidth: 0, overflowWrap: "anywhere" }}>{r.name}</span>
+                <span style={{ flex: 1, fontSize: 15, fontWeight: 500, minWidth: 0, overflowWrap: "anywhere" }}>{r.name}</span>
                 <Amount inflow={!!isIncome} value={r.avg_amount} style={{ fontSize: 15, flexShrink: 0 }} />
+                <span style={{ alignSelf: "center", margin: "-6px -8px -6px 0" }}>
+                  <HideRecurringButton name={r.name} normalizedName={r.normalized_name} />
+                </span>
               </div>
               <div
                 style={{
@@ -1050,6 +1055,7 @@ function RecurringSection({
             <span style={{ textAlign: "right" }}>
               <CategoryPill category={r.category} />
             </span>
+            <HideRecurringButton name={r.name} normalizedName={r.normalized_name} />
           </div>
         );
       })}

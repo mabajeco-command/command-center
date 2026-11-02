@@ -379,6 +379,7 @@ export const getRecurringSummary = () =>
 // Upcoming Payments
 export interface UpcomingPayment {
   name: string;
+  normalized_name: string;
   expected_date: string;
   days_until: number;
   amount: number;
@@ -410,6 +411,22 @@ export interface UpcomingResponse {
 
 export const getUpcomingPayments = () =>
   api.get<UpcomingResponse>("/transactions/upcoming").then((r) => r.data);
+
+// Merchants removed from recurring/upcoming detection
+export interface HiddenRecurring {
+  id: number;
+  normalized_name: string;
+  name: string;
+}
+
+export const getHiddenRecurring = () =>
+  api.get<HiddenRecurring[]>("/transactions/recurring/hidden").then((r) => r.data);
+
+export const hideRecurring = (normalized_name: string, name: string) =>
+  api.post<HiddenRecurring>("/transactions/recurring/hidden", { normalized_name, name }).then((r) => r.data);
+
+export const unhideRecurring = (id: number) =>
+  api.delete(`/transactions/recurring/hidden/${id}`);
 
 // Spending Trends
 export interface TrendMonth {
@@ -528,6 +545,7 @@ export interface SubscriptionHistoryPoint {
 
 export interface Subscription {
   name: string;
+  normalized_name: string;
   category: string;
   cadence: string;
   current_amount: number;

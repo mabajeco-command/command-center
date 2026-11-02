@@ -39,6 +39,7 @@ import {
   type Tone,
 } from "../components/ui";
 import { Icon } from "../components/icons";
+import { HideRecurringButton } from "../components/HideRecurring";
 
 // ── Helpers ────────────────────────────────────────────────────────
 
@@ -494,12 +495,12 @@ export default function Dashboard() {
               return (
                 <ListRow
                   key={`${u.name}-${i}`}
-                  onClick={() => navigate("/calendar")}
                   leading={<DateChip date={d} />}
                   title={u.name}
                   subtitle={d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
                   value={u.is_income ? `+${fmtDecimal(Math.abs(u.amount))}` : `−${fmtDecimal(Math.abs(u.amount))}`}
                   valueColor={u.is_income ? "var(--pos)" : "var(--text)"}
+                  trailing={<HideRecurringButton name={u.name} normalizedName={u.normalized_name} />}
                   divider={i < Math.min(thisWeek.length, UPCOMING_LIMIT) - 1}
                 />
               );

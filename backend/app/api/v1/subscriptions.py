@@ -79,6 +79,7 @@ def _build_subscriptions(db: Session) -> dict:
         raw_category = charges[-1].category
         subscriptions.append({
             "name": item["name"],
+            "normalized_name": item["normalized_name"],
             "category": raw_category,
             "cadence": item["frequency"],
             "current_amount": current_amount,
@@ -111,6 +112,10 @@ def _build_subscriptions(db: Session) -> dict:
             "new_count": sum(1 for s in subscriptions if s["is_new"]),
         },
     }
+
+
+def clear_cache() -> None:
+    _cache["data"] = None
 
 
 @router.get("")

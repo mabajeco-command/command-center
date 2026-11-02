@@ -10,6 +10,7 @@ import {
   Page, PageHeader, Card, SectionHeader, Stat, StatTile, ListRow, Avatar, Badge, ProgressBar,
   EmptyState, Segmented, Tabs, type Tone,
 } from "../components/ui";
+import { HideRecurringButton } from "../components/HideRecurring";
 import { Icon, type IconName } from "../components/icons";
 
 const fmt = (n: number) =>
@@ -294,6 +295,7 @@ function UpcomingPaymentsTab() {
                   "—"
                 )
               }
+              trailing={<HideRecurringButton name={u.name} normalizedName={u.normalized_name} />}
               divider={i < rows.length - 1}
             />
           ))}
