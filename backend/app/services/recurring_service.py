@@ -2,13 +2,17 @@ import datetime as _dt
 import re
 from collections import defaultdict
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.hidden_recurring import HiddenRecurring
 from app.models.transaction import Transaction
 
 SUBSCRIPTION_CATEGORIES = {"SUBSCRIPTIONS"}
-BILL_CATEGORIES = {"HOUSING", "TRANSPORT", "FEES", "TRANSFER"}
+BILL_CATEGORIES = {"HOUSING", "TRANSPORT", "FEES", "BILLS"}
+# Moving money between own accounts, and one-off payments to people, are
+# never recurring bills.
+NON_RECURRING_CATEGORIES = {"TRANSFER", "PEOPLE"}
 
 
 def normalize_name(name: str) -> str:
@@ -31,7 +35,9 @@ def detect_recurring_streams(
     (e.g. the subscription auditor)."""
     cutoff = _dt.date.today() - _dt.timedelta(days=days)
     query = db.query(Transaction).filter(
-        Transaction.date >= cutoff, Transaction.pending == False  # noqa: E712
+        Transaction.date >= cutoff,
+        Transaction.pending == False,  # noqa: E712
+        func.coalesce(Transaction.category, "").notin_(NON_RECURRING_CATEGORIES),
     )
     if personal_only:
         from app.models.account import personal_transactions_only

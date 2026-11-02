@@ -22,7 +22,12 @@ from app.schemas.transaction import (
     TransactionSummary,
     TransactionUpdate,
 )
-from app.services.categorization_service import categorize_transaction
+from app.models.own_transfer_keyword import OwnTransferKeyword
+from app.services.categorization_service import (
+    categorize_transaction,
+    own_transfer_keywords,
+    recategorize_people_transfers,
+)
 from app.services.recurring_service import detect_recurring, build_recurring_summary
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
@@ -362,6 +367,49 @@ def unhide_recurring(hidden_id: int, db: Session = Depends(get_db)):
     clear_subscriptions_cache()
 
 
+class OwnAccountRequest(BaseModel):
+    keyword: str
+
+
+def _own_account_out(k: OwnTransferKeyword) -> dict:
+    return {"id": k.id, "keyword": k.keyword}
+
+
+@router.get("/own-accounts")
+def list_own_accounts(db: Session = Depends(get_db)):
+    """Payee names that are the user's own accounts (Zelle/Cash App to them = transfer)."""
+    rows = db.query(OwnTransferKeyword).order_by(OwnTransferKeyword.keyword).all()
+    return [_own_account_out(k) for k in rows]
+
+
+@router.post("/own-accounts", status_code=201)
+def add_own_account(body: OwnAccountRequest, db: Session = Depends(get_db)):
+    keyword = " ".join(body.keyword.lower().split())
+    if len(keyword) < 2:
+        raise HTTPException(status_code=400, detail="Name must be at least 2 characters")
+    row = db.query(OwnTransferKeyword).filter_by(keyword=keyword).first()
+    if not row:
+        row = OwnTransferKeyword(keyword=keyword)
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+    updated = recategorize_people_transfers(db)
+    clear_subscriptions_cache()
+    return {**_own_account_out(row), "updated": updated}
+
+
+@router.delete("/own-accounts/{keyword_id}")
+def remove_own_account(keyword_id: int, db: Session = Depends(get_db)):
+    row = db.get(OwnTransferKeyword, keyword_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Not found")
+    db.delete(row)
+    db.commit()
+    updated = recategorize_people_transfers(db)
+    clear_subscriptions_cache()
+    return {"updated": updated}
+
+
 @router.get("/calendar")
 def get_calendar(db: Session = Depends(get_db)):
     """Monthly P&L for every month that has transactions."""
@@ -690,6 +738,7 @@ def update_transaction(
 def recategorize_all(db: Session = Depends(get_db)):
     """Re-run auto-categorization on all transactions using full priority chain."""
     transactions = db.query(Transaction).all()
+    own_keywords = own_transfer_keywords(db)
     updated = 0
     skipped = 0
     for tx in transactions:
@@ -701,6 +750,7 @@ def recategorize_all(db: Session = Depends(get_db)):
             plaid_category=tx.plaid_category,
             merchant_name=tx.merchant_name,
             db=db,
+            own_keywords=own_keywords,
         )
         if new_cat != tx.category:
             tx.category = new_cat

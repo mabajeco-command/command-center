@@ -13,6 +13,7 @@ import type { Transaction } from "../services/api";
 import { useNetworthCurrent, useSchedulerStatus, useSnapshot } from "../hooks/useNetworth";
 import { useSetAccountBusiness } from "../hooks/useBusiness";
 import { useHiddenRecurring, useUnhideRecurring } from "../hooks/useHiddenRecurring";
+import { useAddOwnAccount, useOwnAccounts, useRemoveOwnAccount } from "../hooks/useOwnAccounts";
 import { useDigestHistory, useDigestDetail, useGenerateDigest } from "../hooks/useDigest";
 import ConnectAccount from "../components/ConnectAccount";
 import { useResponsive } from "../hooks/useIsMobile";
@@ -647,8 +648,68 @@ function SyncSettingsTab({ sync, queryClient }: { sync: ReturnType<typeof useMut
         />
       </Card>
 
+      <OwnAccountsCard />
       <HiddenRecurringCard />
     </>
+  );
+}
+
+function OwnAccountsCard() {
+  const own = useOwnAccounts();
+  const add = useAddOwnAccount();
+  const remove = useRemoveOwnAccount();
+  const [draft, setDraft] = useState("");
+  const items = own.data ?? [];
+
+  const submit = () => {
+    const keyword = draft.trim();
+    if (keyword.length < 2) return;
+    add.mutate(keyword, { onSuccess: () => setDraft("") });
+  };
+
+  return (
+    <Card>
+      <SectionHeader
+        icon="wallet"
+        title="My own accounts"
+        subtitle="Zelle, Cash App or wires to these names are transfers between your accounts, not money sent to people."
+      />
+      <div style={{ display: "flex", gap: 8 }}>
+        <TextInput
+          type="text"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && submit()}
+          placeholder="Name as it appears, e.g. Navy"
+          style={{ flex: 1, minWidth: 0 }}
+        />
+        <Button icon="plus" onClick={submit} disabled={add.isPending || draft.trim().length < 2}>
+          Add
+        </Button>
+      </div>
+      {add.isError && <span style={{ fontSize: 13, color: "var(--neg)" }}>Couldn't add it. Try again.</span>}
+      {items.length > 0 && (
+        <div>
+          {items.map((k, i) => (
+            <ListRow
+              key={k.id}
+              title={k.keyword.replace(/\b\w/g, (c) => c.toUpperCase())}
+              trailing={
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="trash"
+                  aria-label={`Remove ${k.keyword}`}
+                  disabled={remove.isPending && remove.variables === k.id}
+                  onClick={() => remove.mutate(k.id)}
+                />
+              }
+              divider={i < items.length - 1}
+            />
+          ))}
+        </div>
+      )}
+    </Card>
   );
 }
 

@@ -428,6 +428,22 @@ export const hideRecurring = (normalized_name: string, name: string) =>
 export const unhideRecurring = (id: number) =>
   api.delete(`/transactions/recurring/hidden/${id}`);
 
+// Payee names that are the user's own accounts — Zelle/Cash App to them is a
+// transfer, not money sent to people.
+export interface OwnAccount {
+  id: number;
+  keyword: string;
+}
+
+export const getOwnAccounts = () =>
+  api.get<OwnAccount[]>("/transactions/own-accounts").then((r) => r.data);
+
+export const addOwnAccount = (keyword: string) =>
+  api.post<OwnAccount & { updated: number }>("/transactions/own-accounts", { keyword }).then((r) => r.data);
+
+export const removeOwnAccount = (id: number) =>
+  api.delete<{ updated: number }>(`/transactions/own-accounts/${id}`).then((r) => r.data);
+
 // Spending Trends
 export interface TrendMonth {
   month: string;

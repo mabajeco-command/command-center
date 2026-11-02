@@ -47,7 +47,7 @@ if not logger.handlers and not logging.getLogger().handlers:
 # frontend/src/lib/categories.ts and categorization_service outputs.
 CATEGORIES = [
     "INCOME", "HOUSING", "FOOD", "TRANSPORT", "SHOPPING", "SUBSCRIPTIONS",
-    "BILLS", "HEALTH", "TRAVEL", "INVESTMENT", "TRANSFER", "FEES",
+    "BILLS", "HEALTH", "TRAVEL", "INVESTMENT", "TRANSFER", "PEOPLE", "FEES",
     "GAMBLING", "OTHER",
 ]
 

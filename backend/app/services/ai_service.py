@@ -282,6 +282,8 @@ Internal transfers (not spending): ${ctx.get('transfers_moved', 0):,.2f} moved b
   It is NEVER spending and NEVER income — never frame transfers as an expense,
   a cost, "eating" money, or a savings opportunity. If transfers are worth
   mentioning at all, describe them neutrally as money moved between accounts.
+- PEOPLE is money sent to other people (Zelle, Cash App, remittances), often
+  family support. It IS real spending, but these are one-off payments, not bills.
 - Never say "I don't have access to" — you have everything above"""
 
 

@@ -4,7 +4,7 @@
 
 export const CATEGORIES: string[] = [
   "INCOME", "HOUSING", "FOOD", "TRANSPORT", "SHOPPING", "SUBSCRIPTIONS",
-  "BILLS", "HEALTH", "TRAVEL", "INVESTMENT", "TRANSFER", "FEES", "GAMBLING", "OTHER",
+  "BILLS", "HEALTH", "TRAVEL", "INVESTMENT", "TRANSFER", "PEOPLE", "FEES", "GAMBLING", "OTHER",
 ];
 
 export interface CategoryStyle {
@@ -33,6 +33,7 @@ export const CATEGORY_COLORS: Record<string, CategoryStyle> = {
   TRAVEL:        pill("info"),
   INVESTMENT:    pill("pos"),
   TRANSFER:      neutral,
+  PEOPLE:        pill("accent"),
   FEES:          pill("neg"),
   GAMBLING:      pill("neg"),
   OTHER:         neutral,

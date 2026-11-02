@@ -6,6 +6,7 @@ import { useNetworthCurrent } from "../hooks/useNetworth";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import type { Transaction, RecurringItem } from "../services/api";
 import { HideRecurringButton } from "../components/HideRecurring";
+import { guessPayee, useAddOwnAccount } from "../hooks/useOwnAccounts";
 import { getAccounts } from "../services/api";
 import { CATEGORIES, getCategoryStyle } from "../lib/categories";
 import { useMinWidth, useResponsive } from "../hooks/useIsMobile";
@@ -346,6 +347,8 @@ export default function Transactions() {
           )}
         </div>
       </div>
+
+      {selected.category === "PEOPLE" && <OwnAccountPrompt name={selected.name} />}
 
       <Field label="Notes">
         <TextInput
@@ -1064,6 +1067,40 @@ function RecurringSection({
 }
 
 // ── Sub-components ────────────────────────────────────────────────
+
+/** On money sent to a person: offer to mark the payee as the user's own account. */
+function OwnAccountPrompt({ name }: { name: string }) {
+  const addOwn = useAddOwnAccount();
+  const payee = guessPayee(name);
+  if (!payee) return null;
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 10,
+        padding: 14,
+        borderRadius: "var(--radius-md)",
+        background: "var(--surface-2)",
+      }}
+    >
+      <span style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.45 }}>
+        Counted as money sent to <strong style={{ color: "var(--text)" }}>{payee}</strong>. If {payee} is one of your own
+        accounts, every payment to it becomes a transfer instead.
+      </span>
+      <Button
+        size="sm"
+        icon="check"
+        disabled={addOwn.isPending}
+        onClick={() => addOwn.mutate(payee)}
+        style={{ alignSelf: "flex-start" }}
+      >
+        {addOwn.isPending ? "Updating…" : `${payee} is my own account`}
+      </Button>
+      {addOwn.isError && <span style={{ fontSize: 13, color: "var(--neg)" }}>Couldn't update. Try again.</span>}
+    </div>
+  );
+}
 
 function DetailRow({
   label, value,
