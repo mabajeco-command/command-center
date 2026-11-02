@@ -13,7 +13,23 @@ import { useQuery } from "@tanstack/react-query";
 import { useNetworthCurrent, useNetworthHistory, useSnapshot, useMilestones } from "../hooks/useNetworth";
 import { getTransactions } from "../services/api";
 import { useNavigate } from "react-router-dom";
-import { useResponsive } from "../hooks/useIsMobile";
+import { useMinWidth, useResponsive } from "../hooks/useIsMobile";
+import {
+  Page,
+  PageHeader,
+  Card,
+  SectionHeader,
+  ListRow,
+  Avatar,
+  Badge,
+  Button,
+  Chip,
+  Segmented,
+  ProgressBar,
+  EmptyState,
+  StatTile,
+} from "../components/ui";
+import { Icon } from "../components/icons";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -23,7 +39,40 @@ const fmt = (n: number) =>
     maximumFractionDigits: 0,
   }).format(n);
 
+const MINUS = "−";
+
+const axisFmt = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+const fmtAxis = (v: number) => axisFmt.format(v);
+
 const PERIODS = ["7d", "30d", "90d", "1y", "all"] as const;
+type Period = (typeof PERIODS)[number];
+
+const PERIOD_LABELS: Record<Period, string> = {
+  "7d": "7D",
+  "30d": "30D",
+  "90d": "90D",
+  "1y": "1Y",
+  all: "All",
+};
+
+const PERIOD_LONG: Record<Period, string> = {
+  "7d": "7 days",
+  "30d": "30 days",
+  "90d": "90 days",
+  "1y": "1 year",
+  all: "All time",
+};
+
+/** True when the viewport is wide enough for the main column + side rail. */
+function initials(name: string) {
+  const words = name.replace(/[^A-Za-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
+  return ((words[0]?.[0] ?? "") + (words[1]?.[0] ?? "")).toUpperCase() || "?";
+}
 
 // ── Chart annotations ──────────────────────────────────────────────
 
@@ -38,9 +87,15 @@ interface ChartEvent {
 }
 
 const EVENT_COLORS: Record<EventType, string> = {
-  payday: "var(--green)",
-  housing: "var(--amber)",
-  transfer: "var(--text-muted)",
+  payday: "var(--pos)",
+  housing: "var(--warn)",
+  transfer: "var(--muted)",
+};
+
+const EVENT_LABELS: Record<EventType, string> = {
+  payday: "Payday",
+  housing: "Housing",
+  transfer: "Transfer",
 };
 
 // Same formatting the chart uses for its x-axis keys
@@ -59,12 +114,12 @@ function classifyEvent(category: string | null, amount: number): EventType | nul
 function eventTooltipLine(ev: ChartEvent): { text: string; color: string } {
   const abs = fmt(Math.abs(ev.amount));
   if (ev.type === "payday") {
-    return { text: `PAYDAY: ${ev.name.toUpperCase()} +${abs}`, color: "var(--green)" };
+    return { text: `Payday: ${ev.name} +${abs}`, color: "var(--pos)" };
   }
   if (ev.type === "housing") {
-    return { text: `RENT: ${ev.name.toUpperCase()} -${abs}`, color: "var(--amber)" };
+    return { text: `Rent: ${ev.name} ${MINUS}${abs}`, color: "var(--warn)" };
   }
-  return { text: `TRANSFER: ${abs} MOVED`, color: "var(--text-muted)" };
+  return { text: `Transfer: ${abs} moved`, color: "var(--muted)" };
 }
 
 function AnnotatedTooltip({
@@ -83,22 +138,26 @@ function AnnotatedTooltip({
   return (
     <div
       style={{
-        backgroundColor: "var(--bg-dropdown)",
-        border: "1px solid var(--border-default)",
-        fontSize: "11px",
-        padding: "8px 10px",
+        background: "var(--surface)",
+        border: "1px solid var(--border)",
+        borderRadius: 12,
+        boxShadow: "var(--shadow-pop)",
+        fontSize: 13,
+        padding: "10px 12px",
+        display: "flex",
+        flexDirection: "column",
+        gap: 4,
       }}
     >
-      <div style={{ color: "var(--text-muted)", marginBottom: "2px" }}>{label}</div>
-      <div style={{ color: "var(--text-primary)" }}>
-        NET WORTH : {fmt(Number(payload[0].value ?? 0))}
-      </div>
+      <span style={{ color: "var(--muted)", fontSize: 12 }}>{label}</span>
+      <span style={{ color: "var(--text)", fontWeight: 600 }}>{fmt(Number(payload[0].value ?? 0))}</span>
       {dayEvents.map((ev, i) => {
         const line = eventTooltipLine(ev);
         return (
-          <div key={i} style={{ color: line.color, marginTop: "2px" }}>
+          <span key={i} style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--text)", fontSize: 12 }}>
+            <span style={{ width: 7, height: 7, borderRadius: 999, background: line.color, flexShrink: 0 }} />
             {line.text}
-          </div>
+          </span>
         );
       })}
     </div>
@@ -110,7 +169,8 @@ export default function NetWorth() {
   const [snapshotMsg, setSnapshotMsg] = useState<string | null>(null);
   const navigate = useNavigate();
   const { isMobile, m } = useResponsive();
-  const chartHeight = m(200, 280);
+  const wide = useMinWidth(1280);
+  const chartHeight = m(220, 300);
 
   const networth = useNetworthCurrent();
   const history = useNetworthHistory(period as "7d" | "30d" | "90d" | "1y" | "all");
@@ -119,7 +179,7 @@ export default function NetWorth() {
 
   useEffect(() => {
     if (snapshot.isSuccess) {
-      setSnapshotMsg("SNAPSHOT SAVED");
+      setSnapshotMsg("Snapshot saved");
       const t = setTimeout(() => setSnapshotMsg(null), 2000);
       return () => clearTimeout(t);
     }
@@ -199,482 +259,401 @@ export default function NetWorth() {
   // Empty state
   if (networth.isSuccess && !hasAccounts) {
     return (
-      <div style={{ padding: "60px 16px", textAlign: "center" }}>
-        <div style={{ border: "1px solid var(--border-active)", padding: "40px 20px", maxWidth: "400px", margin: "0 auto" }}>
-          <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "var(--text-primary)", marginBottom: "8px" }}>
-            NO ACCOUNTS LINKED
-          </div>
-          <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "16px" }}>
-            Connect a bank account in Settings to start tracking your finances.
-          </div>
-          <button
-            onClick={() => navigate("/settings")}
-            style={{
-              fontSize: "11px",
-              letterSpacing: "0.1em",
-              padding: "6px 16px",
-              color: "var(--green)",
-              border: "1px solid var(--border-active)",
-              background: "transparent",
-              cursor: "pointer",
-            }}
-          >
-            → GO TO SETTINGS
-          </button>
-        </div>
-      </div>
+      <Page maxWidth={640}>
+        <PageHeader title="Net worth" />
+        <Card>
+          <EmptyState
+            icon="wallet"
+            title="No accounts linked"
+            body="Connect a bank account in Settings to start tracking your finances."
+            action={
+              <Button variant="primary" onClick={() => navigate("/settings")}>
+                Go to Settings
+              </Button>
+            }
+          />
+        </Card>
+      </Page>
     );
   }
 
-  return (
-    <div style={{ display: "flex", ...(isMobile ? { flexDirection: "column" } : {}) }}>
-      {/* Main content */}
-      <div style={{ flex: 1, ...(isMobile ? { minWidth: 0 } : {}) }}>
-        {/* Hero */}
-        <div
-          style={{
-            padding: m("14px 12px 12px", "16px 16px 12px"),
-            borderBottom: "1px solid var(--border-default)",
-          }}
-        >
-          <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: m("0.08em", "0.12em"), marginBottom: "4px" }}>
-            NET WORTH
-          </div>
+  const periodKey = (PERIODS as readonly string[]).includes(period) ? (period as Period) : "30d";
+
+  const loadingText = (text: string) => (
+    <div style={{ padding: "16px 0", color: "var(--muted)", fontSize: 13, textAlign: "center" }}>{text}</div>
+  );
+
+  // ── Hero ──
+  const hero = (
+    <Card padding={m(20, 22)} style={{ gap: 16 }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "flex-start",
+          gap: 16,
+          flexDirection: m("column", "row"),
+        }}
+      >
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+          <span style={{ fontSize: 13, fontWeight: 500, color: "var(--muted)" }}>Total net worth</span>
           {networth.isLoading ? (
-            <div style={{ fontSize: "20px", color: "var(--text-muted)" }}>FETCHING DATA...</div>
+            <span style={{ fontSize: 20, color: "var(--muted)" }}>Loading…</span>
           ) : networth.isError ? (
-            <div style={{ fontSize: "20px", color: "var(--red)" }}>ERROR: FAILED TO LOAD</div>
+            <span style={{ fontSize: 15, color: "var(--neg)" }}>Couldn't load net worth</span>
           ) : (
             <>
-              <div style={{ fontSize: m("32px", "36px"), color: "var(--green)", marginBottom: "4px" }}>
+              <span
+                style={{
+                  fontSize: m(38, 44),
+                  fontWeight: 700,
+                  letterSpacing: "-0.02em",
+                  lineHeight: 1.1,
+                  whiteSpace: "nowrap",
+                }}
+              >
                 {nw ? fmt(nw.net_worth) : "—"}
-              </div>
+              </span>
               {change !== null && (
-                <div
-                  style={{
-                    fontSize: "12px",
-                    color: change >= 0 ? "var(--green-dark)" : "var(--red-dark)",
-                  }}
-                >
-                  {change >= 0 ? "▲" : "▼"} {fmt(Math.abs(change))}
-                  {changePct !== null && ` (${changePct >= 0 ? "+" : ""}${changePct.toFixed(1)}%)`}
-                  {" · "}{period.toUpperCase()}
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <Badge tone={change >= 0 ? "pos" : "neg"}>
+                    {change >= 0 ? "+" : MINUS}
+                    {fmt(Math.abs(change))}
+                    {changePct !== null && ` (${changePct >= 0 ? "+" : MINUS}${Math.abs(changePct).toFixed(1)}%)`}
+                  </Badge>
+                  <span style={{ fontSize: 13, color: "var(--muted)" }}>{PERIOD_LONG[periodKey]}</span>
                 </div>
               )}
             </>
           )}
-
-          {/* Period tabs */}
-          <div style={{ display: "flex", gap: "4px", marginTop: "10px" }}>
-            {PERIODS.map((p) => (
-              <button
-                key={p}
-                onClick={() => setPeriod(p)}
-                style={{
-                  fontSize: "11px",
-                  letterSpacing: "0.08em",
-                  padding: m("0 6px", "3px 10px"),
-                  ...(isMobile ? { flex: 1, minHeight: "40px" } : {}),
-                  color: period === p ? "var(--text-primary)" : "var(--text-muted)",
-                  background: period === p ? "var(--bg-active)" : "transparent",
-                  border: period === p ? "1px solid var(--border-active)" : "1px solid transparent",
-                  cursor: "pointer",
-                }}
-              >
-                {p.toUpperCase()}
-              </button>
-            ))}
-          </div>
         </div>
-
-        {/* Chart */}
-        <div style={{ padding: "8px 0" }}>
-          {history.isLoading ? (
-            <div style={{ height: `${chartHeight}px`, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)", fontSize: "12px" }}>
-              FETCHING CHART DATA...
-            </div>
-          ) : history.isError ? (
-            <div style={{ height: `${chartHeight}px`, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--red)", fontSize: "12px" }}>
-              ERROR: FAILED TO LOAD CHART DATA
-            </div>
-          ) : chartData.length > 0 ? (
-            <ResponsiveContainer width="100%" height={chartHeight}>
-              <AreaChart data={chartData}>
-                <defs>
-                  <linearGradient id="nwFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--green)" stopOpacity={0.05} />
-                    <stop offset="100%" stopColor="var(--green)" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="4 4" />
-                <XAxis
-                  dataKey="date"
-                  tick={{ fill: "var(--text-muted)", fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                  {...(isMobile ? { minTickGap: 24 } : {})}
-                />
-                <YAxis
-                  tick={{ fill: "var(--text-muted)", fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
-                  width={m(44, 55)}
-                />
-                <Tooltip
-                  cursor={{ stroke: "var(--border-default)", strokeDasharray: "4 4" }}
-                  content={<AnnotatedTooltip eventsByDate={annotationsOn ? eventsByDate : new Map()} />}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="value"
-                  stroke="var(--green)"
-                  strokeWidth={1.5}
-                  fill="url(#nwFill)"
-                  dot={false}
-                  activeDot={{ r: 2.5, fill: "var(--green)" }}
-                />
-                {annotationsOn &&
-                  chartEvents.map((ev, i) => (
-                    <ReferenceDot
-                      key={`${ev.dateKey}-${ev.type}-${i}`}
-                      x={ev.dateKey}
-                      y={ev.value}
-                      r={3.5}
-                      fill={EVENT_COLORS[ev.type]}
-                      stroke="var(--bg-page)"
-                      strokeWidth={1}
-                      isFront
-                    />
-                  ))}
-              </AreaChart>
-            </ResponsiveContainer>
-          ) : (
-            <div
-              style={{
-                height: `${chartHeight}px`,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "var(--text-muted)",
-                fontSize: "12px",
-              }}
-            >
-              NO HISTORY DATA — TAKE A SNAPSHOT TO START TRACKING
-            </div>
-          )}
-
-          {/* Annotation legend + toggle */}
-          {chartData.length > 0 && (
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                padding: m("4px 12px 0", "4px 16px 0"),
-                fontSize: "10px",
-                letterSpacing: m("0.05em", "0.1em"),
-                color: "var(--text-muted)",
-                ...(isMobile ? { gap: "8px" } : {}),
-              }}
-            >
-              <div style={{ display: "flex", gap: m("10px", "12px"), opacity: annotationsOn ? 1 : 0.4, ...(isMobile ? { flexWrap: "wrap" } : {}) }}>
-                <span>
-                  <span style={{ color: "var(--green)" }}>●</span> PAYDAY
-                </span>
-                <span>
-                  <span style={{ color: "var(--amber)" }}>●</span> HOUSING
-                </span>
-                <span>
-                  <span style={{ color: "var(--text-muted)" }}>●</span> TRANSFER
-                </span>
-              </div>
-              <button
-                onClick={() => setAnnotationsOn((v) => !v)}
-                style={{
-                  fontSize: "10px",
-                  letterSpacing: m("0.05em", "0.1em"),
-                  padding: "2px 8px",
-                  ...(isMobile ? { minHeight: "36px", whiteSpace: "nowrap", flexShrink: 0 } : {}),
-                  color: annotationsOn ? "var(--green)" : "var(--text-muted)",
-                  border: "1px solid var(--border-default)",
-                  background: "transparent",
-                  cursor: "pointer",
-                }}
-              >
-                ANNOTATIONS {annotationsOn ? "ON" : "OFF"}
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Breakdown */}
-        <div style={{ display: "grid", gridTemplateColumns: m("1fr", "1fr 1fr") }}>
-          {/* Assets */}
-          <div style={{ borderRight: m("none", "1px solid var(--border-default)") }}>
-            <div
-              style={{
-                background: "var(--bg-panel)",
-                borderBottom: "1px solid var(--border-default)",
-                borderTop: "1px solid var(--border-default)",
-                padding: m("8px 12px", "5px 12px"),
-                fontSize: "11px",
-                letterSpacing: m("0.08em", "0.15em"),
-                color: "var(--text-muted)",
-                display: "flex",
-                justifyContent: "space-between",
-              }}
-            >
-              <span>ASSETS</span>
-              <span style={{ color: "var(--green)" }}>{nw ? fmt(nw.total_assets) : "—"}</span>
-            </div>
-            <div style={{ padding: m("8px 12px", "4px 12px") }}>
-              {networth.isLoading ? (
-                <div style={{ padding: "12px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
-                  FETCHING...
-                </div>
-              ) : (
-                (nw?.breakdown.assets ?? []).map((a) => {
-                  const pct = nw && nw.total_assets > 0 ? (a.balance / nw.total_assets) * 100 : 0;
-                  return (
-                    <div key={a.account_id} style={{ marginBottom: m("10px", "6px") }}>
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          fontSize: m("13px", "12px"),
-                          marginBottom: "2px",
-                          ...(isMobile ? { gap: "10px", marginBottom: "4px" } : {}),
-                        }}
-                      >
-                        <span style={{ color: "var(--text-muted)", ...(isMobile ? { minWidth: 0, overflowWrap: "anywhere" } : {}) }}>{a.name}</span>
-                        <span style={{ color: "var(--text-primary)", ...(isMobile ? { whiteSpace: "nowrap", flexShrink: 0 } : {}) }}>{fmt(a.balance)}</span>
-                      </div>
-                      <div style={{ height: "5px", background: "var(--bar-track)", border: "1px solid var(--border-default)" }}>
-                        <div
-                          style={{
-                            height: "100%",
-                            width: `${pct}%`,
-                            background: a.type === "investment" ? "var(--amber)" : "var(--green)",
-                          }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          {/* Liabilities */}
-          <div>
-            <div
-              style={{
-                background: "var(--bg-panel)",
-                borderBottom: "1px solid var(--border-default)",
-                borderTop: "1px solid var(--border-default)",
-                padding: m("8px 12px", "5px 12px"),
-                fontSize: "11px",
-                letterSpacing: m("0.08em", "0.15em"),
-                color: "var(--text-muted)",
-                display: "flex",
-                justifyContent: "space-between",
-              }}
-            >
-              <span>LIABILITIES</span>
-              <span style={{ color: "var(--red)" }}>{nw ? fmt(nw.total_liabilities) : "—"}</span>
-            </div>
-            <div style={{ padding: m("8px 12px", "4px 12px") }}>
-              {networth.isLoading ? (
-                <div style={{ padding: "12px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
-                  FETCHING...
-                </div>
-              ) : (nw?.breakdown.liabilities ?? []).length === 0 ? (
-                <div style={{ padding: "12px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
-                  NO LIABILITIES
-                </div>
-              ) : (
-                (nw?.breakdown.liabilities ?? []).map((l) => {
-                  const pct =
-                    nw && nw.total_liabilities > 0
-                      ? (Math.abs(l.balance) / nw.total_liabilities) * 100
-                      : 0;
-                  return (
-                    <div key={l.account_id} style={{ marginBottom: m("10px", "6px") }}>
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          fontSize: m("13px", "12px"),
-                          marginBottom: "2px",
-                          ...(isMobile ? { gap: "10px", marginBottom: "4px" } : {}),
-                        }}
-                      >
-                        <span style={{ color: "var(--text-muted)", ...(isMobile ? { minWidth: 0, overflowWrap: "anywhere" } : {}) }}>{l.name}</span>
-                        <span style={{ color: "var(--red)", ...(isMobile ? { whiteSpace: "nowrap", flexShrink: 0 } : {}) }}>{fmt(Math.abs(l.balance))}</span>
-                      </div>
-                      <div style={{ height: "5px", background: "var(--bar-track)", border: "1px solid var(--border-default)" }}>
-                        <div style={{ height: "100%", width: `${pct}%`, background: "var(--red)" }} />
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
+        <div style={isMobile ? { width: "100%" } : undefined}>
+          <Segmented
+            full={isMobile}
+            value={periodKey}
+            onChange={(p) => setPeriod(p)}
+            options={PERIODS.map((p) => ({ value: p, label: PERIOD_LABELS[p] }))}
+          />
         </div>
       </div>
 
-      {/* Right side panel */}
-      <div
-        style={
-          isMobile
-            ? { width: "100%", borderTop: "1px solid var(--border-default)", marginTop: "8px" }
-            : { width: "200px", borderLeft: "1px solid var(--border-default)" }
-        }
-      >
-        <div
-          style={{
-            background: "var(--bg-panel)",
-            borderBottom: "1px solid var(--border-default)",
-            padding: m("8px 12px", "5px 12px"),
-            fontSize: "11px",
-            letterSpacing: m("0.08em", "0.15em"),
-            color: "var(--text-muted)",
-          }}
-        >
-          MILESTONES
+      {/* Chart */}
+      <div style={{ margin: m("0 -6px", "0 -4px") }}>
+        {history.isLoading ? (
+          <div style={{ height: chartHeight, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--muted)", fontSize: 13 }}>
+            Loading chart…
+          </div>
+        ) : history.isError ? (
+          <div style={{ height: chartHeight, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--neg)", fontSize: 13 }}>
+            Couldn't load chart data
+          </div>
+        ) : chartData.length > 0 ? (
+          <ResponsiveContainer width="100%" height={chartHeight}>
+            <AreaChart data={chartData} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+              <CartesianGrid stroke="var(--border)" vertical={false} />
+              <XAxis
+                dataKey="date"
+                tick={{ fill: "var(--muted)", fontSize: 12 }}
+                axisLine={false}
+                tickLine={false}
+                minTickGap={m(24, 16)}
+                tickMargin={8}
+              />
+              <YAxis
+                tick={{ fill: "var(--muted)", fontSize: 12 }}
+                axisLine={false}
+                tickLine={false}
+                tickFormatter={(v: number) => fmtAxis(v)}
+                allowDecimals={false}
+                width={m(44, 52)}
+                domain={["auto", "auto"]}
+              />
+              <Tooltip
+                cursor={{ stroke: "var(--border-strong)", strokeDasharray: "4 4" }}
+                content={<AnnotatedTooltip eventsByDate={annotationsOn ? eventsByDate : new Map()} />}
+              />
+              <Area
+                type="monotone"
+                dataKey="value"
+                stroke="var(--accent)"
+                strokeWidth={2.5}
+                fill="var(--accent-soft)"
+                fillOpacity={1}
+                dot={false}
+                activeDot={{ r: 4, fill: "var(--accent)", stroke: "var(--surface)", strokeWidth: 2 }}
+              />
+              {annotationsOn &&
+                chartEvents.map((ev, i) => (
+                  <ReferenceDot
+                    key={`${ev.dateKey}-${ev.type}-${i}`}
+                    x={ev.dateKey}
+                    y={ev.value}
+                    r={4}
+                    fill={EVENT_COLORS[ev.type]}
+                    stroke="var(--surface)"
+                    strokeWidth={2}
+                    isFront
+                  />
+                ))}
+            </AreaChart>
+          </ResponsiveContainer>
+        ) : (
+          <div style={{ height: chartHeight, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <EmptyState icon="trend" title="No history yet" body="Take a snapshot to start tracking your net worth over time." />
+          </div>
+        )}
+      </div>
+
+      {chartData.length === 1 && (
+        <span style={{ fontSize: 13, color: "var(--muted)" }}>
+          Only one snapshot in this period so far. The chart fills in as more snapshots are taken.
+        </span>
+      )}
+
+      {/* Annotation legend + toggle */}
+      {chartData.length > 0 && (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 14, flexWrap: "wrap", opacity: annotationsOn ? 1 : 0.45 }}>
+            {(Object.keys(EVENT_LABELS) as EventType[]).map((t) => (
+              <span key={t} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--muted)" }}>
+                <span style={{ width: 8, height: 8, borderRadius: 999, background: EVENT_COLORS[t] }} />
+                {EVENT_LABELS[t]}
+              </span>
+            ))}
+          </div>
+          <Chip active={annotationsOn} onClick={() => setAnnotationsOn((v) => !v)}>
+            Annotations {annotationsOn ? "on" : "off"}
+          </Chip>
         </div>
-        <div style={{ padding: "8px 12px" }}>
-          {milestones.isLoading ? (
-            <div style={{ padding: "8px 0", color: "var(--text-muted)", fontSize: "11px", textAlign: "center" }}>
-              FETCHING...
-            </div>
-          ) : milestones.data ? (
-            milestones.data.milestones.map((m) => {
-              const isNext = milestones.data!.next_milestone?.target === m.target;
+      )}
+
+      {/* Totals */}
+      <div style={{ display: "grid", gridTemplateColumns: m("1fr 1fr", "repeat(3, minmax(0, 1fr))"), gap: 10 }}>
+        <StatTile label="Assets" value={nw ? fmt(nw.total_assets) : "—"} />
+        <StatTile label="Liabilities" value={nw ? fmt(nw.total_liabilities) : "—"} tone="neg" />
+        {!isMobile && (
+          <StatTile
+            label="Change"
+            value={change !== null ? `${change >= 0 ? "+" : MINUS}${fmt(Math.abs(change))}` : "—"}
+            tone={change !== null && change > 0 ? "pos" : undefined}
+          />
+        )}
+      </div>
+    </Card>
+  );
+
+  // ── Breakdown ──
+  const assetsCard = (
+    <Card>
+      <SectionHeader
+        title="Assets"
+        action={<span style={{ fontSize: 15, fontWeight: 600, whiteSpace: "nowrap" }}>{nw ? fmt(nw.total_assets) : "—"}</span>}
+      />
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        {networth.isLoading
+          ? loadingText("Loading…")
+          : (nw?.breakdown.assets ?? []).map((a, i, arr) => {
+              const pct = nw && nw.total_assets > 0 ? (a.balance / nw.total_assets) * 100 : 0;
               return (
-                <div
-                  key={m.target}
-                  style={{
-                    marginBottom: "8px",
-                    padding: isNext ? "6px" : "0",
-                    border: isNext ? "1px solid var(--amber)" : "none",
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      fontSize: "11px",
-                      marginBottom: "3px",
-                      ...(isMobile ? { fontSize: "12px", gap: "10px" } : {}),
-                    }}
-                  >
-                    <span style={{ color: m.reached ? "#059669" : "var(--text-muted)" }}>
-                      {m.reached ? "✓ " : "  "}{m.label}
-                    </span>
-                    <span style={{ color: m.reached ? "var(--text-muted)" : "var(--text-primary)", fontSize: "10px", ...(isMobile ? { whiteSpace: "nowrap", fontSize: "11px" } : {}) }}>
-                      {m.reached && m.reached_date
-                        ? new Date(m.reached_date).toLocaleDateString("en-US", { month: "short", year: "numeric" })
-                        : isNext
-                        ? `${fmt(milestones.data!.next_milestone!.remaining)} to go`
-                        : `${m.progress_pct}%`}
-                    </span>
-                  </div>
-                  <div style={{ height: "5px", background: "var(--bar-track)", border: "1px solid var(--border-default)" }}>
-                    <div
-                      style={{
-                        height: "100%",
-                        width: `${m.progress_pct}%`,
-                        background: m.reached ? "#059669" : isNext ? "var(--amber)" : "var(--text-muted)",
-                        transition: "width 0.5s ease",
-                      }}
-                    />
+                <div key={a.account_id} style={{ borderBottom: i === arr.length - 1 ? "none" : "1px solid var(--border)", paddingBottom: 10 }}>
+                  <ListRow
+                    divider={false}
+                    leading={<Avatar text={initials(a.name)} />}
+                    title={a.name}
+                    subtitle={`${pct.toFixed(0)}% of assets`}
+                    value={fmt(a.balance)}
+                  />
+                  <div style={{ paddingLeft: 50 }}>
+                    <ProgressBar value={pct / 100} tone={a.type === "investment" ? "violet" : "accent"} height={4} />
                   </div>
                 </div>
               );
-            })
-          ) : (
-            <div style={{ padding: "8px 0", color: "var(--text-muted)", fontSize: "11px", textAlign: "center" }}>
-              NO DATA
-            </div>
-          )}
-        </div>
+            })}
+      </div>
+    </Card>
+  );
 
-        <div
-          style={{
-            background: "var(--bg-panel)",
-            borderBottom: "1px solid var(--border-default)",
-            borderTop: "1px solid var(--border-default)",
-            padding: m("8px 12px", "5px 12px"),
-            fontSize: "11px",
-            letterSpacing: m("0.08em", "0.15em"),
-            color: "var(--text-muted)",
-          }}
-        >
-          SNAPSHOTS
-        </div>
-        <div style={{ padding: "4px 12px" }}>
-          {history.isLoading ? (
-            <div style={{ padding: "8px 0", color: "var(--text-muted)", fontSize: "11px", textAlign: "center" }}>
-              FETCHING...
-            </div>
-          ) : (history.data ?? []).length === 0 ? (
-            <div style={{ padding: "8px 0", color: "var(--text-muted)", fontSize: "11px", textAlign: "center" }}>
-              NO SNAPSHOTS YET
-            </div>
-          ) : (
-            (history.data ?? []).slice(-5).reverse().map((s) => (
+  const liabilitiesList = nw?.breakdown.liabilities ?? [];
+  const liabilitiesCard = (
+    <Card>
+      <SectionHeader
+        title="Liabilities"
+        action={
+          <span style={{ fontSize: 15, fontWeight: 600, whiteSpace: "nowrap", color: "var(--neg)" }}>
+            {nw ? fmt(nw.total_liabilities) : "—"}
+          </span>
+        }
+      />
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        {networth.isLoading ? (
+          loadingText("Loading…")
+        ) : liabilitiesList.length === 0 ? (
+          loadingText("No liabilities")
+        ) : (
+          liabilitiesList.map((l, i) => {
+            const pct = nw && nw.total_liabilities > 0 ? (Math.abs(l.balance) / nw.total_liabilities) * 100 : 0;
+            return (
+              <div key={l.account_id} style={{ borderBottom: i === liabilitiesList.length - 1 ? "none" : "1px solid var(--border)", paddingBottom: 10 }}>
+                <ListRow
+                  divider={false}
+                  leading={<Avatar text={initials(l.name)} />}
+                  title={l.name}
+                  subtitle={`${pct.toFixed(0)}% of liabilities`}
+                  value={fmt(Math.abs(l.balance))}
+                  valueColor="var(--neg)"
+                />
+                <div style={{ paddingLeft: 50 }}>
+                  <ProgressBar value={pct / 100} tone="neg" height={4} />
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </Card>
+  );
+
+  // ── Milestones ──
+  const milestonesCard = (
+    <Card>
+      <SectionHeader title="Milestones" icon="target" />
+      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        {milestones.isLoading ? (
+          loadingText("Loading…")
+        ) : milestones.data ? (
+          milestones.data.milestones.map((ms) => {
+            const isNext = milestones.data!.next_milestone?.target === ms.target;
+            return (
               <div
-                key={s.id}
+                key={ms.target}
                 style={{
                   display: "flex",
-                  justifyContent: "space-between",
-                  fontSize: m("12px", "11px"),
-                  padding: m("8px 0", "3px 0"),
-                  borderBottom: "1px solid var(--border-subtle)",
+                  flexDirection: "column",
+                  gap: 6,
+                  ...(isNext
+                    ? { padding: 12, margin: "0 -4px", borderRadius: "var(--radius-md)", background: "var(--accent-soft)" }
+                    : {}),
                 }}
               >
-                <span style={{ color: "var(--text-muted)" }}>
-                  {new Date(s.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-                </span>
-                <span style={{ color: "var(--text-primary)" }}>{fmt(s.net_worth)}</span>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 500, minWidth: 0 }}>
+                    {ms.reached && (
+                      <span style={{ color: "var(--pos)", display: "flex" }}>
+                        <Icon name="check" size={15} />
+                      </span>
+                    )}
+                    {ms.label}
+                    {isNext && <Badge tone="accent">Next</Badge>}
+                  </span>
+                  <span style={{ fontSize: 13, whiteSpace: "nowrap", color: ms.reached ? "var(--muted)" : "var(--text)", fontWeight: ms.reached ? 400 : 500 }}>
+                    {ms.reached && ms.reached_date
+                      ? new Date(ms.reached_date).toLocaleDateString("en-US", { month: "short", year: "numeric" })
+                      : isNext
+                      ? `${fmt(milestones.data!.next_milestone!.remaining)} to go`
+                      : `${ms.progress_pct}%`}
+                  </span>
+                </div>
+                <ProgressBar value={ms.progress_pct / 100} tone={ms.reached ? "pos" : isNext ? "accent" : "neutral"} />
               </div>
-            ))
-          )}
-        </div>
+            );
+          })
+        ) : (
+          loadingText("No data")
+        )}
+      </div>
+    </Card>
+  );
 
-        <div style={{ padding: "8px 12px" }}>
-          <button
-            onClick={() => snapshot.mutate()}
-            disabled={snapshot.isPending}
-            style={{
-              width: "100%",
-              fontSize: "11px",
-              letterSpacing: m("0.08em", "0.1em"),
-              padding: "5px 0",
-              ...(isMobile ? { minHeight: "44px" } : {}),
-              color: "var(--green)",
-              border: "1px solid var(--border-active)",
-              background: "transparent",
-              cursor: "pointer",
-            }}
-          >
-            {snapshot.isPending ? "TAKING..." : "▶ TAKE SNAPSHOT NOW"}
-          </button>
-          {snapshotMsg && (
-            <div style={{ fontSize: "11px", color: "var(--green)", textAlign: "center", marginTop: "4px" }}>
-              {snapshotMsg}
-            </div>
-          )}
-          {snapshot.isError && (
-            <div style={{ fontSize: "11px", color: "var(--red)", textAlign: "center", marginTop: "4px" }}>
-              ERROR: FAILED TO TAKE SNAPSHOT
-            </div>
-          )}
+  // ── Snapshots ──
+  const snapshotsCard = (
+    <Card>
+      <SectionHeader title="Snapshots" icon="calendar" />
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        {history.isLoading ? (
+          loadingText("Loading…")
+        ) : (history.data ?? []).length === 0 ? (
+          loadingText("No snapshots yet")
+        ) : (
+          (history.data ?? [])
+            .slice(-5)
+            .reverse()
+            .map((s, i, arr) => (
+              <ListRow
+                key={s.id}
+                minHeight={m(48, 40)}
+                divider={i !== arr.length - 1}
+                title={
+                  <span style={{ fontWeight: 400, color: "var(--muted)" }}>
+                    {new Date(s.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                  </span>
+                }
+                value={fmt(s.net_worth)}
+              />
+            ))
+        )}
+      </div>
+      <Button
+        variant="primary"
+        icon="plus"
+        full
+        size={m("lg", "md")}
+        onClick={() => snapshot.mutate()}
+        disabled={snapshot.isPending}
+      >
+        {snapshot.isPending ? "Taking snapshot…" : "Take snapshot"}
+      </Button>
+      {snapshotMsg && (
+        <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, fontSize: 13, color: "var(--pos)" }}>
+          <Icon name="check" size={15} /> {snapshotMsg}
+        </span>
+      )}
+      {snapshot.isError && (
+        <span style={{ fontSize: 13, color: "var(--neg)", textAlign: "center" }}>Couldn't take snapshot</span>
+      )}
+    </Card>
+  );
+
+  if (!isMobile && !wide) {
+    // Narrow desktop: one main column, side cards in a 2-up row below
+    return (
+      <Page>
+        <PageHeader title="Net worth" subtitle="Everything you own minus everything you owe" />
+        {hero}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18, alignItems: "start" }}>
+          {assetsCard}
+          {liabilitiesCard}
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18, alignItems: "start" }}>
+          {milestonesCard}
+          {snapshotsCard}
+        </div>
+      </Page>
+    );
+  }
+
+  return (
+    <Page>
+      <PageHeader title="Net worth" subtitle="Everything you own minus everything you owe" />
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: m("1fr", "minmax(0, 1fr) 320px"),
+          gap: m(16, 18),
+          alignItems: "start",
+        }}
+      >
+        <div style={{ display: "flex", flexDirection: "column", gap: m(16, 18), minWidth: 0 }}>
+          {hero}
+          <div style={{ display: "grid", gridTemplateColumns: m("1fr", "1fr 1fr"), gap: m(16, 18), alignItems: "start" }}>
+            {assetsCard}
+            {liabilitiesCard}
+          </div>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: m(16, 18), minWidth: 0 }}>
+          {milestonesCard}
+          {snapshotsCard}
         </div>
       </div>
-    </div>
+    </Page>
   );
 }

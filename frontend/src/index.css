@@ -2,183 +2,238 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ── Design tokens — "Modern Fintech" ───────────────────────────────────
+   Use these in new code. Dark is the default; light overrides below.     */
 :root {
-  /* Backgrounds */
-  --bg-page: #000000;
-  --bg-surface: #030303;
-  --bg-brand: #050505;
-  --bg-panel: #030303;
-  --bg-active: #050f05;
-  --bg-hover: #030803;
-  --bg-ai: #020502;
-  --bg-ai-head: #030803;
-  --bg-ai-msg: #030300;
-  --bg-ai-selected: #050500;
-  --bg-ai-hover: #030500;
-  --bg-amber: #0a0800;
-  --bg-danger: #0a0505;
-  --bg-dropdown: #0a0a0a;
-  --bg-plaid-badge: #020802;
-  --bg-sync: #020802;
-  --bg-card: #020502;
-  --bar-track: #080f08;
+  --bg: #0B0D12;
+  --surface: #141821;
+  --surface-2: #1C2130;
+  --surface-3: #252B3B;
+  --border: #252B38;
+  --border-strong: #343B4C;
 
-  /* Borders */
-  --border-default: #0f1f0f;
-  --border-subtle: #080f08;
-  --border-brand: #1a2a1a;
-  --border-active: #1a3a1a;
-  --border-ai: #1a1200;
-  --border-amber: #2a2000;
-  --border-red: #3a1a1a;
+  --text: #F2F4F8;
+  --muted: #A1AABB;
+  --faint: #7D879A;
 
-  /* Text */
-  --text-primary: #e8f0e8;
-  --text-muted: #4a6a4a;
-  --text-ghost: #3a5a3a;
-  --text-white: #ffffff;
-  --text-disabled: #2a3a2a;
+  --accent: #6E8BFF;
+  --accent-hover: #8AA1FF;
+  --accent-soft: rgba(110, 139, 255, 0.16);
+  --on-accent: #FFFFFF;
 
-  /* Accent colors (unchanged between themes) */
-  --green: #059669;
-  --green-dark: #047857;
-  --red: #cc3333;
-  --red-dark: #991b1b;
-  --amber: #d4a010;
-  --amber-dark: #7a6020;
-  --amber-nav: #ffaa00;
-  --amber-disabled: #4a3a00;
-  --blue: #3d7ab8;
-  --green-deep: #0a3a1a;
-  --amber-deep: #3a3000;
-  --red-deep: #3a0a0a;
+  --pos: #4ADE9A;
+  --pos-soft: rgba(74, 222, 154, 0.14);
+  --neg: #FF7A7A;
+  --neg-soft: rgba(255, 122, 122, 0.14);
+  --warn: #F5B84B;
+  --warn-soft: rgba(245, 184, 75, 0.14);
+  --info: #5CC8F2;
+  --info-soft: rgba(92, 200, 242, 0.14);
+  --violet: #B79CFF;
+  --violet-soft: rgba(183, 156, 255, 0.14);
+  --pink: #FF8FC2;
+  --pink-soft: rgba(255, 143, 194, 0.14);
 
-  /* Category backgrounds */
-  --cat-housing-bg: #0d0514;
-  --cat-housing-border: #2a1040;
-  --cat-food-bg: #0f0800;
-  --cat-food-border: #3a2000;
-  --cat-transport-bg: #030814;
-  --cat-transport-border: #0a1a3a;
-  --cat-health-bg: #0f0305;
-  --cat-health-border: #3a0a14;
-  --cat-travel-bg: #030a0f;
-  --cat-travel-border: #0a2030;
-  --cat-neutral-bg: #050805;
-  --cat-fees-bg: #0f0303;
-  --cat-fees-border: #3a0a0a;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --radius-pill: 999px;
 
-  /* Category text accents (unchanged) */
-  --cat-housing-text: #7c3aed;
-  --cat-food-text: #d97706;
-  --cat-shopping-text: #9333ea;
-  --cat-health-text: #e11d48;
-  --cat-travel-text: #0891b2;
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --overlay: rgba(5, 7, 12, 0.6);
+
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  color-scheme: dark;
 }
 
 [data-theme="light"] {
-  /* Backgrounds */
-  --bg-page: #f5f5f0;
-  --bg-surface: #ebebe5;
-  --bg-brand: #e8e8e2;
-  --bg-panel: #dde8dd;
-  --bg-active: #d0e4d0;
-  --bg-hover: #d8e8d8;
-  --bg-ai: #e8f0e8;
-  --bg-ai-head: #dde8dd;
-  --bg-ai-msg: #f0f0e8;
-  --bg-ai-selected: #f0f0d8;
-  --bg-ai-hover: #f0f0e0;
-  --bg-amber: #f5f0e0;
-  --bg-danger: #f8e8e8;
-  --bg-dropdown: #e8e8e2;
-  --bg-plaid-badge: #e0f0e0;
-  --bg-sync: #e0f0e0;
-  --bg-card: #f0f0ea;
-  --bar-track: #d0dcd0;
+  --bg: #F4F6FA;
+  --surface: #FFFFFF;
+  --surface-2: #F0F2F7;
+  --surface-3: #E6EAF2;
+  --border: #E3E7EF;
+  --border-strong: #CDD3DF;
 
-  /* Borders */
-  --border-default: #c8d4c8;
-  --border-subtle: #d8e4d8;
-  --border-brand: #b0c0b0;
-  --border-active: #90b490;
-  --border-ai: #c8c0a0;
-  --border-amber: #c0b080;
-  --border-red: #d0a0a0;
+  --text: #0D1220;
+  --muted: #596377;
+  --faint: #6B7487;
 
-  /* Deep accent borders (calendar) */
-  --green-deep: #a0d0a0;
-  --amber-deep: #d0c080;
-  --red-deep: #d0a0a0;
+  --accent: #3A5BFF;
+  --accent-hover: #2445E6;
+  --accent-soft: rgba(58, 91, 255, 0.10);
+  --on-accent: #FFFFFF;
 
-  /* Text */
-  --text-primary: #0a1a0a;
-  --text-muted: #4a6a4a;
-  --text-ghost: #5a7a5a;
-  --text-white: #ffffff;
-  --text-disabled: #a0b0a0;
+  --pos: #0B7F49;
+  --pos-soft: rgba(11, 127, 73, 0.10);
+  --neg: #C8312E;
+  --neg-soft: rgba(200, 49, 46, 0.09);
+  --warn: #9A5B00;
+  --warn-soft: rgba(196, 122, 0, 0.12);
+  --info: #0A6E9C;
+  --info-soft: rgba(10, 110, 156, 0.10);
+  --violet: #6A3FD6;
+  --violet-soft: rgba(106, 63, 214, 0.10);
+  --pink: #B5306F;
+  --pink-soft: rgba(181, 48, 111, 0.09);
 
-  /* Category backgrounds */
-  --cat-housing-bg: #f0e8f5;
-  --cat-housing-border: #b090c8;
-  --cat-food-bg: #f5f0e0;
-  --cat-food-border: #c8b080;
-  --cat-transport-bg: #e8f0f8;
-  --cat-transport-border: #90a8c8;
-  --cat-health-bg: #f8e8f0;
-  --cat-health-border: #c890a0;
-  --cat-travel-bg: #e8f0f5;
-  --cat-travel-border: #90b0c0;
-  --cat-neutral-bg: #e8f0e8;
-  --cat-fees-bg: #f8e8e8;
-  --cat-fees-border: #c89090;
+  --shadow-pop: 0 12px 32px rgba(13, 18, 32, 0.14);
+  --overlay: rgba(13, 18, 32, 0.35);
+
+  color-scheme: light;
 }
 
+/* ── Legacy aliases ─────────────────────────────────────────────────────
+   Older components still reference the terminal-era names. They now map
+   onto the tokens above so everything follows the theme. Prefer the new
+   names in new code.                                                     */
+:root, [data-theme="light"] {
+  --bg-page: var(--bg);
+  --bg-surface: var(--surface);
+  --bg-brand: var(--surface);
+  --bg-panel: var(--surface);
+  --bg-card: var(--surface);
+  --bg-active: var(--accent-soft);
+  --bg-hover: var(--surface-2);
+  --bg-ai: var(--surface);
+  --bg-ai-head: var(--surface);
+  --bg-ai-msg: var(--surface-2);
+  --bg-ai-selected: var(--accent-soft);
+  --bg-ai-hover: var(--surface-2);
+  --bg-amber: var(--warn-soft);
+  --bg-danger: var(--neg-soft);
+  --bg-dropdown: var(--surface-2);
+  --bg-plaid-badge: var(--pos-soft);
+  --bg-sync: var(--pos-soft);
+  --bar-track: var(--surface-2);
+
+  --border-default: var(--border);
+  --border-subtle: var(--border);
+  --border-brand: var(--border-strong);
+  --border-active: var(--accent);
+  --border-ai: var(--border);
+  --border-amber: var(--warn-soft);
+  --border-red: var(--neg-soft);
+
+  --text-primary: var(--text);
+  --text-muted: var(--muted);
+  --text-ghost: var(--faint);
+  --text-white: #FFFFFF;
+  --text-disabled: var(--faint);
+
+  --green: var(--pos);
+  --green-dark: var(--pos);
+  --red: var(--neg);
+  --red-dark: var(--neg);
+  --amber: var(--warn);
+  --amber-dark: var(--warn);
+  --amber-nav: var(--accent);
+  --amber-disabled: var(--faint);
+  --blue: var(--accent);
+  --green-deep: var(--pos-soft);
+  --amber-deep: var(--warn-soft);
+  --red-deep: var(--neg-soft);
+
+  --cat-housing-bg: var(--violet-soft);
+  --cat-housing-border: transparent;
+  --cat-housing-text: var(--violet);
+  --cat-food-bg: var(--warn-soft);
+  --cat-food-border: transparent;
+  --cat-food-text: var(--warn);
+  --cat-shopping-text: var(--pink);
+  --cat-transport-bg: var(--accent-soft);
+  --cat-transport-border: transparent;
+  --cat-health-bg: var(--pink-soft);
+  --cat-health-border: transparent;
+  --cat-health-text: var(--pink);
+  --cat-travel-bg: var(--info-soft);
+  --cat-travel-border: transparent;
+  --cat-travel-text: var(--info);
+  --cat-neutral-bg: var(--surface-2);
+  --cat-fees-bg: var(--neg-soft);
+  --cat-fees-border: transparent;
+}
+
+/* ── Base ───────────────────────────────────────────────────────────── */
 * {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
-  font-family: 'Courier New', monospace;
-  font-weight: 800;
-  border-radius: 0;
 }
 
 html, body, #root {
   height: 100%;
-  background: var(--bg-page);
-  color: var(--text-primary);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 input, textarea, select, button {
-  font-family: 'Courier New', monospace;
-  font-weight: 800;
-  border-radius: 0;
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+input::placeholder, textarea::placeholder {
+  color: var(--faint);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input:focus-visible, textarea:focus-visible, select:focus-visible {
   outline: none;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+a {
+  color: var(--accent);
 }
 
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--bg-page);
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--border-default);
+  background: var(--border-strong);
+  border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--border-brand);
+  background: var(--faint);
 }
 
 /* Recharts theme overrides */
 .recharts-cartesian-grid-horizontal line,
 .recharts-cartesian-grid-vertical line {
-  stroke: var(--border-subtle) !important;
+  stroke: var(--border) !important;
+}
+
+.recharts-text {
+  fill: var(--muted);
+  font-size: 12px;
+}
+
+/* Hide scrollbars on horizontal chip rows */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* ── Mobile ─────────────────────────────────────────────────────────── */

@@ -1,12 +1,13 @@
 import {
-  LineChart,
-  Line,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
+  CartesianGrid,
   ResponsiveContainer,
   Tooltip,
 } from "recharts";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useNetworthCurrent, useNetworthHistory, useWealthScore } from "../hooks/useNetworth";
 import { useTransactions, useTransactionSummary, useRecurringSummary, useUpcomingPayments } from "../hooks/useTransactions";
 import { useGoals } from "../hooks/useGoals";
@@ -17,7 +18,27 @@ import ConnectAccount from "../components/ConnectAccount";
 import { useNavigate } from "react-router-dom";
 import type { WeeklyDigest } from "../services/api";
 import { getMonthRange } from "../lib/format";
-import { useResponsive } from "../hooks/useIsMobile";
+import { getCategoryStyle } from "../lib/categories";
+import { useMinWidth, useResponsive } from "../hooks/useIsMobile";
+import {
+  Page,
+  PageHeader,
+  Card,
+  SectionHeader,
+  LinkButton,
+  Stat,
+  StatTile,
+  ListRow,
+  Avatar,
+  Badge,
+  ProgressBar,
+  Button,
+  Chip,
+  TextInput,
+  Modal,
+  type Tone,
+} from "../components/ui";
+import { Icon } from "../components/icons";
 
 // ── Helpers ────────────────────────────────────────────────────────
 
@@ -42,59 +63,95 @@ const fmtCompact = (n: number) =>
     style: "currency",
     currency: "USD",
     minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
+    maximumFractionDigits: 1,
     notation: "compact",
   }).format(n);
 
-// ── Panel Header ───────────────────────────────────────────────────
+/** Signed money: "+$12" / "−$12" (real minus sign). */
+const signed = (n: number, f: (v: number) => string = fmt) => `${n >= 0 ? "+" : "−"}${f(Math.abs(n))}`;
 
-function PanelHeader({
-  title,
-  right,
-  rightColor,
-}: {
-  title: string;
-  right?: string;
-  rightColor?: string;
-}) {
-  const { isMobile, m } = useResponsive();
-  return (
-    <div
-      style={{
-        background: "var(--bg-panel)",
-        borderBottom: "1px solid var(--border-default)",
-        padding: m("8px 12px", "5px 12px"),
-        fontSize: "11px",
-        letterSpacing: m("0.06em", "0.15em"),
-        color: "var(--text-muted)",
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        ...(isMobile ? { flexWrap: "wrap" as const, gap: "2px 12px" } : {}),
-      }}
-    >
-      <span>{title}</span>
-      {right && <span style={{ color: rightColor || "var(--green)" }}>{right}</span>}
-    </div>
-  );
-}
+/** "SUBSCRIPTIONS" / "on_track" → "Subscriptions" / "On track". */
+const sentence = (s: string) => {
+  const t = s.replace(/_/g, " ").toLowerCase();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+
+const initials = (name: string) =>
+  name
+    .replace(/[^A-Za-z0-9 ]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("") || "?";
+
+const greeting = () => {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+};
+
+const scoreTone = (score: number): Tone => (score >= 75 ? "pos" : score >= 50 ? "warn" : "neg");
+
+const UPCOMING_LIMIT = 6;
+
+const ADVISOR_SUGGESTIONS = [
+  "How am I doing this month?",
+  "Where can I cut spending?",
+  "Am I on track for my goals?",
+];
+
+const tooltipStyle = {
+  backgroundColor: "var(--surface)",
+  border: "1px solid var(--border)",
+  borderRadius: 12,
+  fontSize: 12,
+  color: "var(--text)",
+  boxShadow: "var(--shadow-pop)",
+};
 
 function SectionLoading({ label }: { label: string }) {
   return (
-    <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
-      FETCHING {label}...
+    <div style={{ padding: "20px 0", color: "var(--muted)", fontSize: 13, textAlign: "center" }}>
+      Loading {label}…
     </div>
   );
 }
 
 function SectionError({ label }: { label: string }) {
   return (
-    <div style={{ padding: "20px 0", color: "var(--red)", fontSize: "12px", textAlign: "center" }}>
-      ERROR: FAILED TO LOAD {label}
+    <div style={{ padding: "20px 0", color: "var(--neg)", fontSize: 13, textAlign: "center" }}>
+      Couldn&apos;t load {label}
     </div>
   );
 }
 
+function Muted({ children }: { children: ReactNode }) {
+  return <div style={{ padding: "16px 0", color: "var(--muted)", fontSize: 13, textAlign: "center" }}>{children}</div>;
+}
+
+function CategoryPill({ category }: { category: string }) {
+  const c = getCategoryStyle(category);
+  return (
+    <span
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        height: 20,
+        padding: "0 8px",
+        borderRadius: 999,
+        background: c.bg,
+        color: c.text,
+        fontSize: 12,
+        fontWeight: 500,
+        whiteSpace: "nowrap",
+      }}
+    >
+      {sentence(category)}
+    </span>
+  );
+}
+
+/** True when the viewport is at least `px` wide (for the in-between desktop widths). */
 // ── Main Dashboard ─────────────────────────────────────────────────
 
 export default function Dashboard() {
@@ -102,6 +159,8 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const { isMobile, m } = useResponsive();
   const [advisorQ, setAdvisorQ] = useState("");
+  const wide = useMinWidth(1280);
+  const kpi4 = useMinWidth(1100);
 
   const networth = useNetworthCurrent();
   const history = useNetworthHistory("30d");
@@ -122,6 +181,7 @@ export default function Dashboard() {
 
   const nw = networth.data;
   const cf = cashFlow.data;
+  const cashFlowValue = cf ? cf.total_income - cf.total_spending : null;
   const networthChange =
     history.data && history.data.length >= 2
       ? history.data[history.data.length - 1].net_worth - history.data[0].net_worth
@@ -139,859 +199,761 @@ export default function Dashboard() {
 
   const hasAccounts = nw && (nw.breakdown.assets.length > 0 || nw.breakdown.liabilities.length > 0);
 
+  const todayLabel = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+
+  const askAdvisor = (q: string) => {
+    const t = q.trim();
+    if (!t) return;
+    navigate(`/advisor?q=${encodeURIComponent(t)}`);
+    setAdvisorQ("");
+  };
+
   // Empty state: no accounts
   if (networth.isSuccess && !hasAccounts) {
     return (
-      <div style={{ padding: "60px 16px", textAlign: "center" }}>
-        <ConnectAccount variant="cta" />
-      </div>
+      <Page>
+        <PageHeader title={greeting()} subtitle={todayLabel} />
+        <Card padding={m(16, 24)}>
+          <ConnectAccount variant="cta" />
+        </Card>
+      </Page>
     );
   }
 
-  // ── Sections (shared by desktop columns and mobile stack) ──
-  const chartSection = (
-    <>
-      <PanelHeader title="NET WORTH // 30D TREND" right={nw ? fmt(nw.net_worth) : ""} />
-      <div style={{ padding: "8px 0" }}>
-        {history.isLoading ? (
-          <SectionLoading label="CHART DATA" />
-        ) : history.isError ? (
-          <SectionError label="CHART DATA" />
-        ) : chartData.length > 0 ? (
-          <ResponsiveContainer width="100%" height={m(200, 160)}>
-            <LineChart data={chartData}>
-              <XAxis
-                dataKey="date"
-                tick={{ fill: "var(--text-muted)", fontSize: m(11, 12) }}
-                axisLine={false}
-                tickLine={false}
-                {...(isMobile ? { minTickGap: 24 } : {})}
-              />
-              <YAxis
-                tick={{ fill: "var(--text-muted)", fontSize: 12 }}
-                axisLine={false}
-                tickLine={false}
-                tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
-                width={50}
-              />
-              <Tooltip
-                cursor={{ stroke: "var(--border-default)", strokeDasharray: "4 4" }}
-                contentStyle={{
-                  backgroundColor: "var(--bg-dropdown)",
-                  border: "1px solid var(--border-default)",
-                  fontSize: "11px",
-                }}
-                labelStyle={{ color: "var(--text-muted)" }}
-                formatter={(value: number) => [
-                  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value),
-                  "NET WORTH",
-                ]}
-              />
-              <Line
+  const loadingValue = "…";
+
+  // ── Net worth hero (phone) ──
+  const changePill =
+    networthChange !== null ? (
+      <Badge tone={networthChange >= 0 ? "pos" : "neg"}>
+        {networthChange >= 0 && <Icon name="trend" size={13} />}
+        {signed(networthChange)} · 30 days
+      </Badge>
+    ) : (
+      <Badge>30 days</Badge>
+    );
+
+  const heroCard = (
+    <Card padding={18} style={{ gap: 14 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <span style={{ fontSize: 14, color: "var(--muted)", fontWeight: 500 }}>Net worth</span>
+        {networth.isError ? (
+          <span style={{ color: "var(--neg)", fontSize: 14 }}>Couldn&apos;t load net worth</span>
+        ) : (
+          <span style={{ fontSize: 44, fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.05, whiteSpace: "nowrap" }}>
+            {networth.isLoading ? loadingValue : nw ? fmt(nw.net_worth) : "—"}
+          </span>
+        )}
+        <div>{changePill}</div>
+      </div>
+      {chartData.length > 1 && (
+        <div style={{ height: 56, margin: "0 -4px" }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={chartData} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
+              <Area
                 type="monotone"
                 dataKey="value"
-                stroke="var(--green)"
-                strokeWidth={1.5}
+                stroke="var(--accent)"
+                strokeWidth={2}
+                fill="var(--accent-soft)"
+                fillOpacity={1}
                 dot={false}
-                activeDot={{ r: 2.5, fill: "var(--green)" }}
+                isAnimationActive={false}
               />
-            </LineChart>
+            </AreaChart>
           </ResponsiveContainer>
-        ) : (
-          <div
-            style={{
-              height: "160px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "var(--text-muted)",
-              fontSize: "12px",
-            }}
-          >
-            NO HISTORY DATA
-          </div>
-        )}
+        </div>
+      )}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+        <StatTile
+          label="Assets"
+          value={networth.isLoading ? loadingValue : nw ? fmtCompact(nw.total_assets) : "—"}
+          style={{ overflow: "hidden" }}
+        />
+        <StatTile
+          label="Liabilities"
+          tone="neg"
+          value={networth.isLoading ? loadingValue : nw ? fmtCompact(nw.total_liabilities) : "—"}
+          style={{ overflow: "hidden" }}
+        />
+        <StatTile
+          label="Cash flow"
+          tone={cashFlowValue !== null && cashFlowValue > 0 ? "pos" : undefined}
+          value={
+            cashFlow.isError ? "Error" : cashFlow.isLoading ? loadingValue : cashFlowValue !== null ? signed(cashFlowValue, fmtCompact) : "—"
+          }
+          sub="MTD"
+          style={{ overflow: "hidden" }}
+        />
       </div>
-    </>
+    </Card>
   );
 
-  const accountsSection = (
-    <>
-      {/* Accounts breakdown */}
-      <PanelHeader
-        title="ACCOUNTS"
-        right={nw ? `${nw.breakdown.assets.length + nw.breakdown.liabilities.length} LINKED` : ""}
+  // ── KPI row (desktop) ──
+  const kpiRow = (
+    <div style={{ display: "grid", gridTemplateColumns: `repeat(${kpi4 ? 4 : 2}, minmax(0, 1fr))`, gap: 16 }}>
+      <KpiCard
+        label="Net worth"
+        value={networth.isLoading ? loadingValue : nw ? fmt(nw.net_worth) : "—"}
+        isError={networth.isError}
+        sub={changePill}
+      />
+      <KpiCard
+        label="Total assets"
+        value={networth.isLoading ? loadingValue : nw ? fmt(nw.total_assets) : "—"}
+        isError={networth.isError}
+        sub={<span style={{ fontSize: 12, color: "var(--muted)" }}>{nw ? `${nw.breakdown.assets.length} accounts` : ""}</span>}
+      />
+      <KpiCard
+        label="Liabilities"
+        tone="neg"
+        value={networth.isLoading ? loadingValue : nw ? fmt(nw.total_liabilities) : "—"}
+        isError={networth.isError}
+        sub={<span style={{ fontSize: 12, color: "var(--muted)" }}>{nw ? `${nw.breakdown.liabilities.length} accounts` : ""}</span>}
+      />
+      <KpiCard
+        label="Cash flow"
+        tone={cashFlowValue !== null && cashFlowValue > 0 ? "pos" : undefined}
+        value={cashFlow.isLoading ? loadingValue : cashFlowValue !== null ? signed(cashFlowValue) : "—"}
+        isError={cashFlow.isError}
+        sub={
+          cf ? (
+            <span style={{ fontSize: 12, color: "var(--muted)" }}>
+              MTD · {fmt(cf.total_income)} in · {fmt(cf.total_spending)} out
+            </span>
+          ) : (
+            <span style={{ fontSize: 12, color: "var(--muted)" }}>MTD</span>
+          )
+        }
+      />
+    </div>
+  );
+
+  // ── Net worth trend chart ──
+  const chartCard = (
+    <Card style={{ gap: 14 }}>
+      <SectionHeader
+        title="Net worth"
+        subtitle="Last 30 days"
+        action={nw ? <span style={{ fontSize: 15, fontWeight: 600, whiteSpace: "nowrap" }}>{fmt(nw.net_worth)}</span> : undefined}
+      />
+      {history.isLoading ? (
+        <SectionLoading label="chart data" />
+      ) : history.isError ? (
+        <SectionError label="chart data" />
+      ) : chartData.length > 0 ? (
+        <ResponsiveContainer width="100%" height={m(200, 260)}>
+          <AreaChart data={chartData} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
+            <CartesianGrid stroke="var(--border)" vertical={false} />
+            <XAxis
+              dataKey="date"
+              tick={{ fill: "var(--muted)", fontSize: 12 }}
+              axisLine={false}
+              tickLine={false}
+              minTickGap={m(24, 16)}
+            />
+            <YAxis
+              tick={{ fill: "var(--muted)", fontSize: 12 }}
+              axisLine={false}
+              tickLine={false}
+              tickFormatter={(v: number) => fmtCompact(v)}
+              width={56}
+              domain={["auto", "auto"]}
+            />
+            <Tooltip
+              cursor={{ stroke: "var(--border-strong)", strokeDasharray: "4 4" }}
+              contentStyle={tooltipStyle}
+              labelStyle={{ color: "var(--muted)" }}
+              itemStyle={{ color: "var(--text)" }}
+              formatter={(value: number) => [fmt(value), "Net worth"]}
+            />
+            <Area
+              type="monotone"
+              dataKey="value"
+              stroke="var(--accent)"
+              strokeWidth={2.5}
+              fill="var(--accent-soft)"
+              fillOpacity={1}
+              dot={false}
+              activeDot={{ r: 4, fill: "var(--accent)", stroke: "var(--surface)", strokeWidth: 2 }}
+            />
+          </AreaChart>
+        </ResponsiveContainer>
+      ) : (
+        <Muted>No history data yet</Muted>
+      )}
+    </Card>
+  );
+
+  // ── Accounts ──
+  const allAccounts = nw
+    ? [
+        ...nw.breakdown.assets.map((a) => ({ ...a, kind: "asset" as const, total: nw.total_assets })),
+        ...nw.breakdown.liabilities.map((l) => ({ ...l, kind: "liability" as const, total: nw.total_liabilities })),
+      ].sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance))
+    : [];
+  const topAccounts = allAccounts.slice(0, 5);
+
+  const accountsCard = (
+    <Card style={{ gap: 4 }}>
+      <SectionHeader
+        title="Accounts"
+        subtitle={nw ? `${allAccounts.length} linked` : undefined}
+        action={<LinkButton onClick={() => navigate("/accounts")}>See all</LinkButton>}
       />
       {networth.isLoading ? (
-        <SectionLoading label="ACCOUNTS" />
+        <SectionLoading label="accounts" />
       ) : networth.isError ? (
-        <SectionError label="ACCOUNTS" />
-      ) : nw ? (
-        <div style={{ padding: m("8px 12px", "4px 12px") }}>
-          {nw.breakdown.assets.map((a) => (
-            <AccountRow key={a.account_id} name={a.name} balance={a.balance} type="asset" total={nw.total_assets} />
-          ))}
-          {nw.breakdown.liabilities.map((l) => (
-            <AccountRow key={l.account_id} name={l.name} balance={l.balance} type="liability" total={nw.total_liabilities} />
-          ))}
+        <SectionError label="accounts" />
+      ) : (
+        <div>
+          {topAccounts.map((a, i) => {
+            const pct = a.total > 0 ? Math.min((Math.abs(a.balance) / a.total) * 100, 100) : 0;
+            return (
+              <ListRow
+                key={`${a.kind}-${a.account_id}`}
+                leading={<Avatar text={initials(a.name)} />}
+                title={a.name}
+                subtitle={`${a.type ? sentence(a.type) : a.kind === "asset" ? "Asset" : "Liability"} · ${pct.toFixed(0)}% of ${
+                  a.kind === "asset" ? "assets" : "liabilities"
+                }`}
+                value={fmt(Math.abs(a.balance))}
+                valueColor={a.kind === "liability" ? "var(--neg)" : undefined}
+                divider={i < topAccounts.length - 1}
+              />
+            );
+          })}
+          {allAccounts.length > topAccounts.length && (
+            <div style={{ paddingTop: 8, fontSize: 13, color: "var(--muted)" }}>
+              +{allAccounts.length - topAccounts.length} more
+            </div>
+          )}
         </div>
-      ) : null}
-    </>
-  );
-
-  const transactionsSection = (
-    <>
-      <PanelHeader
-        title="RECENT TRANSACTIONS"
-        right={transactions.data ? `${transactions.data.total} TOTAL` : ""}
-      />
-      <div style={{ padding: "0 12px" }}>
-        {transactions.isLoading ? (
-          <SectionLoading label="TRANSACTIONS" />
-        ) : transactions.isError ? (
-          <SectionError label="TRANSACTIONS" />
-        ) : (transactions.data?.items ?? []).length === 0 ? (
-          <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
-            NO TRANSACTIONS YET — CONNECT AN ACCOUNT
-          </div>
-        ) : (
-          (transactions.data?.items ?? []).map((t) => (
-            <div
-              key={t.id}
-              style={{
-                borderBottom: "1px solid var(--border-subtle)",
-                padding: m("9px 0", "6px 0"),
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: m("flex-start", "center"),
-                ...(isMobile ? { gap: "10px" } : {}),
-              }}
-            >
-              <div style={isMobile ? { minWidth: 0, flex: 1 } : undefined}>
-                <div
-                  style={{
-                    fontSize: "13px",
-                    color: "var(--text-primary)",
-                    ...(isMobile ? { overflowWrap: "anywhere" as const, lineHeight: 1.35 } : {}),
-                  }}
-                >
-                  {t.merchant_name || t.name}
-                </div>
-                <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                  {new Date(t.date).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                  })}
-                  {t.category && ` · ${t.category}`}
-                  {t.pending && " · PENDING"}
-                </div>
-              </div>
-              <span
-                style={{
-                  fontSize: "13px",
-                  color: t.amount > 0 ? "var(--red)" : "var(--green)",
-                  ...(isMobile ? { whiteSpace: "nowrap" as const, flexShrink: 0, lineHeight: 1.35 } : {}),
-                }}
-              >
-                {t.amount > 0 ? "-" : "+"}
-                {fmtDecimal(Math.abs(t.amount))}
-              </span>
-            </div>
-          ))
-        )}
-      </div>
-    </>
-  );
-
-  const goalsSection = (
-    <>
-      {/* Goals section */}
-      <PanelHeader
-        title="GOALS"
-        right={`${activeGoals.length} ACTIVE`}
-        rightColor="var(--amber)"
-      />
-      <div style={{ padding: "4px 12px" }}>
-        {goals.isLoading ? (
-          <SectionLoading label="GOALS" />
-        ) : goals.isError ? (
-          <SectionError label="GOALS" />
-        ) : activeGoals.length === 0 ? (
-          <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
-            NO ACTIVE GOALS —{" "}
-            <span
-              onClick={() => navigate("/goals")}
-              style={{ color: "var(--green)", cursor: "pointer" }}
-            >
-              ADD ONE IN GOALS
-            </span>
-          </div>
-        ) : (
-          activeGoals.map((g) => {
-            const pct = Math.min(g.progress_pct, 100);
-            const color =
-              g.goal_type === "debt_payoff"
-                ? "var(--red)"
-                : g.goal_type === "investment"
-                ? "var(--amber)"
-                : "var(--green)";
-            return (
-              <div key={g.id} style={{ marginBottom: "8px" }}>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    fontSize: "12px",
-                    marginBottom: "3px",
-                    ...(isMobile ? { gap: "10px", alignItems: "baseline" } : {}),
-                  }}
-                >
-                  <span style={{ color: "var(--text-muted)", ...(isMobile ? { minWidth: 0, overflowWrap: "anywhere" as const } : {}) }}>{g.name}</span>
-                  <span style={{ color: "var(--text-primary)", ...(isMobile ? { whiteSpace: "nowrap" as const, flexShrink: 0 } : {}) }}>
-                    {fmt(g.current_amount)} / {fmt(g.target_amount)}
-                  </span>
-                </div>
-                <div
-                  style={{
-                    height: "5px",
-                    background: "var(--bar-track)",
-                    border: "1px solid var(--border-default)",
-                  }}
-                >
-                  <div
-                    style={{
-                      height: "100%",
-                      width: `${pct}%`,
-                      background: color,
-                    }}
-                  />
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
-    </>
-  );
-
-  const budgetsSection = (
-    <>
-      {/* Budgets section */}
-      <PanelHeader
-        title={`BUDGETS — ${budgetSummary.data?.month?.toUpperCase() || "THIS MONTH"}`}
-        right={
-          budgetSummary.data
-            ? `ON TRACK ${budgetSummary.data.categories_on_track}  WARNING ${budgetSummary.data.categories_warning}  EXCEEDED ${budgetSummary.data.categories_exceeded}`
-            : ""
-        }
-        rightColor="var(--text-muted)"
-      />
-      <div style={{ padding: "4px 12px" }}>
-        {budgetSummary.isLoading ? (
-          <SectionLoading label="BUDGETS" />
-        ) : budgetSummary.isError ? (
-          <SectionError label="BUDGETS" />
-        ) : (budgetSummary.data?.budgets ?? []).length === 0 ? (
-          <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
-            NO BUDGETS SET —{" "}
-            <span
-              onClick={() => navigate("/goals")}
-              style={{ color: "var(--green)", cursor: "pointer" }}
-            >
-              ADD ONE IN GOALS
-            </span>
-          </div>
-        ) : (
-          (budgetSummary.data?.budgets ?? []).map((b) => {
-            const pct = Math.min(b.percent_used, 100);
-            const barColor =
-              b.status === "EXCEEDED"
-                ? "var(--red)"
-                : b.status === "WARNING"
-                ? "var(--amber)"
-                : "var(--green)";
-            const statusColor = barColor;
-            return (
-              <div key={b.id} style={{ marginBottom: "8px" }}>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    fontSize: "12px",
-                    marginBottom: "3px",
-                    ...(isMobile ? { gap: "10px", alignItems: "baseline" } : {}),
-                  }}
-                >
-                  <span style={{ color: "var(--text-muted)", ...(isMobile ? { minWidth: 0, overflowWrap: "anywhere" as const } : {}) }}>{b.category}</span>
-                  <span style={{ display: "flex", gap: "8px", alignItems: "center", ...(isMobile ? { whiteSpace: "nowrap" as const, flexShrink: 0 } : {}) }}>
-                    <span style={{ color: "var(--text-primary)" }}>
-                      {fmt(b.spent_this_month)} / {fmt(b.monthly_limit)}
-                    </span>
-                    <span style={{ color: statusColor, fontSize: "11px" }}>{b.status.replace("_", " ")}</span>
-                  </span>
-                </div>
-                <div
-                  style={{
-                    height: "5px",
-                    background: "var(--bar-track)",
-                    border: "1px solid var(--border-default)",
-                  }}
-                >
-                  <div
-                    style={{
-                      height: "100%",
-                      width: `${pct}%`,
-                      background: barColor,
-                    }}
-                  />
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
-    </>
-  );
-
-  const aiColumnContent = (
-    <>
-      {/* Wealth Score widget */}
-      {hasAccounts && (
-        <>
-          <div
-            onClick={() => setScoreExpanded(!scoreExpanded)}
-            style={{
-              background: "var(--bg-ai-head)",
-              borderBottom: "1px solid var(--border-subtle)",
-              padding: m("8px 12px", "5px 12px"),
-              fontSize: "11px",
-              letterSpacing: m("0.06em", "0.15em"),
-              color: "var(--amber)",
-              ...(isMobile ? { flexWrap: "wrap" as const, gap: "2px 12px" } : {}),
-              display: "flex",
-              justifyContent: "space-between",
-              cursor: "pointer",
-            }}
-          >
-            <span>WEALTH SCORE</span>
-            <span style={{ color: "var(--text-muted)", fontSize: "10px" }}>
-              {scoreExpanded ? "▲ COLLAPSE" : "▼ EXPAND"}
-            </span>
-          </div>
-          <div style={{ padding: "8px 12px", borderBottom: "1px solid var(--border-subtle)" }}>
-            {wealthScore.isLoading ? (
-              <div style={{ padding: "8px 0", color: "var(--text-muted)", fontSize: "11px", textAlign: "center" }}>
-                CALCULATING...
-              </div>
-            ) : wealthScore.isError ? (
-              <div style={{ padding: "8px 0", color: "var(--red)", fontSize: "11px", textAlign: "center" }}>
-                ERROR LOADING SCORE
-              </div>
-            ) : wealthScore.data ? (
-              <>
-                <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "8px" }}>
-                  <div style={{ fontSize: "32px", color: "var(--text-primary)", lineHeight: 1 }}>
-                    {wealthScore.data.score}
-                  </div>
-                  <div style={{ fontSize: "18px", color: "var(--amber)", fontWeight: "bold" }}>
-                    {wealthScore.data.grade}
-                  </div>
-                </div>
-                {wealthScore.data.components.map((c) => {
-                  const barColor = c.score >= 75 ? "var(--green)" : c.score >= 50 ? "var(--amber)" : "var(--red)";
-                  return (
-                    <div key={c.name} style={{ marginBottom: "5px" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "10px", marginBottom: "2px" }}>
-                        <span style={{ color: "var(--text-muted)", letterSpacing: "0.08em" }}>
-                          {c.name.toUpperCase()}
-                        </span>
-                        <span style={{ color: barColor }}>{c.score}%</span>
-                      </div>
-                      <div style={{ height: "4px", background: "var(--bar-track)", border: "1px solid var(--border-default)" }}>
-                        <div style={{ height: "100%", width: `${c.score}%`, background: barColor, transition: "width 0.5s ease" }} />
-                      </div>
-                    </div>
-                  );
-                })}
-                {scoreExpanded && (
-                  <div style={{ marginTop: "8px", borderTop: "1px solid var(--border-subtle)", paddingTop: "8px" }}>
-                    {wealthScore.data.components.map((c) => (
-                      <div key={c.name} style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px", lineHeight: "1.4" }}>
-                        <span style={{ color: c.score >= 75 ? "var(--green)" : c.score >= 50 ? "var(--amber)" : "var(--red)" }}>
-                          {c.name}:
-                        </span>{" "}
-                        {c.detail} ({c.weighted}/{c.max}pts)
-                      </div>
-                    ))}
-                    {wealthScore.data.ai_summary && (
-                      <div style={{ marginTop: "8px", padding: "6px 8px", background: "var(--bg-ai-head)", fontSize: "11px", color: "var(--text-primary)", lineHeight: "1.5", border: "1px solid var(--border-ai)" }}>
-                        <span style={{ color: "var(--amber)", fontSize: "10px", letterSpacing: "0.1em" }}>AI INSIGHT</span>
-                        <div style={{ marginTop: "4px" }}>{wealthScore.data.ai_summary}</div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </>
-            ) : null}
-          </div>
-        </>
       )}
+    </Card>
+  );
 
-      {/* Recurring widget */}
-      {hasAccounts && recurringSummary.data && (recurringSummary.data.subscription_count + recurringSummary.data.bill_count) > 0 && (
-        <>
-          <div
-            style={{
-              background: "var(--bg-ai-head)",
-              borderBottom: "1px solid var(--border-subtle)",
-              padding: m("8px 12px", "5px 12px"),
-              fontSize: "11px",
-              letterSpacing: m("0.06em", "0.15em"),
-              color: "var(--amber)",
-              ...(isMobile ? { flexWrap: "wrap" as const, gap: "2px 12px" } : {}),
-              display: "flex",
-              justifyContent: "space-between",
-            }}
-          >
-            <span>RECURRING</span>
-            <span style={{ color: "var(--amber-dark)" }}>
-              {recurringSummary.data.subscription_count + recurringSummary.data.bill_count} items · {fmtCompact(recurringSummary.data.total_monthly_recurring_expenses)}/mo
-            </span>
-          </div>
-          <div
-            onClick={() => navigate("/transactions")}
-            style={{
-              padding: "6px 12px 8px",
-              borderBottom: "1px solid var(--border-subtle)",
-              cursor: "pointer",
-              fontSize: "11px",
-              color: "var(--text-muted)",
-              lineHeight: "1.6",
-            }}
-          >
-            {recurringSummary.data.top_names.slice(0, 4).join(" · ")}
-            {recurringSummary.data.top_names.length > 4 && ` · +${recurringSummary.data.top_names.length - 4} more`}
-          </div>
-        </>
+  // ── Recent activity ──
+  const txItems = transactions.data?.items ?? [];
+  const activityCard = (
+    <Card style={{ gap: 4 }}>
+      <SectionHeader
+        title="Recent activity"
+        subtitle={transactions.data ? `${transactions.data.total} total` : undefined}
+        action={<LinkButton onClick={() => navigate("/transactions")}>See all</LinkButton>}
+      />
+      {transactions.isLoading ? (
+        <SectionLoading label="transactions" />
+      ) : transactions.isError ? (
+        <SectionError label="transactions" />
+      ) : txItems.length === 0 ? (
+        <Muted>No transactions yet. Connect an account to get started.</Muted>
+      ) : (
+        <div>
+          {txItems.map((t, i) => {
+            const name = t.merchant_name || t.name;
+            return (
+              <ListRow
+                key={t.id}
+                leading={<Avatar text={initials(name)} />}
+                title={name}
+                subtitle={
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    {new Date(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                    {t.category && <CategoryPill category={t.category} />}
+                    {t.pending && <span>Pending</span>}
+                  </span>
+                }
+                value={t.amount > 0 ? `−${fmtDecimal(Math.abs(t.amount))}` : `+${fmtDecimal(Math.abs(t.amount))}`}
+                valueColor={t.amount > 0 ? "var(--text)" : "var(--pos)"}
+                divider={i < txItems.length - 1}
+              />
+            );
+          })}
+        </div>
       )}
+    </Card>
+  );
 
-      {/* Upcoming this week widget */}
-      {hasAccounts && (() => {
-        const thisWeek = (upcomingPayments.data?.upcoming ?? []).filter((u) => u.days_until <= 7);
-        if (thisWeek.length === 0) return null;
-        return (
-          <>
-            <div
-              onClick={() => navigate("/calendar")}
-              style={{
-                background: "var(--bg-ai-head)",
-                borderBottom: "1px solid var(--border-subtle)",
-                padding: m("8px 12px", "5px 12px"),
-                fontSize: "11px",
-                letterSpacing: m("0.06em", "0.15em"),
-                color: "var(--amber)",
-                ...(isMobile ? { flexWrap: "wrap" as const, gap: "2px 12px" } : {}),
-                display: "flex",
-                justifyContent: "space-between",
-                cursor: "pointer",
-              }}
-            >
-              <span>UPCOMING THIS WEEK</span>
-              <span style={{ color: "var(--amber-dark)" }}>{thisWeek.length} ITEMS</span>
-            </div>
-            <div
-              onClick={() => navigate("/calendar")}
-              style={{
-                padding: "4px 12px 6px",
-                borderBottom: "1px solid var(--border-subtle)",
-                cursor: "pointer",
-              }}
-            >
-              {thisWeek.map((u, i) => {
-                const d = new Date(u.expected_date + "T00:00:00");
-                const label = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-                return (
-                  <div
-                    key={`${u.name}-${i}`}
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      padding: m("7px 0", "3px 0"),
-                      fontSize: m("12px", "11px"),
-                      borderBottom: i < thisWeek.length - 1 ? "1px solid var(--border-subtle)" : "none",
-                      ...(isMobile ? { gap: "10px" } : {}),
-                    }}
-                  >
-                    <span style={{ color: "var(--text-muted)", ...(isMobile ? { minWidth: 0, overflowWrap: "anywhere" as const } : {}) }}>
-                      {label}  {u.name}
-                    </span>
-                    <span style={{ color: u.is_income ? "var(--green)" : "var(--red)", ...(isMobile ? { whiteSpace: "nowrap" as const, flexShrink: 0 } : {}) }}>
-                      {u.is_income ? "+" : ""}{fmtDecimal(Math.abs(u.amount))}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        );
-      })()}
-
-      {/* Weekly Digest Card */}
-      {hasAccounts && digest.data && !digest.data.dismissed_at && (
-        <DigestCard
-          digest={digest.data}
-          onReadFull={() => {
-            setDigestModalOpen(true);
-            if (!digest.data!.is_read) markRead.mutate(digest.data!.id);
-          }}
-          onDismiss={() => dismissMutation.mutate(digest.data!.id)}
+  // ── Upcoming this week ──
+  const thisWeek = (upcomingPayments.data?.upcoming ?? []).filter((u) => u.days_until <= 7);
+  const upcomingCard =
+    hasAccounts && (thisWeek.length > 0 || !isMobile) ? (
+      <Card style={{ gap: 4 }}>
+        <SectionHeader
+          title="Upcoming this week"
+          subtitle={`${thisWeek.length} ${thisWeek.length === 1 ? "item" : "items"}`}
+          action={<LinkButton onClick={() => navigate("/calendar")}>Calendar</LinkButton>}
         />
-      )}
-
-      <div
-        style={{
-          background: "var(--bg-ai-head)",
-          borderBottom: "1px solid var(--border-subtle)",
-          padding: m("8px 12px", "5px 12px"),
-          fontSize: "11px",
-          letterSpacing: m("0.06em", "0.15em"),
-          color: "var(--amber)",
-          ...(isMobile ? { flexWrap: "wrap" as const, gap: "2px 12px" } : {}),
-          display: "flex",
-          justifyContent: "space-between",
-        }}
-      >
-        <span>AI ADVISOR // INSIGHTS</span>
-        <span style={{ color: "var(--amber-dark)" }}>
-          {hasAccounts && aiInsights.length > 0 ? `${aiInsights.length} NEW` : "—"}
-        </span>
-      </div>
-      <div style={{ padding: "0 12px" }}>
-        {insightsQuery.isLoading ? (
-          <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
-            GENERATING INSIGHTS...
-          </div>
-        ) : insightsQuery.isError ? (
-          <div style={{ padding: "20px 0", color: "var(--red)", fontSize: "12px", textAlign: "center" }}>
-            INSIGHTS UNAVAILABLE
-          </div>
-        ) : hasAccounts && aiInsights.length > 0 ? (
-          <>
-            {aiInsights.map((insight, i) => {
-              const tagMap: Record<string, { symbol: string; color: string }> = {
-                ALERT: { symbol: "[!]", color: "var(--amber)" },
-                WARN: { symbol: "[!]", color: "var(--amber)" },
-                GOOD: { symbol: "[+]", color: "var(--green)" },
-                INFO: { symbol: "[?]", color: "var(--blue)" },
-              };
-              const t = tagMap[insight.tag] || tagMap.INFO;
+        {thisWeek.length === 0 ? (
+          <Muted>{upcomingPayments.isLoading ? "Loading upcoming payments…" : "Nothing due in the next 7 days"}</Muted>
+        ) : (
+          <div>
+            {thisWeek.slice(0, UPCOMING_LIMIT).map((u, i) => {
+              const d = new Date(u.expected_date + "T00:00:00");
               return (
-                <InsightRow
-                  key={insight.id || i}
-                  tag={t.symbol}
-                  tagColor={t.color}
-                  text={insight.subtitle}
+                <ListRow
+                  key={`${u.name}-${i}`}
+                  onClick={() => navigate("/calendar")}
+                  leading={<DateChip date={d} />}
+                  title={u.name}
+                  subtitle={d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
+                  value={u.is_income ? `+${fmtDecimal(Math.abs(u.amount))}` : `−${fmtDecimal(Math.abs(u.amount))}`}
+                  valueColor={u.is_income ? "var(--pos)" : "var(--text)"}
+                  divider={i < Math.min(thisWeek.length, UPCOMING_LIMIT) - 1}
                 />
               );
             })}
-          </>
-        ) : hasAccounts ? (
-          <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
-            NO INSIGHTS AVAILABLE — CHECK BACK LATER
-          </div>
-        ) : (
-          <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
-            CONNECT AN ACCOUNT TO GET PERSONALIZED INSIGHTS
+            {thisWeek.length > UPCOMING_LIMIT && (
+              <LinkButton onClick={() => navigate("/calendar")} style={{ marginTop: 6 }}>
+                +{thisWeek.length - UPCOMING_LIMIT} more in Calendar
+              </LinkButton>
+            )}
           </div>
         )}
-      </div>
-      <div style={{ padding: "8px 12px", borderTop: "1px solid var(--border-subtle)" }}>
-        <input
+      </Card>
+    ) : null;
+
+  // ── AI Advisor ──
+  const insightTag: Record<string, { label: string; tone: Tone }> = {
+    ALERT: { label: "Alert", tone: "warn" },
+    WARN: { label: "Heads up", tone: "warn" },
+    GOOD: { label: "Good", tone: "pos" },
+    INFO: { label: "Info", tone: "info" },
+  };
+
+  const advisorCard = (
+    <Card style={{ gap: 14 }}>
+      <SectionHeader
+        icon="spark"
+        title="AI Advisor"
+        subtitle={hasAccounts && aiInsights.length > 0 ? `${aiInsights.length} new insights` : "Ask anything about your money"}
+        action={<LinkButton onClick={() => navigate("/advisor")}>Open</LinkButton>}
+      />
+      {insightsQuery.isLoading ? (
+        <Muted>Generating insights…</Muted>
+      ) : insightsQuery.isError ? (
+        <div style={{ padding: "8px 0", color: "var(--neg)", fontSize: 13 }}>Insights unavailable</div>
+      ) : hasAccounts && aiInsights.length > 0 ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {aiInsights.map((insight, i) => {
+            const t = insightTag[insight.tag] || insightTag.INFO;
+            return (
+              <div
+                key={insight.id || i}
+                style={{
+                  display: "flex",
+                  gap: 10,
+                  alignItems: "flex-start",
+                  padding: "10px 12px",
+                  background: "var(--surface-2)",
+                  borderRadius: "var(--radius-md)",
+                  fontSize: 13,
+                  lineHeight: 1.5,
+                }}
+              >
+                <Badge tone={t.tone} style={{ flexShrink: 0, marginTop: 1 }}>{t.label}</Badge>
+                <span style={{ minWidth: 0 }}>{insight.subtitle}</span>
+              </div>
+            );
+          })}
+        </div>
+      ) : hasAccounts ? (
+        <Muted>No insights right now. Check back later.</Muted>
+      ) : (
+        <Muted>Connect an account to get personalized insights.</Muted>
+      )}
+      <div style={{ display: "flex", gap: 8 }}>
+        <TextInput
           type="text"
-          placeholder="ASK ADVISOR..."
+          placeholder="Ask about your finances…"
+          aria-label="Ask the AI Advisor"
           value={advisorQ}
           onChange={(e) => setAdvisorQ(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && advisorQ.trim()) {
-              navigate(`/advisor?q=${encodeURIComponent(advisorQ.trim())}`);
-              setAdvisorQ("");
-            }
+            if (e.key === "Enter") askAdvisor(advisorQ);
           }}
-          style={{
-            width: "100%",
-            background: "var(--bg-ai-head)",
-            border: "1px solid var(--border-ai)",
-            color: "var(--text-primary)",
-            fontSize: "12px",
-            padding: "6px 8px",
-            letterSpacing: "0.05em",
-          }}
+          style={{ height: m(44, 42), flex: 1, minWidth: 0 }}
+        />
+        <Button
+          variant="primary"
+          icon="send"
+          aria-label="Ask"
+          disabled={!advisorQ.trim()}
+          onClick={() => askAdvisor(advisorQ)}
+          style={{ width: m(44, 42), height: m(44, 42), padding: 0, flexShrink: 0 }}
         />
       </div>
-    </>
+      <div
+        className="no-scrollbar"
+        style={{ display: "flex", gap: 8, ...(isMobile ? { overflowX: "auto", margin: "0 -16px", padding: "0 16px" } : { flexWrap: "wrap" }) }}
+      >
+        {ADVISOR_SUGGESTIONS.map((s) => (
+          <Chip key={s} onClick={() => askAdvisor(s)}>
+            {s}
+          </Chip>
+        ))}
+      </div>
+    </Card>
+  );
+
+  // ── Wealth score ──
+  const wealthCard = hasAccounts ? (
+    <Card style={{ gap: 14 }}>
+      <SectionHeader
+        icon="target"
+        title="Wealth score"
+        action={
+          wealthScore.data ? (
+            <LinkButton onClick={() => setScoreExpanded(!scoreExpanded)} aria-expanded={scoreExpanded}>
+              {scoreExpanded ? "Hide details" : "Details"}
+            </LinkButton>
+          ) : undefined
+        }
+      />
+      {wealthScore.isLoading ? (
+        <Muted>Calculating…</Muted>
+      ) : wealthScore.isError ? (
+        <SectionError label="score" />
+      ) : wealthScore.data ? (
+        <>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <span style={{ fontSize: 40, fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1 }}>{wealthScore.data.score}</span>
+            <Badge tone={scoreTone(wealthScore.data.score)} style={{ height: 26, fontSize: 14, padding: "0 10px" }}>
+              {wealthScore.data.grade}
+            </Badge>
+            <span style={{ fontSize: 13, color: "var(--muted)" }}>out of 100</span>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {wealthScore.data.components.map((c) => (
+              <div key={c.name} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13 }}>
+                  <span style={{ color: "var(--muted)", fontWeight: 500, minWidth: 0 }}>{c.name}</span>
+                  <span style={{ fontWeight: 600, color: `var(--${scoreTone(c.score)})`, whiteSpace: "nowrap" }}>{c.score}%</span>
+                </div>
+                <ProgressBar value={c.score / 100} tone={scoreTone(c.score)} />
+              </div>
+            ))}
+          </div>
+          {scoreExpanded && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+              {wealthScore.data.components.map((c) => (
+                <div key={c.name} style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5 }}>
+                  <span style={{ color: "var(--text)", fontWeight: 500 }}>{c.name}:</span> {c.detail}{" "}
+                  <span style={{ color: "var(--faint)" }}>
+                    ({c.weighted}/{c.max} pts)
+                  </span>
+                </div>
+              ))}
+              {wealthScore.data.ai_summary && (
+                <div
+                  style={{
+                    marginTop: 4,
+                    padding: 12,
+                    background: "var(--accent-soft)",
+                    borderRadius: "var(--radius-md)",
+                    fontSize: 13,
+                    lineHeight: 1.5,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--accent)", fontWeight: 600, marginBottom: 4 }}>
+                    <Icon name="spark" size={14} /> AI insight
+                  </div>
+                  {wealthScore.data.ai_summary}
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      ) : null}
+    </Card>
+  ) : null;
+
+  // ── Recurring ──
+  const rs = recurringSummary.data;
+  const recurringCard =
+    hasAccounts && rs && rs.subscription_count + rs.bill_count > 0 ? (
+      <Card style={{ gap: 10 }}>
+        <SectionHeader
+          icon="refresh"
+          title="Recurring"
+          subtitle={`${rs.subscription_count + rs.bill_count} items · ${fmtCompact(rs.total_monthly_recurring_expenses)}/mo`}
+          action={<LinkButton onClick={() => navigate("/transactions")}>View</LinkButton>}
+        />
+        <button
+          onClick={() => navigate("/transactions")}
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 6,
+            background: "transparent",
+            border: "none",
+            padding: 0,
+            textAlign: "left",
+            cursor: "pointer",
+            color: "inherit",
+          }}
+        >
+          {rs.top_names.slice(0, 4).map((n) => (
+            <Badge key={n} style={{ color: "var(--text)", fontWeight: 500, height: 28, padding: "0 10px", maxWidth: "100%" }}>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis" }} title={n}>
+                {n}
+              </span>
+            </Badge>
+          ))}
+          {rs.top_names.length > 4 && (
+            <Badge style={{ fontWeight: 500, height: 28, padding: "0 10px" }}>+{rs.top_names.length - 4} more</Badge>
+          )}
+        </button>
+      </Card>
+    ) : null;
+
+  // ── Weekly digest ──
+  const digestCard =
+    hasAccounts && digest.data && !digest.data.dismissed_at ? (
+      <DigestCard
+        digest={digest.data}
+        onReadFull={() => {
+          setDigestModalOpen(true);
+          if (!digest.data!.is_read) markRead.mutate(digest.data!.id);
+        }}
+        onDismiss={() => dismissMutation.mutate(digest.data!.id)}
+      />
+    ) : null;
+
+  // ── Goals ──
+  const goalsCard = (
+    <Card style={{ gap: 12 }}>
+      <SectionHeader
+        title="Goals"
+        subtitle={`${activeGoals.length} active`}
+        action={<LinkButton onClick={() => navigate("/goals")}>See all</LinkButton>}
+      />
+      {goals.isLoading ? (
+        <SectionLoading label="goals" />
+      ) : goals.isError ? (
+        <SectionError label="goals" />
+      ) : activeGoals.length === 0 ? (
+        <Muted>
+          No active goals.{" "}
+          <LinkButton onClick={() => navigate("/goals")} style={{ padding: 0 }}>
+            Add one in Goals
+          </LinkButton>
+        </Muted>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          {activeGoals.map((g) => {
+            const tone: Tone = g.goal_type === "debt_payoff" ? "neg" : g.goal_type === "investment" ? "violet" : "accent";
+            return (
+              <div key={g.id} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, fontSize: 13 }}>
+                  <span style={{ fontWeight: 500, minWidth: 0, overflowWrap: "anywhere" }}>{g.name}</span>
+                  <span style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
+                    <span style={{ fontWeight: 600 }}>{fmt(g.current_amount)}</span>
+                    <span style={{ color: "var(--muted)" }}> / {fmt(g.target_amount)}</span>
+                  </span>
+                </div>
+                <ProgressBar value={Math.min(g.progress_pct, 100) / 100} tone={tone} />
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </Card>
+  );
+
+  // ── Budgets ──
+  const bs = budgetSummary.data;
+  const budgetTone = (s: string): Tone => (s === "EXCEEDED" ? "neg" : s === "WARNING" ? "warn" : "pos");
+  const budgetsCard = (
+    <Card style={{ gap: 12 }}>
+      <SectionHeader
+        title="Budgets"
+        subtitle={bs?.month || "This month"}
+        action={<LinkButton onClick={() => navigate("/goals")}>Manage</LinkButton>}
+      />
+      {bs && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <Badge tone="pos">On track {bs.categories_on_track}</Badge>
+          <Badge tone="warn">Warning {bs.categories_warning}</Badge>
+          <Badge tone="neg">Exceeded {bs.categories_exceeded}</Badge>
+        </div>
+      )}
+      {budgetSummary.isLoading ? (
+        <SectionLoading label="budgets" />
+      ) : budgetSummary.isError ? (
+        <SectionError label="budgets" />
+      ) : (bs?.budgets ?? []).length === 0 ? (
+        <Muted>
+          No budgets set.{" "}
+          <LinkButton onClick={() => navigate("/goals")} style={{ padding: 0 }}>
+            Add one in Goals
+          </LinkButton>
+        </Muted>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          {(bs?.budgets ?? []).map((b) => {
+            const tone = budgetTone(b.status);
+            return (
+              <div key={b.id} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, fontSize: 13 }}>
+                  <span style={{ fontWeight: 500, minWidth: 0, overflowWrap: "anywhere" }}>{sentence(b.category)}</span>
+                  <span style={{ display: "flex", gap: 8, alignItems: "center", whiteSpace: "nowrap", flexShrink: 0 }}>
+                    <span>
+                      <span style={{ fontWeight: 600, color: b.status === "EXCEEDED" ? "var(--neg)" : "var(--text)" }}>
+                        {fmt(b.spent_this_month)}
+                      </span>
+                      <span style={{ color: "var(--muted)" }}> / {fmt(b.monthly_limit)}</span>
+                    </span>
+                    {b.status !== "ON_TRACK" && <Badge tone={tone}>{sentence(b.status)}</Badge>}
+                  </span>
+                </div>
+                <ProgressBar value={Math.min(b.percent_used, 100) / 100} tone={tone} />
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </Card>
   );
 
   return (
-    <div>
-      {/* ── Metric Grid (4 columns) ─────────────────────────────── */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: m("1fr 1fr", "1fr 1fr 1fr 1fr"),
-          borderBottom: "1px solid var(--border-default)",
-        }}
-      >
-        <MetricCell
-          label="NET WORTH"
-          cell={0}
-          value={networth.isLoading ? "..." : nw ? fmt(nw.net_worth) : "—"}
-          change={networthChange}
-          changeLabel="30D"
-          color="var(--green)"
-          isError={networth.isError}
-        />
-        <MetricCell
-          label="TOTAL ASSETS"
-          cell={1}
-          value={networth.isLoading ? "..." : nw ? fmt(nw.total_assets) : "—"}
-          color="var(--amber)"
-          isError={networth.isError}
-        />
-        <MetricCell
-          label="LIABILITIES"
-          cell={2}
-          value={networth.isLoading ? "..." : nw ? fmt(nw.total_liabilities) : "—"}
-          color="var(--red)"
-          isError={networth.isError}
-        />
-        <MetricCell
-          label="CASH FLOW"
-          cell={3}
-          value={cashFlow.isLoading ? "..." : cf ? fmt(cf.total_income - cf.total_spending) : "—"}
-          change={cf ? cf.total_income - cf.total_spending : null}
-          changeLabel="MTD"
-          color="var(--green)"
-          noBorder
-          isError={cashFlow.isError}
-        />
-      </div>
+    <Page>
+      <PageHeader title={greeting()} subtitle={todayLabel} />
 
-      {/* ── Body: 3 columns (desktop) / single stack (mobile) ──── */}
       {isMobile ? (
-        <div>
-          {/* Balances first, then activity, then everything else */}
-          {accountsSection}
-          {transactionsSection}
-          {chartSection}
-          <div style={{ background: "var(--bg-ai)", borderTop: "1px solid var(--border-default)" }}>
-            {aiColumnContent}
-          </div>
-          {goalsSection}
-          {budgetsSection}
-        </div>
+        <>
+          {heroCard}
+          {advisorCard}
+          {accountsCard}
+          {activityCard}
+          {wealthCard}
+          {recurringCard}
+          {upcomingCard}
+          {digestCard}
+          {goalsCard}
+          {budgetsCard}
+          {chartCard}
+        </>
       ) : (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "1fr 1fr 1fr",
-            flex: 1,
-          }}
-        >
-          {/* Col 1: Chart + Accounts */}
-          <div style={{ borderRight: "1px solid var(--border-default)" }}>
-            {chartSection}
-            {accountsSection}
+        <>
+          {kpiRow}
+          <div style={{ display: "grid", gridTemplateColumns: wide ? "minmax(0, 2fr) minmax(0, 1fr)" : "minmax(0, 1fr)", gap: 16 }}>
+            {chartCard}
+            {advisorCard}
           </div>
-
-          {/* Col 2: Transactions + Goals */}
-          <div style={{ borderRight: "1px solid var(--border-default)" }}>
-            {transactionsSection}
-            {goalsSection}
-            {budgetsSection}
-          </div>
-
-          {/* Col 3: Wealth Score + AI Advisor */}
-          <div style={{ background: "var(--bg-ai)" }}>
-            {aiColumnContent}
-          </div>
-        </div>
+          {wide ? (
+            <>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16, alignItems: "start" }}>
+                {accountsCard}
+                {activityCard}
+                {upcomingCard ?? <div />}
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16, alignItems: "start" }}>
+                <Column>
+                  {wealthCard}
+                  {recurringCard}
+                </Column>
+                <Column>
+                  {digestCard}
+                  {goalsCard}
+                </Column>
+                <Column>{budgetsCard}</Column>
+              </div>
+            </>
+          ) : (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 16, alignItems: "start" }}>
+              <Column>
+                {accountsCard}
+                {upcomingCard}
+                {wealthCard}
+                {goalsCard}
+              </Column>
+              <Column>
+                {activityCard}
+                {recurringCard}
+                {digestCard}
+                {budgetsCard}
+              </Column>
+            </div>
+          )}
+        </>
       )}
 
-      {/* Digest Modal */}
-      {digestModalOpen && digest.data && (
-        <DigestModal
-          digest={digest.data}
-          onClose={() => setDigestModalOpen(false)}
-        />
-      )}
-    </div>
+      {/* Digest modal */}
+      {digestModalOpen && digest.data && <DigestModal digest={digest.data} onClose={() => setDigestModalOpen(false)} />}
+    </Page>
   );
 }
 
 // ── Sub-components ─────────────────────────────────────────────────
 
-function MetricCell({
+function Column({ children }: { children: ReactNode }) {
+  return <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>{children}</div>;
+}
+
+function KpiCard({
   label,
   value,
-  change,
-  changeLabel,
-  color,
-  noBorder,
+  sub,
+  tone,
   isError,
-  cell,
 }: {
   label: string;
   value: string;
-  change?: number | null;
-  changeLabel?: string;
-  color: string;
-  noBorder?: boolean;
+  sub?: ReactNode;
+  tone?: Tone;
   isError?: boolean;
-  /** Position in the grid (0-3); used for the 2x2 mobile borders. */
-  cell?: number;
 }) {
-  const { isMobile, m } = useResponsive();
-  const idx = cell ?? 0;
   return (
-    <div
-      style={
-        isMobile
-          ? {
-              borderRight: idx % 2 === 0 ? "1px solid var(--border-default)" : "none",
-              borderBottom: idx < 2 ? "1px solid var(--border-default)" : "none",
-              padding: "10px 12px",
-              minWidth: 0,
-            }
-          : {
-              borderRight: noBorder ? "none" : "1px solid var(--border-default)",
-              padding: "10px 14px",
-            }
-      }
-    >
-      <div
-        style={{
-          fontSize: m("10px", "11px"),
-          color: "var(--text-muted)",
-          letterSpacing: m("0.06em", "0.12em"),
-          marginBottom: "4px",
-        }}
-      >
-        {label}
-      </div>
+    <Card style={{ gap: 8 }}>
       {isError ? (
-        <div style={{ fontSize: "12px", color: "var(--red)" }}>ERROR</div>
+        <Stat label={label} value={<span style={{ fontSize: 14, color: "var(--neg)", fontWeight: 500 }}>Couldn&apos;t load</span>} />
       ) : (
-        <div
-          style={{
-            fontSize: m("19px", "22px"),
-            letterSpacing: "0.02em",
-            color,
-            ...(isMobile ? { whiteSpace: "nowrap" as const, overflow: "hidden", textOverflow: "ellipsis" } : {}),
-          }}
-        >
-          {value}
-        </div>
+        <Stat label={label} value={value} tone={tone} size="lg" />
       )}
-      {!isError && change !== undefined && change !== null && (
-        <div
-          style={{
-            fontSize: m("11px", "12px"),
-            color: change >= 0 ? "var(--green-dark)" : "var(--red-dark)",
-            marginTop: "2px",
-          }}
-        >
-          {change >= 0 ? "▲" : "▼"} {fmt(Math.abs(change))} {changeLabel}
-        </div>
-      )}
-      {!isError && change === null && changeLabel && (
-        <div style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "2px" }}>
-          — {changeLabel}
-        </div>
-      )}
-    </div>
+      {!isError && sub && <div>{sub}</div>}
+    </Card>
   );
 }
 
-function AccountRow({
-  name,
-  balance,
-  type,
-  total,
-}: {
-  name: string;
-  balance: number;
-  type: "asset" | "liability";
-  total: number;
-}) {
-  const pct = total > 0 ? Math.min((Math.abs(balance) / total) * 100, 100) : 0;
-  const color = type === "asset" ? "var(--green)" : "var(--red)";
-  const { isMobile, m } = useResponsive();
+function DateChip({ date }: { date: Date }) {
   return (
-    <div style={{ marginBottom: m("10px", "6px") }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          fontSize: m("13px", "12px"),
-          marginBottom: m("4px", "2px"),
-          ...(isMobile ? { gap: "10px", alignItems: "baseline" } : {}),
-        }}
-      >
-        <span style={{ color: "var(--text-muted)", ...(isMobile ? { minWidth: 0, overflowWrap: "anywhere" as const } : {}) }}>{name}</span>
-        <span
-          style={{
-            color: type === "asset" ? "var(--text-primary)" : "var(--red)",
-            ...(isMobile ? { whiteSpace: "nowrap" as const, flexShrink: 0 } : {}),
-          }}
-        >
-          {fmt(Math.abs(balance))}
-        </span>
-      </div>
-      <div
-        style={{
-          height: "5px",
-          background: "var(--bar-track)",
-          border: "1px solid var(--border-default)",
-        }}
-      >
-        <div
-          style={{
-            height: "100%",
-            width: `${pct}%`,
-            background: color,
-          }}
-        />
-      </div>
-    </div>
-  );
-}
-
-function InsightRow({
-  tag,
-  tagColor,
-  text,
-}: {
-  tag: string;
-  tagColor: string;
-  text: string;
-}) {
-  return (
-    <div
+    <span
+      aria-hidden="true"
       style={{
-        padding: "7px 0",
-        borderBottom: "1px solid var(--border-subtle)",
-        fontSize: "12px",
-        color: "var(--text-primary)",
-        lineHeight: "1.5",
+        width: 38,
+        height: 38,
+        borderRadius: 12,
+        background: "var(--surface-2)",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+        lineHeight: 1.05,
       }}
     >
-      <span style={{ color: tagColor }}>{tag}</span>{" "}
-      {text}
-    </div>
+      <span style={{ fontSize: 10, color: "var(--muted)", fontWeight: 500 }}>
+        {date.toLocaleDateString("en-US", { month: "short" })}
+      </span>
+      <span style={{ fontSize: 14, fontWeight: 700 }}>{date.getDate()}</span>
+    </span>
   );
 }
 
 // ── Weekly Digest Components ──────────────────────────────────────
+
+function DigestMetric({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "4px 12px", fontSize: 13, flexWrap: "wrap" }}>
+      <span style={{ color: "var(--muted)" }}>{label}</span>
+      <span style={{ textAlign: "right" }}>{children}</span>
+    </div>
+  );
+}
+
+const priorityTone = (p: string): Tone => (p === "HIGH" ? "neg" : p === "MEDIUM" ? "warn" : "pos");
 
 function DigestCard({
   digest,
@@ -1002,149 +964,76 @@ function DigestCard({
   onReadFull: () => void;
   onDismiss: () => void;
 }) {
-  const { isMobile, m } = useResponsive();
   const s = digest.sections;
-  const weekRange = digest.week_label.replace("Week of ", "").toUpperCase();
-  const nwColor = s.net_worth.change >= 0 ? "var(--green)" : "var(--red)";
-  const nwArrow = s.net_worth.change >= 0 ? "▲" : "▼";
-  const spendColor = s.spending.vs_weekly_avg <= 0 ? "var(--green)" : "var(--red)";
-  const spendArrow = s.spending.vs_weekly_avg <= 0 ? "▼" : "▲";
-  const priorityColor =
-    s.action_item.priority === "HIGH" ? "var(--red)" : s.action_item.priority === "MEDIUM" ? "var(--amber)" : "var(--green)";
+  const weekRange = digest.week_label.replace("Week of ", "");
+  const nwUp = s.net_worth.change >= 0;
+  const spendDown = s.spending.vs_weekly_avg <= 0;
 
   return (
-    <div style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-      <div
-        style={{
-          background: "var(--bg-ai-head)",
-          borderBottom: "1px solid var(--border-subtle)",
-          padding: m("8px 12px", "5px 12px"),
-          fontSize: "11px",
-          letterSpacing: m("0.06em", "0.15em"),
-          color: "var(--green)",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          ...(isMobile ? { gap: "8px" } : {}),
-        }}
-      >
-        <span>WEEKLY DIGEST — {weekRange}</span>
-        {!digest.is_read && (
-          <span
-            style={{
-              background: "var(--green)",
-              color: "var(--bg-page)",
-              padding: "1px 6px",
-              fontSize: "9px",
-              letterSpacing: "0.1em",
-            }}
-          >
-            NEW
-          </span>
-        )}
-      </div>
-      <div style={{ padding: "10px 12px" }}>
-        {/* Headline */}
-        <div
-          style={{
-            fontSize: "12px",
-            color: "var(--text-primary)",
-            lineHeight: "1.5",
-            marginBottom: "10px",
-            borderBottom: "1px solid var(--border-subtle)",
-            paddingBottom: "8px",
-          }}
-        >
-          {s.headline}
-        </div>
+    <Card style={{ gap: 12 }}>
+      <SectionHeader
+        icon="bell"
+        title="Weekly digest"
+        subtitle={`Week of ${weekRange}`}
+        action={!digest.is_read ? <Badge tone="accent">New</Badge> : undefined}
+      />
+      <div style={{ fontSize: 14, lineHeight: 1.5, fontWeight: 500 }}>{s.headline}</div>
 
-        {/* Key Metrics */}
-        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px", fontSize: "11px", ...(isMobile ? { flexWrap: "wrap" as const, gap: "2px 10px" } : {}) }}>
-          <span style={{ color: "var(--text-muted)", letterSpacing: "0.08em" }}>NET WORTH</span>
-          <span>
-            <span style={{ color: nwColor }}>{nwArrow} ${Math.abs(s.net_worth.change).toLocaleString()}</span>
-            <span style={{ color: "var(--text-muted)", marginLeft: "6px" }}>{s.net_worth.change_pct >= 0 ? "+" : ""}{s.net_worth.change_pct}%</span>
-            <span style={{ color: "var(--text-primary)", marginLeft: "8px" }}>${s.net_worth.current.toLocaleString()}</span>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
+        <DigestMetric label="Net worth">
+          <span style={{ color: nwUp ? "var(--pos)" : "var(--neg)", fontWeight: 600 }}>
+            {nwUp ? "+" : "−"}${Math.abs(s.net_worth.change).toLocaleString()}
           </span>
-        </div>
-        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px", fontSize: "11px", ...(isMobile ? { flexWrap: "wrap" as const, gap: "2px 10px" } : {}) }}>
-          <span style={{ color: "var(--text-muted)", letterSpacing: "0.08em" }}>SPENDING</span>
-          <span>
-            <span style={{ color: "var(--text-primary)" }}>${s.spending.total.toLocaleString()}</span>
-            <span style={{ color: spendColor, marginLeft: "6px" }}>
-              {spendArrow} ${Math.abs(s.spending.vs_weekly_avg).toLocaleString()} vs avg
-            </span>
+          <span style={{ color: "var(--muted)", marginLeft: 6 }}>
+            {s.net_worth.change_pct >= 0 ? "+" : ""}
+            {s.net_worth.change_pct}%
           </span>
-        </div>
+          <span style={{ marginLeft: 8, fontWeight: 600 }}>${s.net_worth.current.toLocaleString()}</span>
+        </DigestMetric>
+        <DigestMetric label="Spending">
+          <span style={{ fontWeight: 600 }}>${s.spending.total.toLocaleString()}</span>
+          <span style={{ color: spendDown ? "var(--pos)" : "var(--neg)", marginLeft: 6 }}>
+            {spendDown ? "−" : "+"}${Math.abs(s.spending.vs_weekly_avg).toLocaleString()} vs avg
+          </span>
+        </DigestMetric>
         {s.goals.highlight_goal && (
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px", fontSize: "11px", ...(isMobile ? { flexWrap: "wrap" as const, gap: "2px 10px" } : {}) }}>
-            <span style={{ color: "var(--text-muted)", letterSpacing: "0.08em" }}>GOALS</span>
-            <span style={{ color: "var(--text-primary)" }}>
-              {s.goals.highlight_goal}
-              {s.goals.progress_change !== 0 && (
-                <span style={{ color: "var(--green)", marginLeft: "6px" }}>
-                  +{s.goals.progress_change}% this week
-                </span>
-              )}
-            </span>
-          </div>
+          <DigestMetric label="Goals">
+            <span style={{ fontWeight: 500 }}>{s.goals.highlight_goal}</span>
+            {s.goals.progress_change !== 0 && (
+              <span style={{ color: "var(--pos)", marginLeft: 6 }}>+{s.goals.progress_change}% this week</span>
+            )}
+          </DigestMetric>
         )}
-
-        {/* Action Item */}
-        <div
-          style={{
-            marginTop: "10px",
-            padding: "8px",
-            background: "var(--bg-ai-head)",
-            border: "1px solid var(--border-ai)",
-            fontSize: "11px",
-            lineHeight: "1.5",
-          }}
-        >
-          <div style={{ color: priorityColor, letterSpacing: "0.1em", fontSize: "10px", marginBottom: "4px" }}>
-            THIS WEEK&apos;S ACTION
-          </div>
-          <div style={{ color: "var(--text-primary)", marginBottom: "2px", fontWeight: "bold", fontSize: "11px" }}>
-            {s.action_item.title}
-          </div>
-          <div style={{ color: "var(--text-muted)" }}>{s.action_item.detail}</div>
-        </div>
-
-        {/* Buttons */}
-        <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
-          <button
-            onClick={onReadFull}
-            style={{
-              flex: 1,
-              background: "transparent",
-              border: "1px solid var(--green)",
-              color: "var(--green)",
-              padding: m("10px 8px", "5px 8px"),
-              fontSize: "10px",
-              letterSpacing: "0.1em",
-              cursor: "pointer",
-              ...(isMobile ? { minHeight: "40px" } : {}),
-            }}
-          >
-            READ FULL DIGEST
-          </button>
-          <button
-            onClick={onDismiss}
-            style={{
-              background: "transparent",
-              border: "1px solid var(--border-default)",
-              color: "var(--text-muted)",
-              padding: m("10px 8px", "5px 8px"),
-              fontSize: "10px",
-              letterSpacing: "0.1em",
-              cursor: "pointer",
-              ...(isMobile ? { minHeight: "40px" } : {}),
-            }}
-          >
-            DISMISS
-          </button>
-        </div>
       </div>
+
+      <div style={{ padding: 12, background: "var(--surface-2)", borderRadius: "var(--radius-md)", fontSize: 13, lineHeight: 1.5 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+          <span style={{ fontSize: 12, color: "var(--muted)", fontWeight: 500 }}>This week&apos;s action</span>
+          <Badge tone={priorityTone(s.action_item.priority)}>{sentence(s.action_item.priority)}</Badge>
+        </div>
+        <div style={{ fontWeight: 600, marginBottom: 2 }}>{s.action_item.title}</div>
+        <div style={{ color: "var(--muted)" }}>{s.action_item.detail}</div>
+      </div>
+
+      <div style={{ display: "flex", gap: 8 }}>
+        <Button variant="primary" onClick={onReadFull} style={{ flex: 1 }}>
+          Read full digest
+        </Button>
+        <Button variant="ghost" onClick={onDismiss}>
+          Dismiss
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+function DigestFigure({ label, value, color, size = 18 }: { label: string; value: ReactNode; color?: string; size?: number }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+      <span style={{ fontSize: 12, color: "var(--muted)", fontWeight: 500 }}>{label}</span>
+      <span style={{ fontSize: size, fontWeight: 600, color: color ?? "var(--text)", letterSpacing: size >= 18 ? "-0.01em" : undefined }}>
+        {value}
+      </span>
     </div>
   );
 }
@@ -1156,244 +1045,110 @@ function DigestModal({
   digest: WeeklyDigest;
   onClose: () => void;
 }) {
-  const { isMobile, m } = useResponsive();
   const s = digest.sections;
-  const nwColor = s.net_worth.change >= 0 ? "var(--green)" : "var(--red)";
-  const priorityColor =
-    s.action_item.priority === "HIGH" ? "var(--red)" : s.action_item.priority === "MEDIUM" ? "var(--amber)" : "var(--green)";
+  const nwColor = s.net_worth.change >= 0 ? "var(--pos)" : "var(--neg)";
+  const figures = { display: "flex", gap: "12px 24px", flexWrap: "wrap" as const, marginBottom: 8 };
 
   return (
-    <div
-      onClick={onClose}
-      style={{
-        position: "fixed",
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        background: "rgba(0,0,0,0.7)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          background: "var(--bg-panel)",
-          border: "1px solid var(--border-default)",
-          width: m("100%", "600px"),
-          maxHeight: m("90vh", "80vh"),
-          overflowY: "auto",
-          ...(isMobile ? { maxWidth: "100vw", margin: "0 8px" } : {}),
-        }}
-      >
-        {/* Header */}
-        <div
-          style={{
-            background: "var(--bg-ai-head)",
-            padding: "12px 16px",
-            borderBottom: "1px solid var(--border-default)",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-          }}
-        >
-          <div>
-            <div style={{ fontSize: "11px", letterSpacing: "0.15em", color: "var(--green)" }}>
-              WEEKLY FINANCIAL DIGEST
-            </div>
-            <div style={{ fontSize: "13px", color: "var(--text-primary)", marginTop: "2px" }}>
-              {digest.week_label}
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            style={{
-              background: "transparent",
-              border: "1px solid var(--border-default)",
-              color: "var(--text-muted)",
-              padding: m("10px 14px", "4px 10px"),
-              fontSize: "11px",
-              cursor: "pointer",
-              ...(isMobile ? { flexShrink: 0 } : {}),
-            }}
-          >
-            CLOSE
-          </button>
-        </div>
-
-        {/* Headline */}
-        <div
-          style={{
-            padding: "14px 16px",
-            borderBottom: "1px solid var(--border-default)",
-            fontSize: "14px",
-            color: "var(--text-primary)",
-            lineHeight: "1.5",
-          }}
-        >
-          {s.headline}
-        </div>
-
-        {/* Net Worth Section */}
-        <DigestSection title="NET WORTH" color={nwColor}>
-          <div style={{ display: "flex", gap: m("12px 20px", "20px"), marginBottom: "8px", ...(isMobile ? { flexWrap: "wrap" as const } : {}) }}>
-            <div>
-              <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em" }}>CHANGE</div>
-              <div style={{ fontSize: "18px", color: nwColor }}>
-                {s.net_worth.change >= 0 ? "+" : ""}${s.net_worth.change.toLocaleString()}
-              </div>
-            </div>
-            <div>
-              <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em" }}>PERCENT</div>
-              <div style={{ fontSize: "18px", color: nwColor }}>
-                {s.net_worth.change_pct >= 0 ? "+" : ""}{s.net_worth.change_pct}%
-              </div>
-            </div>
-            <div>
-              <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em" }}>CURRENT</div>
-              <div style={{ fontSize: "18px", color: "var(--text-primary)" }}>
-                ${s.net_worth.current.toLocaleString()}
-              </div>
-            </div>
-          </div>
-          <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.5" }}>
-            {s.net_worth.narrative}
-          </div>
-        </DigestSection>
-
-        {/* Spending Section */}
-        <DigestSection title="SPENDING" color="var(--amber)">
-          <div style={{ display: "flex", gap: m("12px 20px", "20px"), marginBottom: "8px", ...(isMobile ? { flexWrap: "wrap" as const } : {}) }}>
-            <div>
-              <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em" }}>TOTAL</div>
-              <div style={{ fontSize: "18px", color: "var(--text-primary)" }}>${s.spending.total.toLocaleString()}</div>
-            </div>
-            <div>
-              <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em" }}>VS AVG</div>
-              <div style={{ fontSize: "18px", color: s.spending.vs_weekly_avg <= 0 ? "var(--green)" : "var(--red)" }}>
-                {s.spending.vs_weekly_avg <= 0 ? "" : "+"}${s.spending.vs_weekly_avg.toLocaleString()}
-              </div>
-            </div>
-            <div>
-              <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em" }}>ON BUDGET</div>
-              <div style={{ fontSize: "18px", color: "var(--green)" }}>{s.spending.on_budget}</div>
-            </div>
-            <div>
-              <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em" }}>OVER</div>
-              <div style={{ fontSize: "18px", color: s.spending.over_budget > 0 ? "var(--red)" : "var(--green)" }}>
-                {s.spending.over_budget}
-              </div>
-            </div>
-          </div>
-          {s.spending.over_budget_category && (
-            <div style={{ fontSize: "11px", color: "var(--red)", marginBottom: "4px" }}>
-              {s.spending.over_budget_category}: ${s.spending.over_budget_amount.toLocaleString()} over
-            </div>
-          )}
-          <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.5" }}>
-            {s.spending.narrative}
-          </div>
-        </DigestSection>
-
-        {/* Biggest Transaction */}
-        <DigestSection title="BIGGEST TRANSACTION" color="var(--blue)">
-          <div style={{ display: "flex", gap: m("12px 20px", "20px"), marginBottom: "8px", ...(isMobile ? { flexWrap: "wrap" as const } : {}) }}>
-            <div>
-              <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em" }}>NAME</div>
-              <div style={{ fontSize: "14px", color: "var(--text-primary)" }}>{s.biggest_transaction.name}</div>
-            </div>
-            <div>
-              <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em" }}>AMOUNT</div>
-              <div style={{ fontSize: "14px", color: "var(--text-primary)" }}>
-                ${s.biggest_transaction.amount.toLocaleString()}
-              </div>
-            </div>
-            {s.biggest_transaction.date && (
-              <div>
-                <div style={{ fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.08em" }}>DATE</div>
-                <div style={{ fontSize: "14px", color: "var(--text-primary)" }}>{s.biggest_transaction.date}</div>
-              </div>
-            )}
-          </div>
-          <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.5" }}>
-            {s.biggest_transaction.narrative}
-          </div>
-        </DigestSection>
-
-        {/* Goals */}
-        <DigestSection title="GOALS" color="var(--amber)">
-          <div style={{ fontSize: "12px", color: "var(--text-primary)", lineHeight: "1.5", marginBottom: "4px" }}>
-            {s.goals.summary}
-          </div>
-          {s.goals.highlight_goal && (
-            <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-              Highlight: {s.goals.highlight_goal}
-              {s.goals.progress_change !== 0 && (
-                <span style={{ color: "var(--green)", marginLeft: "6px" }}>
-                  +{s.goals.progress_change}%
-                </span>
-              )}
-            </div>
-          )}
-        </DigestSection>
-
-        {/* Action Item */}
-        <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border-default)" }}>
-          <div style={{ fontSize: "10px", letterSpacing: "0.15em", color: priorityColor, marginBottom: "6px" }}>
-            THIS WEEK&apos;S ACTION — {s.action_item.priority}
-          </div>
-          <div style={{ fontSize: "14px", color: "var(--text-primary)", marginBottom: "4px" }}>
-            {s.action_item.title}
-          </div>
-          <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.5" }}>
-            {s.action_item.detail}
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div
-          style={{
-            padding: "10px 16px",
-            fontSize: "10px",
-            color: "var(--text-muted)",
-            textAlign: "center",
-            letterSpacing: "0.08em",
-          }}
-        >
+    <Modal
+      title={
+        <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <span>Weekly financial digest</span>
+          <span style={{ fontSize: 13, color: "var(--muted)", fontWeight: 400 }}>{digest.week_label}</span>
+        </span>
+      }
+      onClose={onClose}
+      width={600}
+      footer={
+        <>
           {digest.generated_at && (
-            <>GENERATED {new Date(digest.generated_at).toLocaleString().toUpperCase()}</>
+            <span style={{ fontSize: 12, color: "var(--muted)", marginRight: "auto", alignSelf: "center" }}>
+              Generated {new Date(digest.generated_at).toLocaleString()}
+            </span>
           )}
+          <Button onClick={onClose}>Close</Button>
+        </>
+      }
+    >
+      <div style={{ fontSize: 15, lineHeight: 1.5, fontWeight: 500 }}>{s.headline}</div>
+
+      <DigestSection title="Net worth" tone={s.net_worth.change >= 0 ? "pos" : "neg"}>
+        <div style={figures}>
+          <DigestFigure
+            label="Change"
+            color={nwColor}
+            value={`${s.net_worth.change >= 0 ? "+" : "−"}$${Math.abs(s.net_worth.change).toLocaleString()}`}
+          />
+          <DigestFigure label="Percent" color={nwColor} value={`${s.net_worth.change_pct >= 0 ? "+" : ""}${s.net_worth.change_pct}%`} />
+          <DigestFigure label="Current" value={`$${s.net_worth.current.toLocaleString()}`} />
         </div>
+        <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5 }}>{s.net_worth.narrative}</div>
+      </DigestSection>
+
+      <DigestSection title="Spending" tone="warn">
+        <div style={figures}>
+          <DigestFigure label="Total" value={`$${s.spending.total.toLocaleString()}`} />
+          <DigestFigure
+            label="Vs avg"
+            color={s.spending.vs_weekly_avg <= 0 ? "var(--pos)" : "var(--neg)"}
+            value={`${s.spending.vs_weekly_avg <= 0 ? "" : "+"}$${s.spending.vs_weekly_avg.toLocaleString()}`}
+          />
+          <DigestFigure label="On budget" color="var(--pos)" value={s.spending.on_budget} />
+          <DigestFigure label="Over" color={s.spending.over_budget > 0 ? "var(--neg)" : "var(--pos)"} value={s.spending.over_budget} />
+        </div>
+        {s.spending.over_budget_category && (
+          <div style={{ fontSize: 13, color: "var(--neg)", marginBottom: 4 }}>
+            {sentence(s.spending.over_budget_category)}: ${s.spending.over_budget_amount.toLocaleString()} over
+          </div>
+        )}
+        <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5 }}>{s.spending.narrative}</div>
+      </DigestSection>
+
+      <DigestSection title="Biggest transaction" tone="info">
+        <div style={figures}>
+          <DigestFigure label="Name" size={15} value={s.biggest_transaction.name} />
+          <DigestFigure label="Amount" size={15} value={`$${s.biggest_transaction.amount.toLocaleString()}`} />
+          {s.biggest_transaction.date && <DigestFigure label="Date" size={15} value={s.biggest_transaction.date} />}
+        </div>
+        <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5 }}>{s.biggest_transaction.narrative}</div>
+      </DigestSection>
+
+      <DigestSection title="Goals" tone="accent">
+        <div style={{ fontSize: 13, lineHeight: 1.5, marginBottom: 4 }}>{s.goals.summary}</div>
+        {s.goals.highlight_goal && (
+          <div style={{ fontSize: 13, color: "var(--muted)" }}>
+            Highlight: {s.goals.highlight_goal}
+            {s.goals.progress_change !== 0 && <span style={{ color: "var(--pos)", marginLeft: 6 }}>+{s.goals.progress_change}%</span>}
+          </div>
+        )}
+      </DigestSection>
+
+      <div style={{ padding: 14, background: "var(--surface-2)", borderRadius: "var(--radius-md)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+          <span style={{ fontSize: 13, fontWeight: 600 }}>This week&apos;s action</span>
+          <Badge tone={priorityTone(s.action_item.priority)}>{sentence(s.action_item.priority)} priority</Badge>
+        </div>
+        <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>{s.action_item.title}</div>
+        <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5 }}>{s.action_item.detail}</div>
       </div>
-    </div>
+    </Modal>
   );
 }
 
 function DigestSection({
   title,
-  color,
+  tone,
   children,
 }: {
   title: string;
-  color: string;
-  children: React.ReactNode;
+  tone: Tone;
+  children: ReactNode;
 }) {
   return (
-    <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border-default)" }}>
-      <div
-        style={{
-          fontSize: "10px",
-          letterSpacing: "0.15em",
-          color,
-          marginBottom: "8px",
-          borderLeft: `2px solid ${color}`,
-          paddingLeft: "8px",
-        }}
-      >
-        {title}
+    <div style={{ paddingTop: 14, borderTop: "1px solid var(--border)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+        <span style={{ width: 8, height: 8, borderRadius: 999, background: `var(--${tone})` }} />
+        <span style={{ fontSize: 14, fontWeight: 600 }}>{title}</span>
       </div>
       {children}
     </div>

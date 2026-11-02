@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, type CSSProperties, type ReactNode } from "react";
+
 import { useQuery } from "@tanstack/react-query";
 import { useTransactions, useUpdateTransaction, useRecurringTransactions } from "../hooks/useTransactions";
 import { useNetworthCurrent } from "../hooks/useNetworth";
@@ -6,7 +7,26 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import type { Transaction, RecurringItem } from "../services/api";
 import { getAccounts } from "../services/api";
 import { CATEGORIES, getCategoryStyle } from "../lib/categories";
-import { useResponsive } from "../hooks/useIsMobile";
+import { useMinWidth, useResponsive } from "../hooks/useIsMobile";
+import {
+  Page,
+  PageHeader,
+  Card,
+  SectionHeader,
+  Badge,
+  Button,
+  Chip,
+  Segmented,
+  Tabs,
+  TextInput,
+  Select,
+  Field,
+  EmptyState,
+  StatTile,
+  Modal,
+  type Tone,
+} from "../components/ui";
+import { Icon } from "../components/icons";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -16,15 +36,22 @@ const fmt = (n: number) =>
     maximumFractionDigits: 2,
   }).format(n);
 
-const CONFIDENCE_COLORS: Record<string, { color: string; border: string }> = {
-  HIGH: { color: "var(--green)", border: "#05966944" },
-  MEDIUM: { color: "var(--amber)", border: "#d4a01044" },
-  LOW: { color: "var(--red)", border: "#cc333344" },
+const MINUS = "−";
+
+const CONFIDENCE_TONES: Record<string, Tone> = {
+  HIGH: "pos",
+  MEDIUM: "warn",
+  LOW: "neg",
 };
 
-const CONFIDENCE_FALLBACK = { color: "var(--text-muted)", border: "#4a6a4a44" };
-
 const SUBSCRIPTION_CATEGORIES = new Set(["SUBSCRIPTIONS"]);
+
+/** "SUBSCRIPTIONS" → "Subscriptions" (display only; data stays as-is). */
+function sentence(s: string) {
+  if (!s) return s;
+  const lower = s.toLowerCase();
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
+}
 
 function formatShortDate(dateStr: string) {
   const d = new Date(dateStr + "T00:00:00");
@@ -39,7 +66,10 @@ function highlightMatch(text: string, query: string) {
     const parts = text.split(regex);
     return parts.map((part, i) =>
       part.toLowerCase() === query.toLowerCase() ? (
-        <mark key={i} style={{ backgroundColor: "var(--green)", color: "var(--bg-page)", padding: "0 2px" }}>
+        <mark
+          key={i}
+          style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)", padding: "0 2px", borderRadius: 4 }}
+        >
           {part}
         </mark>
       ) : (
@@ -50,6 +80,50 @@ function highlightMatch(text: string, query: string) {
     return text;
   }
 }
+
+/** Soft tinted category pill (no border). */
+function CategoryPill({ category, children, size = "md" }: { category: string; children?: ReactNode; size?: "sm" | "md" }) {
+  const s = getCategoryStyle(category);
+  return (
+    <span
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 4,
+        height: size === "sm" ? 20 : 22,
+        padding: "0 8px",
+        borderRadius: "var(--radius-pill)",
+        background: s.bg,
+        color: s.text,
+        fontSize: 12,
+        fontWeight: 500,
+        whiteSpace: "nowrap",
+      }}
+    >
+      {sentence(category)}
+      {children}
+    </span>
+  );
+}
+
+/** Signed amount: inflows "+$x" in --pos, outflows "−$x" in plain text. */
+function Amount({ inflow, value, style }: { inflow: boolean; value: number; style?: CSSProperties }) {
+  return (
+    <span style={{ fontWeight: 600, whiteSpace: "nowrap", color: inflow ? "var(--pos)" : "var(--text)", ...style }}>
+      {inflow ? "+" : MINUS}
+      {fmt(Math.abs(value))}
+    </span>
+  );
+}
+
+/** True when the viewport is wide enough for the full table + side panel. */
+const thStyle: CSSProperties = {
+  fontSize: 12,
+  fontWeight: 500,
+  textTransform: "uppercase",
+  letterSpacing: "0.04em",
+  color: "var(--muted)",
+};
 
 export default function Transactions() {
   const [tab, setTab] = useState<"transactions" | "recurring">("transactions");
@@ -84,6 +158,7 @@ export default function Transactions() {
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
   const navigate = useNavigate();
   const { isMobile, m } = useResponsive();
+  const wide = useMinWidth(1400);
 
   const { data: accounts = [] } = useQuery({
     queryKey: ["accounts"],
@@ -146,748 +221,627 @@ export default function Transactions() {
 
   if (networth.isSuccess && !hasAccounts) {
     return (
-      <div style={{ padding: "60px 16px", textAlign: "center" }}>
-        <div style={{ border: "1px solid var(--border-active)", padding: "40px 20px", maxWidth: "400px", margin: "0 auto" }}>
-          <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "var(--text-primary)", marginBottom: "8px" }}>
-            NO ACCOUNTS LINKED
-          </div>
-          <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "16px" }}>
-            Connect a bank account in Settings to start tracking your finances.
-          </div>
-          <button
-            onClick={() => navigate("/settings")}
-            style={{
-              fontSize: "11px",
-              letterSpacing: "0.1em",
-              padding: "6px 16px",
-              color: "var(--green)",
-              border: "1px solid var(--border-active)",
-              background: "transparent",
-              cursor: "pointer",
-            }}
-          >
-            → GO TO SETTINGS
-          </button>
-        </div>
-      </div>
+      <Page maxWidth={640}>
+        <PageHeader title="Activity" />
+        <Card>
+          <EmptyState
+            icon="wallet"
+            title="No accounts linked"
+            body="Connect a bank account in Settings to start tracking your finances."
+            action={
+              <Button variant="primary" onClick={() => navigate("/settings")}>
+                Go to Settings
+              </Button>
+            }
+          />
+        </Card>
+      </Page>
     );
   }
 
   // Detail panel content — right column on desktop, full-width view on mobile
   const detailContent = selected ? (
-      <div style={{ padding: "12px" }}>
-        <div style={{ fontSize: m("14px", "13px"), color: "var(--text-primary)", marginBottom: "8px", ...(isMobile ? { overflowWrap: "anywhere" } : {}) }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <span style={{ fontSize: m(16, 15), fontWeight: 600, overflowWrap: "anywhere" }}>
           {selected.merchant_name || selected.name}
-        </div>
-        <div
-          style={{
-            fontSize: m("24px", "20px"),
-            color: selected.amount > 0 ? "var(--red)" : "var(--green)",
-            marginBottom: "12px",
-          }}
-        >
-          {selected.amount > 0 ? "-" : "+"}
-          {fmt(Math.abs(selected.amount))}
-        </div>
-
-        <DetailRow label="DATE" value={new Date(selected.date).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })} />
-        <DetailRow label="ACCOUNT" value={accountName(selected.account_id)} />
-        <DetailRow
-          label="STATUS"
-          value={selected.pending ? "PENDING" : "CLEARED"}
-          valueColor={selected.pending ? "var(--amber)" : "var(--green-dark)"}
+        </span>
+        <Amount
+          inflow={selected.amount <= 0}
+          value={selected.amount}
+          style={{ fontSize: m(30, 26), fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.15 }}
         />
+      </div>
 
-        <div style={{ marginBottom: "8px", position: "relative" }}>
-          <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "2px" }}>
-            CATEGORY
-          </div>
-          <div
-            onClick={() => setShowCategoryDropdown(!showCategoryDropdown)}
-            style={{ cursor: "pointer", display: "inline-block", ...(isMobile ? { padding: "8px 0" } : {}) }}
-          >
-            {selected.category ? (
-              <span
-                style={{
-                  fontSize: "11px",
-                  padding: "2px 8px",
-                  color: getCategoryStyle(selected.category).text,
-                  background: getCategoryStyle(selected.category).bg,
-                  border: `1px solid ${getCategoryStyle(selected.category).border}`,
-                  cursor: "pointer",
-                }}
-              >
-                {selected.category.toUpperCase()} ▾
-              </span>
-            ) : (
-              <span style={{ fontSize: "11px", color: "var(--text-muted)", cursor: "pointer" }}>
-                SET CATEGORY ▾
-              </span>
-            )}
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        <DetailRow
+          label="Date"
+          value={new Date(selected.date).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
+        />
+        <DetailRow label="Account" value={accountName(selected.account_id)} />
+        <DetailRow
+          label="Status"
+          value={selected.pending ? <Badge tone="warn">Pending</Badge> : <Badge tone="pos">Cleared</Badge>}
+        />
+        <div style={{ position: "relative", padding: "10px 0", borderBottom: "1px solid var(--border)" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+            <span style={{ fontSize: 13, color: "var(--muted)" }}>Category</span>
+            <button
+              onClick={() => setShowCategoryDropdown(!showCategoryDropdown)}
+              aria-expanded={showCategoryDropdown}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                minHeight: m(44, 32),
+                padding: 0,
+                background: "transparent",
+                border: "none",
+                cursor: "pointer",
+                color: "var(--text)",
+              }}
+            >
+              {selected.category ? (
+                <CategoryPill category={selected.category}>
+                  <Icon name="down" size={13} />
+                </CategoryPill>
+              ) : (
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13, fontWeight: 500, color: "var(--accent)" }}>
+                  Set category <Icon name="down" size={13} />
+                </span>
+              )}
+            </button>
           </div>
           {showCategoryDropdown && (
             <div
+              role="listbox"
               style={{
                 position: "absolute",
                 top: "100%",
-                left: 0,
+                right: 0,
                 zIndex: 10,
-                background: "var(--bg-dropdown)",
-                border: "1px solid var(--border-active)",
-                maxHeight: "200px",
+                marginTop: 4,
+                padding: 6,
+                background: "var(--surface)",
+                border: "1px solid var(--border)",
+                borderRadius: "var(--radius-md)",
+                boxShadow: "var(--shadow-pop)",
+                maxHeight: m(300, 260),
                 overflowY: "auto",
-                width: m("100%", "140px"),
-                ...(isMobile ? { maxHeight: "280px" } : {}),
+                width: m("100%", "200px"),
+                display: "flex",
+                flexDirection: "column",
+                gap: 2,
               }}
             >
               {CATEGORIES.map((cat) => {
-                const style = getCategoryStyle(cat);
+                const isCurrent = selected.category?.toUpperCase() === cat;
                 return (
-                  <div
+                  <button
                     key={cat}
+                    role="option"
+                    aria-selected={isCurrent}
                     onClick={() => handleCategoryChange(cat)}
                     style={{
-                      padding: m("12px 10px", "4px 8px"),
-                      fontSize: "11px",
-                      color: style.text,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      minHeight: m(44, 34),
+                      padding: "0 8px",
+                      background: isCurrent ? "var(--surface-2)" : "transparent",
+                      border: "none",
+                      borderRadius: "var(--radius-sm)",
                       cursor: "pointer",
-                      borderBottom: "1px solid var(--border-subtle)",
-                      letterSpacing: "0.06em",
+                      color: "var(--text)",
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = style.bg)}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = "var(--surface-2)")}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = isCurrent ? "var(--surface-2)" : "transparent")}
                   >
-                    {cat}
-                  </div>
+                    <CategoryPill category={cat} />
+                    {isCurrent && <Icon name="check" size={15} />}
+                  </button>
                 );
               })}
             </div>
           )}
         </div>
-
-        <div style={{ marginBottom: "8px" }}>
-          <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "2px" }}>
-            NOTES
-          </div>
-          <input
-            type="text"
-            value={editNotes}
-            onChange={(e) => setEditNotes(e.target.value)}
-            onBlur={handleSaveNotes}
-            placeholder="Add notes..."
-            style={{
-              width: "100%",
-              background: "var(--bg-page)",
-              border: "1px solid var(--border-default)",
-              color: "var(--text-primary)",
-              fontSize: "12px",
-              padding: m("8px 10px", "3px 6px"),
-            }}
-          />
-        </div>
-
-        <div style={{ marginBottom: "8px" }}>
-          <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "2px" }}>
-            TAGS
-          </div>
-          <input
-            type="text"
-            value={editTags}
-            onChange={(e) => setEditTags(e.target.value)}
-            onBlur={handleSaveTags}
-            placeholder="Add tags..."
-            style={{
-              width: "100%",
-              background: "var(--bg-page)",
-              border: "1px solid var(--border-default)",
-              color: "var(--text-primary)",
-              fontSize: "12px",
-              padding: m("8px 10px", "3px 6px"),
-            }}
-          />
-        </div>
-
-        {updateTx.isPending && (
-          <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>SAVING...</div>
-        )}
-        {updateTx.isSuccess && (
-          <div style={{ fontSize: "11px", color: "var(--green)" }}>SAVED</div>
-        )}
       </div>
-    ) : (
-      <div style={{ padding: "40px 12px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
-        SELECT A TRANSACTION
-      </div>
-    );
 
-  return (
-    <div>
-      {/* Tab header */}
-      <div
-        style={{
-          padding: m("0 12px", "6px 16px"),
-          borderBottom: "1px solid var(--border-default)",
-          display: "flex",
-          gap: m("20px", "16px"),
-          alignItems: "center",
-        }}
-      >
-        <span
-          onClick={() => setTab("transactions")}
-          style={{
-            fontSize: "12px",
-            letterSpacing: m("0.08em", "0.15em"),
-            color: tab === "transactions" ? "var(--text-primary)" : "var(--text-muted)",
-            cursor: "pointer",
-            borderBottom: tab === "transactions" ? "2px solid var(--green)" : "2px solid transparent",
-            paddingBottom: "2px",
-            ...(isMobile ? { paddingTop: "12px", paddingBottom: "10px" } : {}),
-          }}
-        >
-          TRANSACTIONS
+      <Field label="Notes">
+        <TextInput
+          type="text"
+          value={editNotes}
+          onChange={(e) => setEditNotes(e.target.value)}
+          onBlur={handleSaveNotes}
+          placeholder="Add notes…"
+        />
+      </Field>
+
+      <Field label="Tags">
+        <TextInput
+          type="text"
+          value={editTags}
+          onChange={(e) => setEditTags(e.target.value)}
+          onBlur={handleSaveTags}
+          placeholder="Add tags…"
+        />
+      </Field>
+
+      {updateTx.isPending && <span style={{ fontSize: 13, color: "var(--muted)" }}>Saving…</span>}
+      {updateTx.isSuccess && (
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--pos)" }}>
+          <Icon name="check" size={15} /> Saved
         </span>
-        <span
-          onClick={() => setTab("recurring")}
-          style={{
-            fontSize: "12px",
-            letterSpacing: m("0.08em", "0.15em"),
-            color: tab === "recurring" ? "var(--text-primary)" : "var(--text-muted)",
-            cursor: "pointer",
-            borderBottom: tab === "recurring" ? "2px solid var(--green)" : "2px solid transparent",
-            paddingBottom: "2px",
-            ...(isMobile ? { paddingTop: "12px", paddingBottom: "10px" } : {}),
-          }}
-        >
-          RECURRING
-        </span>
-      </div>
+      )}
+    </div>
+  ) : (
+    <EmptyState icon="list" title="Select a transaction" body="Details, category, notes and tags appear here." />
+  );
 
-      {tab === "transactions" ? (
-        <>
-          {/* Filter bar */}
-          <div
+  const filtersActive = !!(selectedAccountId || categoryFilter || search || filter !== "all");
+
+  // Filter bar
+  const filterBar = (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <div style={{ position: "relative", flex: m("1 1 100%", "0 1 260px"), minWidth: 0 }}>
+          <span
             style={{
+              position: "absolute",
+              left: 12,
+              top: "50%",
+              transform: "translateY(-50%)",
+              color: "var(--muted)",
               display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              padding: m("8px 12px", "6px 16px"),
-              borderBottom: "1px solid var(--border-default)",
-              background: "var(--bg-panel)",
-              flexWrap: "wrap",
+              pointerEvents: "none",
             }}
           >
-            <input
-              type="text"
-              placeholder="SEARCH..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              style={{
-                background: "var(--bg-page)",
-                border: "1px solid var(--border-default)",
-                color: "var(--text-primary)",
-                fontSize: "12px",
-                padding: m("8px 10px", "4px 8px"),
-                width: m("100%", "180px"),
-                letterSpacing: "0.05em",
-              }}
-            />
-            <select
-              value={selectedAccountId ?? ""}
-              onChange={(e) => {
-                setSelectedAccountId(e.target.value ? Number(e.target.value) : null);
+            <Icon name="search" size={16} />
+          </span>
+          <TextInput
+            type="text"
+            placeholder="Search transactions…"
+            aria-label="Search transactions"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            style={{ paddingLeft: 36, height: m(44, 40) }}
+          />
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flex: m("1 1 100%", "0 1 220px"), minWidth: 0 }}>
+          <Select
+            aria-label="Account"
+            value={selectedAccountId ?? ""}
+            onChange={(e) => {
+              setSelectedAccountId(e.target.value ? Number(e.target.value) : null);
+              setPage(1);
+            }}
+            style={{ height: m(44, 40), color: selectedAccountId ? "var(--text)" : "var(--muted)" }}
+          >
+            <option value="">All accounts</option>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </Select>
+          {selectedAccountId && (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon="close"
+              aria-label="Clear account filter"
+              onClick={() => {
+                setSelectedAccountId(null);
                 setPage(1);
               }}
-              style={{
-                background: "var(--bg-page)",
-                border: "1px solid var(--border-default)",
-                color: selectedAccountId ? "var(--text-primary)" : "var(--text-muted)",
-                fontSize: "12px",
-                padding: m("8px 10px", "4px 8px"),
-                letterSpacing: "0.05em",
-                minWidth: m<number | string>(0, "160px"),
-                ...(isMobile ? { flex: "1 1 70%", minHeight: "40px" } : {}),
-                cursor: "pointer",
-                outline: "none",
-              }}
+              style={{ flexShrink: 0, height: m(44, 36) }}
             >
-              <option value="">ALL ACCOUNTS</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name.toUpperCase()}
-                </option>
-              ))}
-            </select>
-
-            {selectedAccountId && (
-              <button
-                onClick={() => {
-                  setSelectedAccountId(null);
-                  setPage(1);
-                }}
-                style={{
-                  background: "none",
-                  border: "none",
-                  color: "var(--red)",
-                  cursor: "pointer",
-                  fontSize: "11px",
-                  letterSpacing: "0.05em",
-                  fontFamily: "'Courier New', monospace",
-                  ...(isMobile ? { minHeight: "40px", padding: "0 4px" } : {}),
-                }}
-              >
-                × CLEAR
-              </button>
-            )}
-
-            {(["all", "income", "expenses"] as const).map((f) => (
-              <button
-                key={f}
-                onClick={() => {
-                  setFilter(f);
-                  setCategoryFilter(null);
-                  setPage(1);
-                }}
-                style={{
-                  fontSize: "11px",
-                  letterSpacing: "0.08em",
-                  padding: m("0 10px", "4px 10px"),
-                  ...(isMobile ? { flex: "1 1 30%", minHeight: "40px" } : {}),
-                  color: filter === f && !categoryFilter ? "var(--text-primary)" : "var(--text-muted)",
-                  background: filter === f && !categoryFilter ? "var(--bg-active)" : "transparent",
-                  border: filter === f && !categoryFilter ? "1px solid var(--border-active)" : "1px solid transparent",
-                  cursor: "pointer",
-                }}
-              >
-                {f.toUpperCase()}
-              </button>
-            ))}
-
-            {activeCategories.length > 0 && (
-              <div
-                style={
-                  isMobile
-                    ? {
-                        display: "flex",
-                        flexWrap: "nowrap",
-                        gap: "6px",
-                        overflowX: "auto",
-                        width: "calc(100% + 24px)",
-                        margin: "0 -12px",
-                        padding: "0 12px 2px",
-                        scrollbarWidth: "none",
-                        WebkitOverflowScrolling: "touch",
-                      }
-                    : { display: "contents" }
-                }
-              >
-                {!isMobile && <span style={{ color: "var(--border-active)", fontSize: "12px" }}>|</span>}
-                {activeCategories.map((cat) => {
-                  const style = getCategoryStyle(cat);
-                  const isActive = categoryFilter === cat;
-                  return (
-                    <button
-                      key={cat}
-                      onClick={() => {
-                        setCategoryFilter(isActive ? null : cat);
-                        setFilter("all");
-                        setPage(1);
-                      }}
-                      style={{
-                        fontSize: "12px",
-                        letterSpacing: "0.06em",
-                        padding: "3px 8px",
-                        color: isActive ? "var(--text-primary)" : style.text,
-                        background: isActive ? style.bg : "transparent",
-                        border: `1px solid ${isActive ? style.text : style.border}`,
-                        cursor: "pointer",
-                        ...(isMobile ? { flexShrink: 0, whiteSpace: "nowrap", minHeight: "36px", padding: "0 10px" } : {}),
-                      }}
-                    >
-                      {cat}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {categoryFilter && (
-            <div
-              style={{
-                padding: "6px 16px",
-                borderBottom: "1px solid var(--border-default)",
-                background: "var(--bg-page)",
-                display: "flex",
-                justifyContent: "space-between",
-                fontSize: "11px",
-                letterSpacing: m("0.05em", "0.08em"),
-                ...(isMobile ? { padding: "8px 12px", flexWrap: "wrap", gap: "4px 12px" } : {}),
-              }}
-            >
-              <span style={{ color: "var(--text-muted)" }}>
-                {categoryFilter} — {transactions.data?.total ?? items.length} TRANSACTION
-                {(transactions.data?.total ?? items.length) !== 1 ? "S" : ""}
-              </span>
-              <span
-                style={{
-                  color: (transactions.data?.net ?? 0) < 0 ? "var(--red)" : "var(--green)",
-                }}
-              >
-                TOTAL: {fmt(Math.abs(transactions.data?.net ?? 0))}
-              </span>
-            </div>
+              Clear
+            </Button>
           )}
+        </div>
+        <div style={isMobile ? { width: "100%" } : { marginLeft: "auto" }}>
+          <Segmented
+            full={isMobile}
+            value={categoryFilter ? ("" as "all") : filter}
+            onChange={(f) => {
+              setFilter(f);
+              setCategoryFilter(null);
+              setPage(1);
+            }}
+            options={[
+              { value: "all", label: "All" },
+              { value: "income", label: "Income" },
+              { value: "expenses", label: "Expenses" },
+            ]}
+          />
+        </div>
+      </div>
 
-          <div style={isMobile ? {} : { display: "flex" }}>
-            {/* Mobile: selected transaction replaces the list, with a back bar */}
-            {isMobile && selected && (
-              <div>
-                <button
-                  onClick={() => {
-                    setSelectedId(null);
-                    setShowCategoryDropdown(false);
-                  }}
-                  style={{
-                    width: "100%",
-                    minHeight: "44px",
-                    padding: "0 12px",
-                    textAlign: "left",
-                    fontSize: "11px",
-                    letterSpacing: "0.08em",
-                    color: "var(--green)",
-                    background: "var(--bg-panel)",
-                    border: "none",
-                    borderBottom: "1px solid var(--border-default)",
-                    cursor: "pointer",
-                  }}
-                >
-                  ← BACK TO TRANSACTIONS
-                </button>
-                {detailContent}
-              </div>
-            )}
-
-            {/* Transaction table */}
-            <div
-              style={
-                isMobile
-                  ? { display: selected ? "none" : "block" }
-                  : { flex: 1, borderRight: "1px solid var(--border-default)" }
-              }
-            >
-              {!isMobile && (
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "80px 1fr 120px 100px 90px 70px",
-                  padding: "5px 16px",
-                  borderBottom: "1px solid var(--border-default)",
-                  background: "var(--bg-panel)",
-                  fontSize: "11px",
-                  letterSpacing: "0.1em",
-                  color: "var(--text-muted)",
-                }}
-              >
-                <span>DATE</span>
-                <span>DESCRIPTION</span>
-                <span>ACCOUNT</span>
-                <span>CATEGORY</span>
-                <span style={{ textAlign: "right" }}>AMOUNT</span>
-                <span style={{ textAlign: "right" }}>STATUS</span>
-              </div>
-              )}
-
-              {transactions.isLoading && (
-                <div style={{ padding: "40px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
-                  FETCHING TRANSACTIONS...
-                </div>
-              )}
-
-              {transactions.isError && (
-                <div style={{ padding: "40px 16px", textAlign: "center", color: "var(--red)", fontSize: "12px" }}>
-                  ERROR: FAILED TO LOAD TRANSACTIONS
-                </div>
-              )}
-
-              {!transactions.isLoading && !transactions.isError && items.map((t) => {
-                const catStyle = t.category ? getCategoryStyle(t.category) : null;
-                if (isMobile) {
-                  return (
-                    <div
-                      key={t.id}
-                      onClick={() => handleSelect(t)}
-                      style={{
-                        padding: "9px 12px",
-                        minHeight: "44px",
-                        borderBottom: "1px solid var(--border-subtle)",
-                        cursor: "pointer",
-                      }}
-                    >
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "10px" }}>
-                        <span
-                          style={{
-                            fontSize: "13px",
-                            color: "var(--text-primary)",
-                            minWidth: 0,
-                            overflowWrap: "anywhere",
-                          }}
-                        >
-                          {search ? highlightMatch(t.merchant_name || t.name, search) : (t.merchant_name || t.name)}
-                        </span>
-                        <span
-                          style={{
-                            fontSize: "13px",
-                            whiteSpace: "nowrap",
-                            flexShrink: 0,
-                            color: t.amount > 0 ? "var(--red)" : "var(--green)",
-                          }}
-                        >
-                          {t.amount > 0 ? "-" : "+"}
-                          {fmt(Math.abs(t.amount))}
-                        </span>
-                      </div>
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          flexWrap: "wrap",
-                          gap: "4px 6px",
-                          marginTop: "4px",
-                          fontSize: "11px",
-                          color: "var(--text-muted)",
-                        }}
-                      >
-                        <span style={{ whiteSpace: "nowrap" }}>
-                          {new Date(t.date).toLocaleDateString("en-US", {
-                            month: "short",
-                            day: "numeric",
-                          })}
-                        </span>
-                        <span>·</span>
-                        <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{accountName(t.account_id)}</span>
-                        {t.category && catStyle && (
-                          <span
-                            style={{
-                              fontSize: "10px",
-                              padding: "1px 5px",
-                              letterSpacing: "0.04em",
-                              whiteSpace: "nowrap",
-                              color: catStyle.text,
-                              background: catStyle.bg,
-                              border: `1px solid ${catStyle.border}`,
-                            }}
-                          >
-                            {t.category.toUpperCase()}
-                          </span>
-                        )}
-                        {t.pending && (
-                          <span style={{ color: "var(--amber)", letterSpacing: "0.04em" }}>PENDING</span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                }
-                return (
-                  <div
-                    key={t.id}
-                    onClick={() => handleSelect(t)}
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "80px 1fr 120px 100px 90px 70px",
-                      padding: "7px 16px",
-                      borderBottom: "1px solid var(--border-subtle)",
-                      borderLeft:
-                        selectedId === t.id
-                          ? "2px solid var(--green)"
-                          : "2px solid transparent",
-                      cursor: "pointer",
-                      alignItems: "center",
-                    }}
-                  >
-                    <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-                      {new Date(t.date).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                      })}
-                    </span>
-                    <span style={{ fontSize: "11px", color: "var(--text-primary)" }}>
-                      {search ? highlightMatch(t.merchant_name || t.name, search) : (t.merchant_name || t.name)}
-                    </span>
-                    <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-                      {accountName(t.account_id)}
-                    </span>
-                    <span>
-                      {t.category && catStyle && (
-                        <span
-                          style={{
-                            fontSize: "12px",
-                            padding: "2px 6px",
-                            color: catStyle.text,
-                            background: catStyle.bg,
-                            border: `1px solid ${catStyle.border}`,
-                          }}
-                        >
-                          {t.category.toUpperCase()}
-                        </span>
-                      )}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: "11px",
-                        textAlign: "right",
-                        color: t.amount > 0 ? "var(--red)" : "var(--green)",
-                      }}
-                    >
-                      {t.amount > 0 ? "-" : "+"}
-                      {fmt(Math.abs(t.amount))}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: "11px",
-                        textAlign: "right",
-                        color: t.pending ? "var(--amber)" : "var(--green-dark)",
-                      }}
-                    >
-                      {t.pending ? "PENDING" : "CLEARED"}
-                    </span>
-                  </div>
-                );
-              })}
-
-              {!transactions.isLoading && !transactions.isError && items.length === 0 && (
-                <div style={{ padding: "40px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px", fontFamily: "'Courier New', monospace" }}>
-                  {search
-                    ? `NO TRANSACTIONS FOUND FOR "${search.toUpperCase()}"`
-                    : "NO TRANSACTIONS FOUND"}
-                </div>
-              )}
-
-              {/* Fuzzy match indicator — only when results didn't come from an
-                  exact substring (or amount) match, mirroring the API's fallback */}
-              {(() => {
-                if (!search || items.length === 0) return null;
-                const q = search.trim().toLowerCase();
-                const isAmountSearch = q !== "" && !isNaN(Number(q.replace(/[$,]/g, "")));
-                const hasExactMatch = items.some(
-                  (t) =>
-                    (t.name || "").toLowerCase().includes(q) ||
-                    (t.merchant_name || "").toLowerCase().includes(q) ||
-                    (t.category || "").toLowerCase().includes(q)
-                );
-                if (isAmountSearch || hasExactMatch) return null;
-                return (
-                  <div style={{ padding: "4px 16px", textAlign: "right" }}>
-                    <span style={{ color: "var(--text-muted)", fontSize: "11px", letterSpacing: "0.08em" }}>
-                      FUZZY MATCH
-                    </span>
-                  </div>
-                );
-              })()}
-
-              {transactions.data && transactions.data.pages > 1 && (
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "center",
-                    gap: "8px",
-                    ...(isMobile ? { alignItems: "center" } : {}),
-                    padding: m("8px 12px", "8px 16px"),
-                    borderTop: "1px solid var(--border-default)",
-                  }}
-                >
-                  <button
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    disabled={page <= 1}
-                    style={{
-                      fontSize: "11px",
-                      padding: m("0 14px", "3px 8px"),
-                      ...(isMobile ? { minHeight: "40px" } : {}),
-                      color: page <= 1 ? "var(--text-ghost)" : "var(--text-muted)",
-                      border: "1px solid var(--border-default)",
-                      background: "transparent",
-                      cursor: page <= 1 ? "default" : "pointer",
-                    }}
-                  >
-                    ◀ PREV
-                  </button>
-                  <span style={{ fontSize: "11px", color: "var(--text-muted)", padding: "3px 0" }}>
-                    PAGE {page} / {transactions.data.pages}
-                  </span>
-                  <button
-                    onClick={() => setPage((p) => Math.min(transactions.data!.pages, p + 1))}
-                    disabled={page >= transactions.data.pages}
-                    style={{
-                      fontSize: "11px",
-                      padding: m("0 14px", "3px 8px"),
-                      ...(isMobile ? { minHeight: "40px" } : {}),
-                      color: page >= transactions.data.pages ? "var(--text-ghost)" : "var(--text-muted)",
-                      border: "1px solid var(--border-default)",
-                      background: "transparent",
-                      cursor: page >= transactions.data.pages ? "default" : "pointer",
-                    }}
-                  >
-                    NEXT ▶
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Right detail panel */}
-            {!isMobile && (
-            <div style={{ width: "220px" }}>
-              {detailContent}
-            </div>
-            )}
-          </div>
-
-          {/* Footer bar — totals across the entire filtered set (all pages) */}
-          {(() => {
-            const hasFilter = !!(selectedAccountId || categoryFilter || search || filter !== "all");
-            const totalCount = transactions.data?.total ?? items.length;
-            const totalIn = transactions.data?.total_in ?? 0;
-            const totalOut = transactions.data?.total_out ?? 0;
-            const net = transactions.data?.net ?? 0;
+      {activeCategories.length > 0 && (
+        <div
+          className="no-scrollbar"
+          style={{
+            display: "flex",
+            flexWrap: "nowrap",
+            gap: 6,
+            overflowX: "auto",
+            WebkitOverflowScrolling: "touch",
+            ...(isMobile ? { margin: "0 -16px", padding: "0 16px" } : {}),
+          }}
+        >
+          {activeCategories.map((cat) => {
+            const style = getCategoryStyle(cat);
+            const isActive = categoryFilter === cat;
             return (
+              <Chip
+                key={cat}
+                active={isActive}
+                onClick={() => {
+                  setCategoryFilter(isActive ? null : cat);
+                  setFilter("all");
+                  setPage(1);
+                }}
+                style={isActive ? { background: style.bg, color: style.text } : undefined}
+              >
+                {sentence(cat)}
+              </Chip>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
+  const totalCount = transactions.data?.total ?? items.length;
+
+  // Transaction list (table on desktop, two-line rows on phone)
+  // Narrow desktops (< 1400px) drop the Account and Status columns; account
+  // shows in the detail sheet and "Pending" moves next to the description.
+  const desktopCols = wide
+    ? "64px minmax(0,1fr) 130px 120px 110px 84px"
+    : "64px minmax(0,1fr) 130px 110px";
+  const listContent = (
+    <>
+      {!isMobile && (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: desktopCols,
+            gap: 10,
+            alignItems: "center",
+            height: 36,
+            padding: "0 18px",
+            borderBottom: "1px solid var(--border)",
+          }}
+        >
+          <span style={thStyle}>Date</span>
+          <span style={thStyle}>Description</span>
+          {wide && <span style={thStyle}>Account</span>}
+          <span style={thStyle}>Category</span>
+          <span style={{ ...thStyle, textAlign: "right" }}>Amount</span>
+          {wide && <span style={{ ...thStyle, textAlign: "right" }}>Status</span>}
+        </div>
+      )}
+
+      {transactions.isLoading && (
+        <div style={{ padding: "40px 16px", textAlign: "center", color: "var(--muted)", fontSize: 13 }}>
+          Loading transactions…
+        </div>
+      )}
+
+      {transactions.isError && (
+        <EmptyState icon="alert" title="Couldn't load transactions" body="Try again in a moment." />
+      )}
+
+      {!transactions.isLoading && !transactions.isError && items.map((t, idx) => {
+        const inflow = t.amount <= 0;
+        const isLast = idx === items.length - 1;
+        if (isMobile) {
+          return (
+            <button
+              key={t.id}
+              onClick={() => handleSelect(t)}
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: 6,
+                width: "100%",
+                minHeight: 60,
+                padding: "12px 0",
+                background: "transparent",
+                border: "none",
+                borderBottom: isLast ? "none" : "1px solid var(--border)",
+                textAlign: "left",
+                color: "inherit",
+                cursor: "pointer",
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, width: "100%" }}>
+                <span style={{ fontSize: 15, fontWeight: 500, minWidth: 0, overflowWrap: "anywhere" }}>
+                  {search ? highlightMatch(t.merchant_name || t.name, search) : (t.merchant_name || t.name)}
+                </span>
+                <Amount inflow={inflow} value={t.amount} style={{ fontSize: 15, flexShrink: 0 }} />
+              </div>
               <div
                 style={{
                   display: "flex",
-                  justifyContent: "space-between",
-                  padding: m("8px 12px", "5px 16px"),
-                  borderTop: "1px solid var(--border-default)",
-                  background: "var(--bg-panel)",
-                  fontSize: "11px",
-                  color: "var(--text-muted)",
-                  letterSpacing: m("0.05em", "0.08em"),
-                  ...(isMobile ? { flexDirection: "column", gap: "4px" } : {}),
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "4px 6px",
+                  fontSize: 13,
+                  color: "var(--muted)",
                 }}
               >
-                <span>
-                  {totalCount} TRANSACTION{totalCount !== 1 ? "S" : ""}
-                  {hasFilter ? " (FILTERED)" : ""}
+                <span style={{ whiteSpace: "nowrap" }}>
+                  {new Date(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
                 </span>
-                <div style={{ display: "flex", gap: m("12px", "16px"), ...(isMobile ? { flexWrap: "wrap" } : {}) }}>
-                  <span>
-                    IN:{" "}
-                    <span style={{ color: "var(--green)" }}>{fmt(totalIn)}</span>
-                  </span>
-                  <span>
-                    OUT:{" "}
-                    <span style={{ color: "var(--red)" }}>{fmt(totalOut)}</span>
-                  </span>
-                  <span>
-                    NET:{" "}
-                    <span style={{ color: net >= 0 ? "var(--green)" : "var(--red)" }}>{fmt(net)}</span>
-                  </span>
-                </div>
+                <span aria-hidden="true">·</span>
+                <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{accountName(t.account_id)}</span>
+                {t.category && <CategoryPill category={t.category} size="sm" />}
+                {t.pending && <Badge tone="warn" style={{ height: 20 }}>Pending</Badge>}
               </div>
-            );
-          })()}
-        </>
+            </button>
+          );
+        }
+        const isSel = selectedId === t.id;
+        return (
+          <button
+            key={t.id}
+            onClick={() => handleSelect(t)}
+            aria-pressed={isSel}
+            style={{
+              display: "grid",
+              gridTemplateColumns: desktopCols,
+              gap: 10,
+              alignItems: "center",
+              width: "100%",
+              minHeight: 48,
+              padding: "0 18px",
+              background: isSel ? "var(--accent-soft)" : "transparent",
+              border: "none",
+              borderBottom: isLast ? "none" : "1px solid var(--border)",
+              textAlign: "left",
+              color: "inherit",
+              cursor: "pointer",
+            }}
+            onMouseEnter={(e) => { if (!isSel) e.currentTarget.style.background = "var(--surface-2)"; }}
+            onMouseLeave={(e) => { if (!isSel) e.currentTarget.style.background = "transparent"; }}
+          >
+            <span style={{ fontSize: 13, color: "var(--muted)", whiteSpace: "nowrap" }}>
+              {new Date(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+            </span>
+            <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+              <span style={{ fontSize: 14, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {search ? highlightMatch(t.merchant_name || t.name, search) : (t.merchant_name || t.name)}
+              </span>
+              {!wide && t.pending && <Badge tone="warn">Pending</Badge>}
+            </span>
+            {wide && (
+              <span style={{ fontSize: 13, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {accountName(t.account_id)}
+              </span>
+            )}
+            <span style={{ minWidth: 0 }}>{t.category && <CategoryPill category={t.category} />}</span>
+            <Amount inflow={inflow} value={t.amount} style={{ fontSize: 14, textAlign: "right" }} />
+            {wide && (
+              <span style={{ textAlign: "right" }}>
+                {t.pending ? (
+                  <Badge tone="warn">Pending</Badge>
+                ) : (
+                  <span style={{ fontSize: 13, color: "var(--muted)" }}>Cleared</span>
+                )}
+              </span>
+            )}
+          </button>
+        );
+      })}
+
+      {!transactions.isLoading && !transactions.isError && items.length === 0 && (
+        <EmptyState
+          icon="search"
+          title="No transactions found"
+          body={search ? `Nothing matches “${search}”.` : filtersActive ? "Try clearing a filter." : undefined}
+        />
+      )}
+
+      {/* Fuzzy match indicator — only when results didn't come from an
+          exact substring (or amount) match, mirroring the API's fallback */}
+      {(() => {
+        if (!search || items.length === 0) return null;
+        const q = search.trim().toLowerCase();
+        const isAmountSearch = q !== "" && !isNaN(Number(q.replace(/[$,]/g, "")));
+        const hasExactMatch = items.some(
+          (t) =>
+            (t.name || "").toLowerCase().includes(q) ||
+            (t.merchant_name || "").toLowerCase().includes(q) ||
+            (t.category || "").toLowerCase().includes(q)
+        );
+        if (isAmountSearch || hasExactMatch) return null;
+        return (
+          <div style={{ padding: m("8px 0 0", "8px 18px 0"), textAlign: "right" }}>
+            <Badge tone="neutral">Fuzzy match</Badge>
+          </div>
+        );
+      })()}
+
+      {transactions.data && transactions.data.pages > 1 && (
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            gap: 12,
+            padding: m("12px 0 0", "12px 18px"),
+            borderTop: "1px solid var(--border)",
+          }}
+        >
+          <Button
+            size="sm"
+            icon="back"
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page <= 1}
+          >
+            Prev
+          </Button>
+          <span style={{ fontSize: 13, color: "var(--muted)", whiteSpace: "nowrap" }}>
+            Page {page} of {transactions.data.pages}
+          </span>
+          <Button
+            size="sm"
+            onClick={() => setPage((p) => Math.min(transactions.data!.pages, p + 1))}
+            disabled={page >= transactions.data.pages}
+          >
+            Next <Icon name="chevron" size={15} />
+          </Button>
+        </div>
+      )}
+    </>
+  );
+
+  // Totals across the entire filtered set (all pages)
+  const totalsBar = (() => {
+    const totalIn = transactions.data?.total_in ?? 0;
+    const totalOut = transactions.data?.total_out ?? 0;
+    const net = transactions.data?.net ?? 0;
+    return (
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: m("flex-start", "center"),
+          gap: m(8, 16),
+          flexDirection: m("column", "row"),
+          padding: m("12px 0 0", "12px 18px"),
+          borderTop: "1px solid var(--border)",
+          fontSize: 13,
+          color: "var(--muted)",
+        }}
+      >
+        <span>
+          {totalCount} transaction{totalCount !== 1 ? "s" : ""}
+          {filtersActive ? " (filtered)" : ""}
+        </span>
+        <div style={{ display: "flex", gap: m(14, 20), flexWrap: "wrap" }}>
+          <span>
+            In <span style={{ color: "var(--pos)", fontWeight: 600 }}>{fmt(totalIn)}</span>
+          </span>
+          <span>
+            Out <span style={{ color: "var(--text)", fontWeight: 600 }}>{fmt(totalOut)}</span>
+          </span>
+          <span>
+            Net{" "}
+            <span style={{ color: net >= 0 ? "var(--pos)" : "var(--text)", fontWeight: 600 }}>
+              {net < 0 ? MINUS : ""}
+              {fmt(Math.abs(net))}
+            </span>
+          </span>
+        </div>
+      </div>
+    );
+  })();
+
+  const categorySummary = categoryFilter && (
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        flexWrap: "wrap",
+        gap: "6px 12px",
+        padding: m("0 0 12px", "12px 18px"),
+        borderBottom: "1px solid var(--border)",
+        fontSize: 13,
+      }}
+    >
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "var(--muted)" }}>
+        <CategoryPill category={categoryFilter} />
+        {totalCount} transaction{totalCount !== 1 ? "s" : ""}
+      </span>
+      <span style={{ color: "var(--muted)" }}>
+        Total{" "}
+        <span style={{ fontWeight: 600, color: (transactions.data?.net ?? 0) < 0 ? "var(--text)" : "var(--pos)" }}>
+          {fmt(Math.abs(transactions.data?.net ?? 0))}
+        </span>
+      </span>
+    </div>
+  );
+
+  return (
+    <Page>
+      <PageHeader title="Activity" subtitle="Transactions and recurring payments across your accounts" />
+
+      <Tabs
+        value={tab}
+        onChange={(v) => setTab(v)}
+        options={[
+          { value: "transactions", label: "Transactions" },
+          { value: "recurring", label: "Recurring" },
+        ]}
+      />
+
+      {tab === "transactions" ? (
+        isMobile ? (
+          selected ? (
+            /* Mobile: selected transaction replaces the list, with a back button */
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <Button
+                variant="ghost"
+                icon="back"
+                onClick={() => {
+                  setSelectedId(null);
+                  setShowCategoryDropdown(false);
+                }}
+                style={{ alignSelf: "flex-start", padding: "0 8px 0 4px", color: "var(--accent)" }}
+              >
+                Back to transactions
+              </Button>
+              <Card>{detailContent}</Card>
+            </div>
+          ) : (
+            <>
+              {filterBar}
+              <Card style={{ gap: 0 }}>
+                {categorySummary}
+                {listContent}
+                {totalsBar}
+              </Card>
+            </>
+          )
+        ) : (
+          <>
+            {filterBar}
+            <div style={{ display: "grid", gridTemplateColumns: wide ? "minmax(0,1fr) 300px" : "minmax(0,1fr)", gap: 18, alignItems: "start" }}>
+              <Card padding={0} style={{ gap: 0, overflow: "hidden" }}>
+                {categorySummary}
+                {listContent}
+                {totalsBar}
+              </Card>
+              {wide && (
+                <Card style={{ position: "sticky", top: 0 }}>
+                  <SectionHeader title="Details" />
+                  {detailContent}
+                </Card>
+              )}
+            </div>
+            {/* Narrow desktop: details open in a dialog instead of a side column */}
+            {!wide && selected && (
+              <Modal
+                title="Transaction details"
+                width={420}
+                onClose={() => {
+                  setSelectedId(null);
+                  setShowCategoryDropdown(false);
+                }}
+              >
+                {detailContent}
+              </Modal>
+            )}
+          </>
+        )
       ) : (
-        /* ── RECURRING TAB ─────────────────────────────────────── */
         <RecurringTab recurring={recurring} />
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -896,7 +850,7 @@ export default function Transactions() {
 function RecurringTab({ recurring }: { recurring: ReturnType<typeof useRecurringTransactions> }) {
   const items: RecurringItem[] = recurring.data?.recurring ?? [];
   const summary = recurring.data?.summary;
-  const { isMobile, m } = useResponsive();
+  const { isMobile } = useResponsive();
 
   const subscriptions = items.filter((r) => !r.is_income && SUBSCRIPTION_CATEGORIES.has(r.category));
   const bills = items.filter((r) => !r.is_income && !SUBSCRIPTION_CATEGORIES.has(r.category));
@@ -908,73 +862,59 @@ function RecurringTab({ recurring }: { recurring: ReturnType<typeof useRecurring
 
   if (recurring.isLoading) {
     return (
-      <div style={{ padding: "60px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
-        DETECTING RECURRING TRANSACTIONS...
-      </div>
+      <Card>
+        <div style={{ padding: "40px 16px", textAlign: "center", color: "var(--muted)", fontSize: 13 }}>
+          Detecting recurring transactions…
+        </div>
+      </Card>
     );
   }
 
   if (recurring.isError) {
     return (
-      <div style={{ padding: "60px 16px", textAlign: "center", color: "var(--red)", fontSize: "12px" }}>
-        ERROR: FAILED TO DETECT RECURRING TRANSACTIONS
-      </div>
+      <Card>
+        <EmptyState icon="alert" title="Couldn't detect recurring transactions" body="Try again in a moment." />
+      </Card>
     );
   }
 
   if (items.length === 0) {
     return (
-      <div style={{ padding: "60px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
-        NO RECURRING TRANSACTIONS DETECTED YET — CONNECT ACCOUNTS AND SYNC
-      </div>
+      <Card>
+        <EmptyState
+          icon="refresh"
+          title="No recurring transactions detected yet"
+          body="Connect accounts and sync to find subscriptions, bills and paychecks."
+        />
+      </Card>
     );
   }
 
   return (
-    <div>
-      {/* Summary bar */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          padding: m("10px 12px", "8px 16px"),
-          borderBottom: "1px solid var(--border-default)",
-          background: "var(--bg-panel)",
-          fontSize: "12px",
-          ...(isMobile ? { flexDirection: "column", gap: "6px" } : {}),
-        }}
-      >
-        <span style={{ fontSize: "11px", letterSpacing: m("0.08em", "0.15em"), color: "var(--text-muted)" }}>
-          RECURRING TRANSACTIONS
-        </span>
-        <div style={{ display: "flex", gap: "20px", ...(isMobile ? { flexDirection: "column", gap: "4px" } : {}) }}>
-          {summary && (
-            <>
-              <span style={{ color: "var(--text-muted)" }}>
-                MONTHLY COST:{" "}
-                <span style={{ color: "var(--red)" }}>
-                  -{fmt(summary.total_monthly_recurring_expenses)}
-                </span>
-              </span>
-              <span style={{ color: "var(--text-muted)" }}>
-                MONTHLY INCOME:{" "}
-                <span style={{ color: "var(--green)" }}>
-                  +{fmt(summary.total_monthly_recurring_income)}
-                </span>
-              </span>
-            </>
-          )}
+    <div style={{ display: "flex", flexDirection: "column", gap: isMobile ? 16 : 18 }}>
+      {/* Summary */}
+      {summary && (
+        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(2, minmax(0, 240px))", gap: 12 }}>
+          <StatTile
+            label="Monthly cost"
+            value={`${MINUS}${fmt(summary.total_monthly_recurring_expenses)}`}
+          />
+          <StatTile
+            label="Monthly income"
+            value={`+${fmt(summary.total_monthly_recurring_income)}`}
+            tone="pos"
+          />
         </div>
-      </div>
+      )}
 
       {subscriptions.length > 0 && (
-        <RecurringSection title="SUBSCRIPTIONS" items={subscriptions} count={subscriptions.length} total={subTotal} />
+        <RecurringSection title="Subscriptions" items={subscriptions} count={subscriptions.length} total={subTotal} />
       )}
       {bills.length > 0 && (
-        <RecurringSection title="BILLS & PAYMENTS" items={bills} count={bills.length} total={billTotal} />
+        <RecurringSection title="Bills & payments" items={bills} count={bills.length} total={billTotal} />
       )}
       {income.length > 0 && (
-        <RecurringSection title="INCOME" items={income} count={income.length} total={incomeTotal} isIncome />
+        <RecurringSection title="Income" items={income} count={income.length} total={incomeTotal} isIncome />
       )}
     </div>
   );
@@ -985,75 +925,70 @@ function RecurringSection({
 }: {
   title: string; items: RecurringItem[]; count: number; total: number; isIncome?: boolean;
 }) {
-  const { isMobile, m } = useResponsive();
+  const { isMobile } = useResponsive();
+  const wide = useMinWidth(1400);
+  // Narrow desktops fold Frequency and Last into the name cell's subtitle.
+  const cols = wide
+    ? "minmax(0,1fr) 100px 100px 120px 80px 80px 130px"
+    : "minmax(0,1fr) 100px 110px 70px 130px";
+  const summaryText = (
+    <span style={{ fontSize: 13, color: "var(--muted)", whiteSpace: "nowrap" }}>
+      {count} {count === 1 ? "item" : "items"} ·{" "}
+      <span style={{ fontWeight: 600, color: isIncome ? "var(--pos)" : "var(--text)" }}>
+        {isIncome ? "+" : ""}
+        {fmt(total)}/mo
+      </span>
+    </span>
+  );
+
   return (
-    <>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          padding: m("8px 12px", "6px 16px"),
-          borderBottom: "1px solid var(--border-default)",
-          background: "var(--bg-panel)",
-          fontSize: "11px",
-          letterSpacing: m("0.05em", "0.1em"),
-          color: "var(--text-muted)",
-          ...(isMobile ? { gap: "8px" } : {}),
-        }}
-      >
-        <span>{title}</span>
-        <span style={isMobile ? { whiteSpace: "nowrap" } : undefined}>{count} items · {isIncome ? "+" : ""}{fmt(total)}/mo</span>
+    <Card padding={isMobile ? undefined : 0} style={{ gap: 0, overflow: "hidden" }}>
+      <div style={{ padding: isMobile ? "0 0 8px" : "16px 18px 12px" }}>
+        <SectionHeader title={title} action={summaryText} />
       </div>
 
       {!isMobile && (
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1fr 90px 70px 90px 90px 90px 100px",
-          padding: "4px 16px",
-          borderBottom: "1px solid var(--border-subtle)",
-          fontSize: "12px",
-          letterSpacing: "0.1em",
-          color: "var(--text-ghost)",
-        }}
-      >
-        <span>NAME</span>
-        <span>FREQUENCY</span>
-        <span>CONFIDENCE</span>
-        <span style={{ textAlign: "right" }}>AMOUNT</span>
-        <span style={{ textAlign: "right" }}>LAST</span>
-        <span style={{ textAlign: "right" }}>NEXT</span>
-        <span style={{ textAlign: "right" }}>CATEGORY</span>
-      </div>
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: cols,
+            gap: 12,
+            alignItems: "center",
+            height: 36,
+            padding: "0 18px",
+            borderTop: "1px solid var(--border)",
+            borderBottom: "1px solid var(--border)",
+          }}
+        >
+          <span style={thStyle}>Name</span>
+          {wide && <span style={thStyle}>Frequency</span>}
+          <span style={thStyle}>Confidence</span>
+          <span style={{ ...thStyle, textAlign: "right" }}>Amount</span>
+          {wide && <span style={{ ...thStyle, textAlign: "right" }}>Last</span>}
+          <span style={{ ...thStyle, textAlign: "right" }}>Next</span>
+          <span style={{ ...thStyle, textAlign: "right" }}>Category</span>
+        </div>
       )}
 
       {items.map((r, idx) => {
-        const catStyle = getCategoryStyle(r.category);
-        const conf = CONFIDENCE_COLORS[r.confidence] || CONFIDENCE_FALLBACK;
+        const confTone = CONFIDENCE_TONES[r.confidence] ?? "neutral";
+        const isLast = idx === items.length - 1;
         if (isMobile) {
           return (
             <div
               key={`${r.normalized_name}-${idx}`}
               style={{
-                padding: "9px 12px",
-                minHeight: "44px",
-                borderBottom: "1px solid var(--border-subtle)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 6,
+                minHeight: 60,
+                padding: "12px 0",
+                borderTop: "1px solid var(--border)",
               }}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "10px" }}>
-                <span style={{ fontSize: "13px", color: "var(--text-primary)", minWidth: 0, overflowWrap: "anywhere" }}>
-                  {r.name}
-                </span>
-                <span
-                  style={{
-                    fontSize: "13px",
-                    whiteSpace: "nowrap",
-                    flexShrink: 0,
-                    color: isIncome ? "var(--green)" : "var(--red)",
-                  }}
-                >
-                  {isIncome ? "+" : "-"}{fmt(r.avg_amount)}
-                </span>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10 }}>
+                <span style={{ fontSize: 15, fontWeight: 500, minWidth: 0, overflowWrap: "anywhere" }}>{r.name}</span>
+                <Amount inflow={!!isIncome} value={r.avg_amount} style={{ fontSize: 15, flexShrink: 0 }} />
               </div>
               <div
                 style={{
@@ -1061,40 +996,17 @@ function RecurringSection({
                   alignItems: "center",
                   flexWrap: "wrap",
                   gap: "4px 6px",
-                  marginTop: "4px",
-                  fontSize: "11px",
-                  color: "var(--text-muted)",
+                  fontSize: 13,
+                  color: "var(--muted)",
                 }}
               >
-                <span>{r.frequency}</span>
-                <span>·</span>
+                <span>{sentence(r.frequency)}</span>
+                <span aria-hidden="true">·</span>
                 <span style={{ whiteSpace: "nowrap" }}>
-                  NEXT <span style={{ color: "var(--text-primary)" }}>{formatShortDate(r.next_expected)}</span>
+                  Next <span style={{ color: "var(--text)", fontWeight: 500 }}>{formatShortDate(r.next_expected)}</span>
                 </span>
-                <span
-                  style={{
-                    fontSize: "10px",
-                    padding: "1px 5px",
-                    letterSpacing: "0.04em",
-                    whiteSpace: "nowrap",
-                    color: catStyle.text,
-                    background: catStyle.bg,
-                    border: `1px solid ${catStyle.border}`,
-                  }}
-                >
-                  {r.category.toUpperCase()}
-                </span>
-                <span
-                  style={{
-                    fontSize: "10px",
-                    padding: "1px 5px",
-                    letterSpacing: "0.04em",
-                    color: conf.color,
-                    border: `1px solid ${conf.border}`,
-                  }}
-                >
-                  {r.confidence}
-                </span>
+                <CategoryPill category={r.category} size="sm" />
+                <Badge tone={confTone} style={{ height: 20 }}>{sentence(r.confidence)}</Badge>
               </div>
             </div>
           );
@@ -1104,76 +1016,68 @@ function RecurringSection({
             key={`${r.normalized_name}-${idx}`}
             style={{
               display: "grid",
-              gridTemplateColumns: "1fr 90px 70px 90px 90px 90px 100px",
-              padding: "7px 16px",
-              borderBottom: "1px solid var(--border-subtle)",
+              gridTemplateColumns: cols,
+              gap: 12,
               alignItems: "center",
+              minHeight: 48,
+              padding: "0 18px",
+              borderBottom: isLast ? "none" : "1px solid var(--border)",
             }}
           >
-            <span style={{ fontSize: "11px", color: "var(--text-primary)" }}>{r.name}</span>
-            <span style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.05em" }}>
-              {r.frequency}
+            {wide ? (
+              <span style={{ fontSize: 14, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}</span>
+            ) : (
+              <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0, padding: "6px 0" }}>
+                <span style={{ fontSize: 14, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}</span>
+                <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                  {sentence(r.frequency)} · last {formatShortDate(r.last_date)}
+                </span>
+              </span>
+            )}
+            {wide && <span style={{ fontSize: 13, color: "var(--muted)" }}>{sentence(r.frequency)}</span>}
+            <span>
+              <Badge tone={confTone}>{sentence(r.confidence)}</Badge>
             </span>
-            <span
-              style={{
-                fontSize: "12px",
-                padding: "1px 5px",
-                color: conf.color,
-                border: `1px solid ${conf.border}`,
-                display: "inline-block",
-                width: "fit-content",
-              }}
-            >
-              {r.confidence}
-            </span>
-            <span
-              style={{
-                fontSize: "11px",
-                textAlign: "right",
-                color: isIncome ? "var(--green)" : "var(--red)",
-              }}
-            >
-              {isIncome ? "+" : "-"}{fmt(r.avg_amount)}
-            </span>
-            <span style={{ fontSize: "12px", textAlign: "right", color: "var(--text-muted)" }}>
-              {formatShortDate(r.last_date)}
-            </span>
-            <span style={{ fontSize: "12px", textAlign: "right", color: "var(--text-primary)" }}>
+            <Amount inflow={!!isIncome} value={r.avg_amount} style={{ fontSize: 14, textAlign: "right" }} />
+            {wide && (
+              <span style={{ fontSize: 13, textAlign: "right", color: "var(--muted)" }}>
+                {formatShortDate(r.last_date)}
+              </span>
+            )}
+            <span style={{ fontSize: 13, textAlign: "right", fontWeight: 500 }}>
               {formatShortDate(r.next_expected)}
             </span>
             <span style={{ textAlign: "right" }}>
-              <span
-                style={{
-                  fontSize: "12px",
-                  padding: "2px 6px",
-                  color: catStyle.text,
-                  background: catStyle.bg,
-                  border: `1px solid ${catStyle.border}`,
-                }}
-              >
-                {r.category.toUpperCase()}
-              </span>
+              <CategoryPill category={r.category} />
             </span>
           </div>
         );
       })}
-    </>
+    </Card>
   );
 }
 
 // ── Sub-components ────────────────────────────────────────────────
 
 function DetailRow({
-  label, value, valueColor,
+  label, value,
 }: {
-  label: string; value: string; valueColor?: string;
+  label: string; value: ReactNode;
 }) {
   return (
-    <div style={{ marginBottom: "8px" }}>
-      <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "2px" }}>
-        {label}
-      </div>
-      <div style={{ fontSize: "12px", color: valueColor || "var(--text-primary)" }}>{value}</div>
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 12,
+        minHeight: 40,
+        padding: "8px 0",
+        borderBottom: "1px solid var(--border)",
+      }}
+    >
+      <span style={{ fontSize: 13, color: "var(--muted)" }}>{label}</span>
+      <span style={{ fontSize: 14, fontWeight: 500, textAlign: "right", overflowWrap: "anywhere" }}>{value}</span>
     </div>
   );
 }

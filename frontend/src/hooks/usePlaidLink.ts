@@ -10,10 +10,10 @@ import api from "../services/api";
 import { syncAccounts } from "../services/api";
 
 export type PlaidStatus =
-  | "INITIALIZING PLAID LINK..."
-  | "EXCHANGING TOKEN..."
-  | "SYNCING ACCOUNTS..."
-  | "CONNECTED"
+  | "starting"
+  | "exchanging"
+  | "syncing"
+  | "connected"
   | null;
 
 interface UsePlaidLinkReturn {
@@ -49,14 +49,14 @@ export function usePlaidLink(): UsePlaidLinkReturn {
 
       try {
         // Step 1: Exchange token (also fetches 90 days of transactions + snapshot)
-        setStatus("EXCHANGING TOKEN...");
+        setStatus("exchanging");
         const res = await api.post("/plaid/exchange-token", {
           public_token: publicToken,
           institution_id: metadata.institution?.institution_id ?? "",
         });
 
         // Step 2: Sync accounts (fetches latest balances)
-        setStatus("SYNCING ACCOUNTS...");
+        setStatus("syncing");
         try {
           await syncAccounts();
         } catch {
@@ -64,7 +64,7 @@ export function usePlaidLink(): UsePlaidLinkReturn {
         }
 
         // Step 3: Done
-        setStatus("CONNECTED");
+        setStatus("connected");
         setSuccess(
           `Connected ${res.data.institution} — ${res.data.accounts_linked} account(s) linked`
         );
@@ -104,12 +104,12 @@ export function usePlaidLink(): UsePlaidLinkReturn {
       const code = err?.error_code || evt?.error_code;
       if (code) {
         const institution =
-          metadata.institution?.name || evt?.institution_name || "UNKNOWN BANK";
+          metadata.institution?.name || evt?.institution_name || "Unknown bank";
         const message = err?.error_message || evt?.error_message || "";
         const requestId = metadata.request_id || evt?.request_id;
         console.error("[Plaid Link] exit error", { err, evt, metadata });
         setError(
-          `PLAID ERROR: ${code} — ${institution}` +
+          `Plaid error ${code} — ${institution}` +
             (message ? ` — ${message}` : "") +
             (requestId ? ` (request_id: ${requestId})` : "")
         );
@@ -143,7 +143,7 @@ export function usePlaidLink(): UsePlaidLinkReturn {
     setLoading(true);
     setError(null);
     setSuccess(null);
-    setStatus("INITIALIZING PLAID LINK...");
+    setStatus("starting");
     pendingOpen.current = true;
     try {
       const res = await api.post("/plaid/link-token");
@@ -155,8 +155,8 @@ export function usePlaidLink(): UsePlaidLinkReturn {
         "Failed to create link token";
       setError(
         msg.includes("Network Error")
-          ? "ERROR: BACKEND OFFLINE — START SERVER ON PORT 8101"
-          : `ERROR: COULD NOT INITIALIZE — ${msg}`
+          ? "Backend offline — start the server on port 8101"
+          : `Could not initialize — ${msg}`
       );
       setLoading(false);
       setStatus(null);

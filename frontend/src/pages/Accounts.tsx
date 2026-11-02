@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  LineChart,
-  Line,
+  AreaChart,
+  Area,
+  CartesianGrid,
   XAxis,
   YAxis,
   ResponsiveContainer,
@@ -19,8 +20,27 @@ import {
   ManualAccountCreate,
   ManualAccountUpdate,
 } from "../services/api";
-import { getMonthRange } from "../lib/format";
-import { useIsMobile, useResponsive } from "../hooks/useIsMobile";
+import { getMonthRange, parseServerDate } from "../lib/format";
+import { getCategoryStyle } from "../lib/categories";
+import { useResponsive } from "../hooks/useIsMobile";
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Field,
+  ListRow,
+  Page,
+  PageHeader,
+  SectionHeader,
+  Select,
+  Stat,
+  StatTile,
+  TextInput,
+  amountColor,
+} from "../components/ui";
+import { Icon } from "../components/icons";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -38,10 +58,17 @@ const fmtDecimal = (n: number) =>
     maximumFractionDigits: 2,
   }).format(n);
 
+const fmtCompact = (n: number) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 }).format(n);
+
+/** Signed whole-dollar amount using a real minus sign. */
+const fmtSigned = (n: number) => (n < 0 ? `−${fmt(Math.abs(n))}` : fmt(n));
+
 function timeAgo(dateStr: string | null | undefined): string {
   if (!dateStr) return "";
-  const diff = Date.now() - new Date(dateStr).getTime();
+  const diff = Date.now() - parseServerDate(dateStr).getTime();
   const mins = Math.floor(diff / 60000);
+  if (mins < 1) return "just now";
   if (mins < 60) return `${mins}m ago`;
   const hrs = Math.floor(mins / 60);
   if (hrs < 24) return `${hrs}h ago`;
@@ -49,26 +76,57 @@ function timeAgo(dateStr: string | null | undefined): string {
   return `${days}d ago`;
 }
 
+/** "depository" → "Depository", "credit_card" → "Credit card". */
+function humanize(s: string | null | undefined): string {
+  if (!s) return "";
+  const t = s.replace(/_/g, " ").toLowerCase();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/** Up to two initials from a name ("Chase Bank" → "CB"). */
+function initials(s: string): string {
+  const words = s.replace(/[^A-Za-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[1][0]).toUpperCase();
+}
+
+/** Sync state text: "Updated 2h ago" for manual, "Synced 2h ago" for Plaid. */
+function syncText(isManual: boolean, lastUpdated: string | null | undefined): string {
+  const ago = timeAgo(lastUpdated);
+  if (isManual) return ago ? `Updated ${ago}` : "Updated just now";
+  return ago ? `Synced ${ago}` : "Synced";
+}
+
 const LIABILITY_TYPES = ["loan", "credit"];
 
 const ACCOUNT_TYPE_OPTIONS = [
-  { label: "CHECKING", type: "depository", subtype: "checking" },
-  { label: "SAVINGS", type: "depository", subtype: "savings" },
-  { label: "CASH", type: "depository", subtype: "cash" },
+  { label: "Checking", type: "depository", subtype: "checking" },
+  { label: "Savings", type: "depository", subtype: "savings" },
+  { label: "Cash", type: "depository", subtype: "cash" },
   { label: "HSA", type: "depository", subtype: "hsa" },
-  { label: "INVESTMENT", type: "investment", subtype: "brokerage" },
-  { label: "401K", type: "investment", subtype: "401k" },
+  { label: "Investment", type: "investment", subtype: "brokerage" },
+  { label: "401k", type: "investment", subtype: "401k" },
   { label: "IRA", type: "investment", subtype: "ira" },
-  { label: "ROTH IRA", type: "investment", subtype: "roth" },
-  { label: "CRYPTO", type: "investment", subtype: "crypto" },
-  { label: "REAL ESTATE", type: "investment", subtype: "real_estate" },
-  { label: "STUDENT LOAN", type: "loan", subtype: "student" },
-  { label: "AUTO LOAN", type: "loan", subtype: "auto" },
-  { label: "MORTGAGE", type: "loan", subtype: "mortgage" },
-  { label: "PERSONAL LOAN", type: "loan", subtype: "personal" },
-  { label: "CREDIT CARD", type: "credit", subtype: "credit_card" },
-  { label: "OTHER", type: "other", subtype: "other" },
+  { label: "Roth IRA", type: "investment", subtype: "roth" },
+  { label: "Crypto", type: "investment", subtype: "crypto" },
+  { label: "Real estate", type: "investment", subtype: "real_estate" },
+  { label: "Student loan", type: "loan", subtype: "student" },
+  { label: "Auto loan", type: "loan", subtype: "auto" },
+  { label: "Mortgage", type: "loan", subtype: "mortgage" },
+  { label: "Personal loan", type: "loan", subtype: "personal" },
+  { label: "Credit card", type: "credit", subtype: "credit_card" },
+  { label: "Other", type: "other", subtype: "other" },
 ];
+
+const chartTooltipStyle = {
+  backgroundColor: "var(--surface)",
+  border: "1px solid var(--border)",
+  borderRadius: 12,
+  fontSize: 12,
+  color: "var(--text)",
+  boxShadow: "var(--shadow-pop)",
+};
 
 export default function Accounts() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -106,13 +164,20 @@ export default function Accounts() {
   const networth = useNetworthCurrent();
   const history = useNetworthHistory("30d");
 
-  // Account details carry the is_business flag (breakdown rows do not).
+  // Account details carry the is_business flag and institution name
+  // (breakdown rows do not).
   const accountsDetail = useQuery({
     queryKey: ["accounts"],
     queryFn: getAccounts,
   });
   const businessIds = new Set(
     (accountsDetail.data ?? []).filter((a) => a.is_business).map((a) => a.id),
+  );
+  const institutionById = new Map(
+    (accountsDetail.data ?? []).map((a) => [a.id, a.institution_name] as const),
+  );
+  const notesById = new Map(
+    (accountsDetail.data ?? []).map((a) => [a.id, a.notes] as const),
   );
 
   const nw = networth.data;
@@ -143,595 +208,423 @@ export default function Accounts() {
     value: s.net_worth,
   }));
 
+  // Institution name, ignoring the placeholder used for manual accounts.
+  const institutionOf = (id: number): string | null => {
+    const inst = institutionById.get(id);
+    return inst && inst !== "Manual Entry" ? inst : null;
+  };
+
+  const openAddForm = () => {
+    setShowAddForm(true);
+    setUpdateBalanceId(null);
+    openMobileDetail();
+  };
+
   // Empty state
   if (networth.isSuccess && allAccounts.length === 0 && !showAddForm) {
     return (
-      <div style={{ padding: "60px 16px", textAlign: "center" }}>
-        <div style={{ border: "1px solid var(--border-active)", padding: "40px 20px", maxWidth: "400px", margin: "0 auto" }}>
-          <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "var(--text-primary)", marginBottom: "8px" }}>
-            NO ACCOUNTS LINKED
-          </div>
-          <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "16px" }}>
-            Connect a bank account or add one manually to start tracking your finances.
-          </div>
-          <div style={{ display: "flex", gap: "8px", justifyContent: "center", flexWrap: m("wrap", undefined) }}>
-            <button
-              onClick={() => navigate("/settings")}
-              style={{
-                fontSize: "11px",
-                letterSpacing: "0.1em",
-                padding: "6px 16px",
-                color: "var(--green)",
-                border: "1px solid var(--border-active)",
-                background: "transparent",
-                cursor: "pointer",
-                minHeight: m("44px", undefined),
-              }}
-            >
-              → CONNECT ACCOUNT
-            </button>
-            <button
-              onClick={() => setShowAddForm(true)}
-              style={{
-                fontSize: "11px",
-                letterSpacing: "0.1em",
-                padding: "6px 16px",
-                color: "var(--amber)",
-                border: "1px solid var(--border-amber)",
-                background: "transparent",
-                cursor: "pointer",
-                minHeight: m("44px", undefined),
-              }}
-            >
-              + ADD MANUAL
-            </button>
-          </div>
-        </div>
-      </div>
+      <Page maxWidth={560} style={{ paddingTop: m(40, 60) }}>
+        <Card>
+          <EmptyState
+            icon="wallet"
+            title="No accounts linked yet"
+            body="Connect a bank account or add one manually to start tracking your finances."
+            action={
+              <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap", marginTop: 6, width: m("100%", undefined) }}>
+                <Button variant="primary" icon="plus" onClick={() => navigate("/settings")} full={isMobile}>
+                  Connect account
+                </Button>
+                <Button variant="secondary" onClick={openAddForm} full={isMobile}>
+                  Add manual account
+                </Button>
+              </div>
+            }
+          />
+        </Card>
+      </Page>
     );
   }
 
-  return (
-    <div>
-      {/* Page Header */}
-      <div
-        style={{
-          display: "flex",
-          flexDirection: m("column", undefined),
-          justifyContent: "space-between",
-          alignItems: m("stretch", "center"),
-          gap: m("8px", undefined),
-          padding: m("10px 12px", "8px 16px"),
-          borderBottom: "1px solid var(--border-default)",
+  const renderRow = (
+    a: (typeof allAccounts)[number],
+    isLast: boolean,
+  ) => {
+    const isManual = a.source === "manual";
+    const inst = institutionOf(a.account_id);
+    const meta = [inst, humanize(a.type), syncText(isManual, a.last_updated)].filter(Boolean).join(" · ");
+    return (
+      <ListRow
+        key={a.account_id}
+        leading={<Avatar text={initials(inst ?? a.name)} />}
+        title={
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <span style={{ overflowWrap: "anywhere" }}>{a.name}</span>
+            {isManual && <Badge tone="warn">Manual</Badge>}
+            {businessIds.has(a.account_id) && <Badge tone="info">Business</Badge>}
+          </span>
+        }
+        subtitle={meta}
+        value={fmt(Math.abs(a.balance))}
+        valueColor={a.kind === "liability" ? "var(--neg)" : "var(--text)"}
+        trailing={isMobile ? <span style={{ color: "var(--faint)", display: "flex" }}><Icon name="chevron" size={16} /></span> : undefined}
+        selected={!isMobile && effectiveId === a.account_id}
+        divider={!isLast}
+        onClick={() => {
+          setSelectedId(a.account_id);
+          setShowAddForm(false);
+          setUpdateBalanceId(null);
+          openMobileDetail();
         }}
-      >
-        <span style={{ fontSize: "12px", letterSpacing: m("0.08em", "0.15em"), color: "var(--text-primary)" }}>
-          ACCOUNTS
-        </span>
-        <div style={{ display: "flex", gap: m("8px", "6px"), alignItems: m("flex-start", "center") }}>
-          <button
-            onClick={() => { setShowAddForm(true); setUpdateBalanceId(null); openMobileDetail(); }}
-            style={{
-              fontSize: "11px",
-              letterSpacing: m("0.05em", "0.08em"),
-              padding: "4px 10px",
-              color: "var(--amber)",
-              border: "1px solid var(--border-amber)",
-              background: "transparent",
-              cursor: "pointer",
-              flex: m(1, undefined),
-              minHeight: m("44px", undefined),
-            }}
-          >
-            + ADD MANUAL ACCOUNT
-          </button>
-          {isMobile ? (
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <ConnectAccount />
-            </div>
-          ) : (
-            <ConnectAccount />
-          )}
-        </div>
-      </div>
+      />
+    );
+  };
 
-      <div style={{ display: "flex" }}>
-        {/* Left panel: account list */}
-        <div
-          style={{
-            width: m("100%", "280px"),
-            borderRight: m("none", "1px solid var(--border-default)"),
-            minHeight: m(undefined, "calc(100vh - 140px)"),
-            display: isMobile && mobileDetail ? "none" : undefined,
-          }}
-        >
-          {networth.isLoading ? (
-            <div style={{ padding: "40px 12px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
-              FETCHING ACCOUNTS...
-            </div>
-          ) : networth.isError ? (
-            <div style={{ padding: "40px 12px", textAlign: "center", color: "var(--red)", fontSize: "12px" }}>
-              ERROR: FAILED TO LOAD ACCOUNTS
-            </div>
-          ) : (
-            <>
-              {/* Assets section */}
-              <div
-                style={{
-                  background: "var(--bg-panel)",
-                  borderBottom: "1px solid var(--border-default)",
-                  padding: m("8px 12px", "5px 12px"),
-                  fontSize: "11px",
-                  letterSpacing: m("0.08em", "0.15em"),
-                  color: "var(--text-muted)",
-                  display: "flex",
-                  justifyContent: "space-between",
-                }}
-              >
-                <span>ASSETS</span>
-                <span style={{ color: "var(--green)" }}>{nw ? fmt(nw.total_assets) : "—"}</span>
-              </div>
-              {(nw?.breakdown.assets ?? []).map((a) => (
-                <AccountListItem
-                  key={a.account_id}
-                  name={a.name}
-                  type={a.type}
-                  balance={a.balance}
-                  kind="asset"
-                  source={a.source}
-                  lastUpdated={a.last_updated}
-                  isBusiness={businessIds.has(a.account_id)}
-                  isSelected={(isMobile ? selectedId : effectiveId) === a.account_id}
-                  onClick={() => { setSelectedId(a.account_id); setShowAddForm(false); setUpdateBalanceId(null); openMobileDetail(); }}
-                />
-              ))}
+  const assets = allAccounts.filter((a) => a.kind === "asset");
+  const liabilities = allAccounts.filter((a) => a.kind === "liability");
 
-              {/* Liabilities section */}
-              <div
-                style={{
-                  background: "var(--bg-panel)",
-                  borderBottom: "1px solid var(--border-default)",
-                  padding: m("8px 12px", "5px 12px"),
-                  fontSize: "11px",
-                  letterSpacing: m("0.08em", "0.15em"),
-                  color: "var(--text-muted)",
-                  display: "flex",
-                  justifyContent: "space-between",
-                }}
-              >
-                <span>LIABILITIES</span>
-                <span style={{ color: "var(--red)" }}>{nw ? fmt(nw.total_liabilities) : "—"}</span>
-              </div>
-              {(nw?.breakdown.liabilities ?? []).map((l) => (
-                <AccountListItem
-                  key={l.account_id}
-                  name={l.name}
-                  type={l.type}
-                  balance={l.balance}
-                  kind="liability"
-                  source={l.source}
-                  lastUpdated={l.last_updated}
-                  isBusiness={businessIds.has(l.account_id)}
-                  isSelected={(isMobile ? selectedId : effectiveId) === l.account_id}
-                  onClick={() => { setSelectedId(l.account_id); setShowAddForm(false); setUpdateBalanceId(null); openMobileDetail(); }}
-                />
-              ))}
-            </>
+  const listPanel = networth.isLoading ? (
+    <Card>
+      <div style={{ padding: "32px 0", textAlign: "center", color: "var(--muted)", fontSize: 13 }}>Loading accounts…</div>
+    </Card>
+  ) : networth.isError ? (
+    <Card>
+      <div style={{ padding: "32px 0", textAlign: "center", color: "var(--neg)", fontSize: 13 }}>Couldn't load accounts</div>
+    </Card>
+  ) : (
+    <>
+      <Card style={{ gap: 4 }}>
+        <SectionHeader
+          title="Assets"
+          action={<span style={{ fontSize: 15, fontWeight: 600, whiteSpace: "nowrap" }}>{nw ? fmt(nw.total_assets) : "—"}</span>}
+        />
+        {assets.length === 0 ? (
+          <div style={{ padding: "12px 0", color: "var(--muted)", fontSize: 13 }}>No asset accounts</div>
+        ) : (
+          assets.map((a, i) => renderRow(a, i === assets.length - 1))
+        )}
+      </Card>
+      <Card style={{ gap: 4 }}>
+        <SectionHeader
+          title="Liabilities"
+          action={<span style={{ fontSize: 15, fontWeight: 600, whiteSpace: "nowrap", color: "var(--neg)" }}>{nw ? fmt(nw.total_liabilities) : "—"}</span>}
+        />
+        {liabilities.length === 0 ? (
+          <div style={{ padding: "12px 0", color: "var(--muted)", fontSize: 13 }}>No liabilities</div>
+        ) : (
+          liabilities.map((a, i) => renderRow(a, i === liabilities.length - 1))
+        )}
+      </Card>
+    </>
+  );
+
+  let detailPanel: ReactNode;
+  if (showAddForm) {
+    detailPanel = (
+      <AddManualAccountForm
+        onClose={() => { setShowAddForm(false); if (isMobile) backToList(); }}
+        onSuccess={() => {
+          setShowAddForm(false);
+          if (isMobile) backToList();
+          queryClient.invalidateQueries();
+        }}
+      />
+    );
+  } else if (updateBalanceId !== null) {
+    detailPanel = (
+      <UpdateBalanceForm
+        accountId={updateBalanceId}
+        account={selected}
+        onClose={() => setUpdateBalanceId(null)}
+        onSuccess={() => {
+          setUpdateBalanceId(null);
+          queryClient.invalidateQueries();
+        }}
+      />
+    );
+  } else if (selected) {
+    const isManual = selected.source === "manual";
+    const inst = institutionOf(selected.account_id);
+    const txItems = transactions.data?.items ?? [];
+    detailPanel = (
+      <Card padding={m(16, 22)} style={{ gap: m(18, 20) }}>
+        {/* Header: avatar, name, institution · type, source badge, update action */}
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+          <Avatar text={initials(inst ?? selected.name)} size={44} />
+          <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span style={{ fontSize: m(17, 18), fontWeight: 600, overflowWrap: "anywhere" }}>{selected.name}</span>
+              <Badge tone={isManual ? "warn" : "accent"}>{isManual ? "Manual" : "Plaid"}</Badge>
+              {businessIds.has(selected.account_id) && <Badge tone="info">Business</Badge>}
+            </div>
+            <span style={{ fontSize: 13, color: "var(--muted)" }}>
+              {[inst, humanize(selected.type)].filter(Boolean).join(" · ")}
+            </span>
+          </div>
+          {isManual && (
+            <Button
+              variant="secondary"
+              icon="edit"
+              onClick={() => setUpdateBalanceId(selected.account_id)}
+              full={isMobile}
+            >
+              Update balance
+            </Button>
           )}
         </div>
 
-        {/* Right panel: detail or add form */}
-        <div
-          style={{
-            flex: 1,
-            minWidth: m(0, undefined),
-            display: isMobile && !mobileDetail ? "none" : undefined,
-          }}
-        >
-          {isMobile && (
+        {/* Big balance */}
+        <Stat
+          label={selected.kind === "asset" ? "Balance" : "Balance owed"}
+          value={fmt(Math.abs(selected.balance))}
+          tone={selected.kind === "liability" ? "neg" : undefined}
+          size="xl"
+          sub={syncText(isManual, selected.last_updated)}
+          style={{ gap: 6 }}
+        />
+
+        {notesById.get(selected.account_id) && (
+          <div style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: 12, borderRadius: "var(--radius-md)", background: "var(--surface-2)" }}>
+            <Icon name="edit" size={16} style={{ color: "var(--muted)", marginTop: 2 }} />
+            <span style={{ fontSize: 14, overflowWrap: "anywhere" }}>{notesById.get(selected.account_id)}</span>
+          </div>
+        )}
+
+        {/* Month-to-date summary */}
+        {accountSummary.data && (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: m(8, 10) }}>
+            <StatTile label="MTD in" value={fmt(accountSummary.data.total_income)} tone="pos" />
+            <StatTile label="MTD out" value={fmt(accountSummary.data.total_spending)} />
+            <StatTile
+              label="MTD net"
+              value={fmtSigned(accountSummary.data.net)}
+              tone={accountSummary.data.net > 0 ? "pos" : undefined}
+            />
+          </div>
+        )}
+
+        {/* Net worth chart — history endpoint is portfolio-wide,
+            so label it honestly instead of implying per-account data */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <SectionHeader
+            title="Net worth"
+            subtitle="All accounts, not just this one"
+            action={<Badge>30 days</Badge>}
+          />
+          {history.isLoading ? (
+            <div style={{ height: 140, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--muted)", fontSize: 13 }}>
+              Loading history…
+            </div>
+          ) : sparkData.length > 0 ? (
+            <ResponsiveContainer width="100%" height={m(170, 180)}>
+              <AreaChart data={sparkData} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
+                <CartesianGrid vertical={false} stroke="var(--border)" />
+                <XAxis
+                  dataKey="date"
+                  tick={{ fill: "var(--muted)", fontSize: 12 }}
+                  axisLine={false}
+                  tickLine={false}
+                  interval="preserveStartEnd"
+                  minTickGap={m(24, 32)}
+                />
+                <YAxis
+                  tick={{ fill: "var(--muted)", fontSize: 12 }}
+                  axisLine={false}
+                  tickLine={false}
+                  tickFormatter={(v: number) => fmtCompact(v)}
+                  width={48}
+                  domain={["auto", "auto"]}
+                />
+                <Tooltip
+                  cursor={{ stroke: "var(--border-strong)", strokeDasharray: "4 4" }}
+                  contentStyle={chartTooltipStyle}
+                  labelStyle={{ color: "var(--muted)", marginBottom: 2 }}
+                  itemStyle={{ color: "var(--text)" }}
+                  formatter={(value: number) => [fmt(value), "Net worth"]}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="value"
+                  stroke="var(--accent)"
+                  strokeWidth={2.25}
+                  fill="var(--accent-soft)"
+                  fillOpacity={1}
+                  dot={false}
+                  activeDot={{ r: 4, fill: "var(--accent)", stroke: "var(--surface)", strokeWidth: 2 }}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          ) : (
+            <div style={{ height: 140, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--muted)", fontSize: 13 }}>
+              No history yet
+            </div>
+          )}
+        </div>
+
+        {/* Recent transactions for account */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <SectionHeader title="Recent transactions" />
+          {transactions.isLoading ? (
+            <div style={{ padding: "20px 0", color: "var(--muted)", fontSize: 13, textAlign: "center" }}>Loading transactions…</div>
+          ) : transactions.isError ? (
+            <div style={{ padding: "20px 0", color: "var(--neg)", fontSize: 13, textAlign: "center" }}>Couldn't load transactions</div>
+          ) : txItems.length === 0 ? (
+            <div style={{ padding: "20px 0", color: "var(--muted)", fontSize: 13, textAlign: "center" }}>No transactions</div>
+          ) : (
+            txItems.map((t, i) => {
+              const label = t.merchant_name || t.name;
+              // Plaid convention: positive amount = money out.
+              const isOut = t.amount > 0;
+              return (
+                <ListRow
+                  key={t.id}
+                  leading={<Avatar text={initials(label)} size={36} />}
+                  title={label}
+                  subtitle={
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      {new Date(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                      {t.category && <CategoryPill category={t.category} />}
+                    </span>
+                  }
+                  value={`${isOut ? "−" : "+"}${fmtDecimal(Math.abs(t.amount))}`}
+                  valueColor={amountColor(isOut ? -1 : 1)}
+                  divider={i < txItems.length - 1}
+                />
+              );
+            })
+          )}
+        </div>
+      </Card>
+    );
+  } else {
+    detailPanel = (
+      <Card>
+        <div style={{ padding: "32px 0", textAlign: "center", color: "var(--muted)", fontSize: 13 }}>
+          {networth.isLoading ? "Loading…" : "Select an account"}
+        </div>
+      </Card>
+    );
+  }
+
+  const subtitle = nw
+    ? `${fmt(nw.total_assets)} in assets · ${fmt(nw.total_liabilities)} in liabilities`
+    : undefined;
+
+  // ── Phone: list → detail ──
+  if (isMobile) {
+    if (mobileDetail) {
+      return (
+        <Page>
+          <div>
             <button
               onClick={backToList}
               style={{
-                display: "flex",
+                display: "inline-flex",
                 alignItems: "center",
-                width: "100%",
-                minHeight: "44px",
-                padding: "0 12px",
-                fontSize: "12px",
-                letterSpacing: "0.08em",
-                color: "var(--green)",
-                background: "var(--bg-panel)",
+                gap: 4,
+                minHeight: 44,
+                padding: "0 8px 0 0",
+                fontSize: 15,
+                fontWeight: 500,
+                color: "var(--accent)",
+                background: "transparent",
                 border: "none",
-                borderBottom: "1px solid var(--border-default)",
                 cursor: "pointer",
-                textAlign: "left",
               }}
             >
-              ← ACCOUNTS
+              <Icon name="back" size={20} />
+              Accounts
             </button>
-          )}
-          {showAddForm ? (
-            <AddManualAccountForm
-              onClose={() => { setShowAddForm(false); if (isMobile) backToList(); }}
-              onSuccess={() => {
-                setShowAddForm(false);
-                if (isMobile) backToList();
-                queryClient.invalidateQueries();
-              }}
-            />
-          ) : updateBalanceId !== null ? (
-            <UpdateBalanceForm
-              accountId={updateBalanceId}
-              account={selected}
-              onClose={() => setUpdateBalanceId(null)}
-              onSuccess={() => {
-                setUpdateBalanceId(null);
-                queryClient.invalidateQueries();
-              }}
-            />
-          ) : selected ? (
-            <>
-              {/* Detail header */}
-              <div style={{ padding: m("12px", "12px 16px"), borderBottom: "1px solid var(--border-default)" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: m("8px", undefined) }}>
-                  <div style={{ minWidth: m(0, undefined) }}>
-                    <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "4px" }}>
-                      {selected.type.toUpperCase()}
-                    </div>
-                    <div style={{ fontSize: "16px", color: "var(--text-primary)", marginBottom: "4px", overflowWrap: m("anywhere", undefined) }}>
-                      {selected.name}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: "24px",
-                        color: selected.kind === "asset" ? "var(--green)" : "var(--red)",
-                      }}
-                    >
-                      {fmt(Math.abs(selected.balance))}
-                    </div>
-                  </div>
-                  <div
-                    style={{
-                      display: "flex",
-                      gap: "6px",
-                      alignItems: m("flex-end", "center"),
-                      flexDirection: m("column", undefined),
-                      flexShrink: m(0, undefined),
-                    }}
-                  >
-                    <SourceBadge source={selected.source} />
-                    {selected.source === "manual" && (
-                      <button
-                        onClick={() => setUpdateBalanceId(selected.account_id)}
-                        style={{
-                          fontSize: "11px",
-                          letterSpacing: "0.08em",
-                          padding: "3px 8px",
-                          color: "var(--amber)",
-                          border: "1px solid var(--border-amber)",
-                          background: "transparent",
-                          cursor: "pointer",
-                          minHeight: m("44px", undefined),
-                        }}
-                      >
-                        UPDATE BALANCE
-                      </button>
-                    )}
-                  </div>
-                </div>
-                {/* Sync/update time */}
-                <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px" }}>
-                  {selected.source === "manual"
-                    ? `✎ UPDATED ${timeAgo(selected.last_updated)}`
-                    : `↻ SYNCED ${timeAgo(selected.last_updated)}`}
-                </div>
-                {/* Monthly summary */}
-                {accountSummary.data && (
-                  <div style={{ display: "flex", gap: m("6px 12px", "12px"), marginTop: "8px", fontSize: "11px", flexWrap: m("wrap", undefined) }}>
-                    <span style={{ color: "var(--text-muted)" }}>
-                      MTD IN: <span style={{ color: "var(--green)" }}>{fmt(accountSummary.data.total_income)}</span>
-                    </span>
-                    <span style={{ color: "var(--text-muted)" }}>
-                      OUT: <span style={{ color: "var(--red)" }}>{fmt(accountSummary.data.total_spending)}</span>
-                    </span>
-                    <span style={{ color: "var(--text-muted)" }}>
-                      NET:{" "}
-                      <span style={{ color: accountSummary.data.net >= 0 ? "var(--green)" : "var(--red)" }}>
-                        {fmt(accountSummary.data.net)}
-                      </span>
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {/* Net worth sparkline — history endpoint is portfolio-wide,
-                  so label it honestly instead of implying per-account data */}
-              <div
-                style={{
-                  background: "var(--bg-panel)",
-                  borderBottom: "1px solid var(--border-default)",
-                  padding: "5px 12px",
-                  fontSize: "11px",
-                  letterSpacing: m("0.08em", "0.15em"),
-                  color: "var(--text-muted)",
-                }}
-              >
-                NET WORTH // 30D
-              </div>
-              <div style={{ padding: m("8px 12px", "8px 16px") }}>
-                {history.isLoading ? (
-                  <div style={{ height: "120px", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)", fontSize: "12px" }}>
-                    FETCHING HISTORY...
-                  </div>
-                ) : sparkData.length > 0 ? (
-                  <ResponsiveContainer width="100%" height={m(160, 120)}>
-                    <LineChart data={sparkData}>
-                      <XAxis
-                        dataKey="date"
-                        tick={{ fill: "var(--text-muted)", fontSize: 11 }}
-                        axisLine={false}
-                        tickLine={false}
-                        interval={m("preserveStartEnd" as const, undefined)}
-                        minTickGap={m(24, undefined)}
-                      />
-                      <YAxis
-                        tick={{ fill: "var(--text-muted)", fontSize: 11 }}
-                        axisLine={false}
-                        tickLine={false}
-                        tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
-                        width={45}
-                      />
-                      <Tooltip
-                        cursor={{ stroke: "var(--border-default)", strokeDasharray: "4 4" }}
-                        contentStyle={{
-                          backgroundColor: "var(--bg-dropdown)",
-                          border: "1px solid var(--border-default)",
-                          fontSize: "11px",
-                        }}
-                        labelStyle={{ color: "var(--text-muted)" }}
-                        formatter={(value: number) => [
-                          new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value),
-                          "NET WORTH",
-                        ]}
-                      />
-                      <Line
-                        type="monotone"
-                        dataKey="value"
-                        stroke="var(--green)"
-                        strokeWidth={1.5}
-                        dot={false}
-                      />
-                    </LineChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <div style={{ height: "120px", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)", fontSize: "12px" }}>
-                    NO HISTORY DATA
-                  </div>
-                )}
-              </div>
-
-              {/* Recent transactions for account */}
-              <div
-                style={{
-                  background: "var(--bg-panel)",
-                  borderBottom: "1px solid var(--border-default)",
-                  padding: "5px 12px",
-                  fontSize: "11px",
-                  letterSpacing: m("0.08em", "0.15em"),
-                  color: "var(--text-muted)",
-                }}
-              >
-                RECENT TRANSACTIONS
-              </div>
-              <div style={{ padding: m("0 12px", "0 16px") }}>
-                {transactions.isLoading ? (
-                  <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
-                    FETCHING TRANSACTIONS...
-                  </div>
-                ) : transactions.isError ? (
-                  <div style={{ padding: "20px 0", color: "var(--red)", fontSize: "12px", textAlign: "center" }}>
-                    ERROR: FAILED TO LOAD TRANSACTIONS
-                  </div>
-                ) : (transactions.data?.items ?? []).length === 0 ? (
-                  <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
-                    NO TRANSACTIONS
-                  </div>
-                ) : (
-                  (transactions.data?.items ?? []).map((t) => (
-                    <div
-                      key={t.id}
-                      style={{
-                        borderBottom: "1px solid var(--border-subtle)",
-                        padding: m("8px 0", "6px 0"),
-                        display: "flex",
-                        justifyContent: "space-between",
-                        gap: m("12px", undefined),
-                        minHeight: m("44px", undefined),
-                        boxSizing: m("border-box" as const, undefined),
-                      }}
-                    >
-                      <div style={{ minWidth: m(0, undefined) }}>
-                        <div style={{ fontSize: m("12px", "11px"), color: "var(--text-primary)", overflowWrap: m("anywhere", undefined) }}>
-                          {t.merchant_name || t.name}
-                        </div>
-                        <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                          {new Date(t.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-                          {t.category && ` · ${t.category}`}
-                        </div>
-                      </div>
-                      <span style={{ fontSize: m("12px", "11px"), color: t.amount > 0 ? "var(--red)" : "var(--green)", whiteSpace: m("nowrap", undefined), flexShrink: m(0, undefined) }}>
-                        {t.amount > 0 ? "-" : "+"}{fmtDecimal(Math.abs(t.amount))}
-                      </span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </>
-          ) : (
-            <div style={{ padding: "40px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "12px" }}>
-              {networth.isLoading ? "FETCHING DATA..." : "SELECT AN ACCOUNT"}
-            </div>
-          )}
+          </div>
+          {detailPanel}
+        </Page>
+      );
+    }
+    return (
+      <Page>
+        <PageHeader title="Accounts" subtitle={subtitle} />
+        <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <Button variant="secondary" onClick={openAddForm} full>
+              Add manual
+            </Button>
+          </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <ConnectAccount />
+          </div>
         </div>
+        {listPanel}
+      </Page>
+    );
+  }
+
+  // ── Desktop: list left, detail right ──
+  return (
+    <Page>
+      <PageHeader
+        title="Accounts"
+        subtitle={subtitle}
+        actions={
+          <>
+            <Button variant="secondary" onClick={openAddForm}>
+              Add manual account
+            </Button>
+            <ConnectAccount />
+          </>
+        }
+      />
+      <div style={{ display: "grid", gridTemplateColumns: "340px minmax(0, 1fr)", gap: 18, alignItems: "start" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 18, minWidth: 0 }}>{listPanel}</div>
+        <div style={{ minWidth: 0 }}>{detailPanel}</div>
       </div>
-    </div>
+    </Page>
   );
 }
 
-function SourceBadge({ source }: { source?: string }) {
-  const isManual = source === "manual";
+function CategoryPill({ category }: { category: string }) {
+  const c = getCategoryStyle(category);
   return (
     <span
       style={{
-        fontSize: "12px",
-        letterSpacing: "0.1em",
-        padding: "2px 5px",
-        color: isManual ? "var(--amber)" : "var(--green)",
-        border: `1px solid ${isManual ? "var(--border-amber)" : "var(--border-active)"}`,
-        background: isManual ? "var(--bg-amber)" : "var(--bg-plaid-badge)",
+        display: "inline-flex",
+        alignItems: "center",
+        height: 20,
+        padding: "0 8px",
+        borderRadius: 999,
+        background: c.bg,
+        color: c.text,
+        fontSize: 12,
+        fontWeight: 500,
+        whiteSpace: "nowrap",
       }}
     >
-      {isManual ? "MANUAL" : "PLAID"}
+      {humanize(category)}
     </span>
   );
 }
 
-function AccountListItem({
-  name,
-  type,
-  balance,
-  kind,
-  source,
-  lastUpdated,
-  isBusiness,
-  isSelected,
-  onClick,
+function FormActions({
+  onCancel,
+  onSubmit,
+  pending,
+  submitLabel,
+  pendingLabel,
 }: {
-  name: string;
-  type: string;
-  balance: number;
-  kind: "asset" | "liability";
-  source?: string;
-  lastUpdated?: string | null;
-  isBusiness?: boolean;
-  isSelected: boolean;
-  onClick: () => void;
+  onCancel: () => void;
+  onSubmit: () => void;
+  pending: boolean;
+  submitLabel: string;
+  pendingLabel: string;
 }) {
-  const borderColor = kind === "asset" ? "var(--green)" : "var(--red)";
-  const isManual = source === "manual";
-  const isMobile = useIsMobile();
-
-  // Mobile: one full-width row, name + meta on the left, balance right-aligned.
-  if (isMobile) {
-    return (
-      <div
-        onClick={onClick}
-        role="button"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "12px",
-          minHeight: "56px",
-          boxSizing: "border-box",
-          padding: "8px 12px",
-          borderBottom: "1px solid var(--border-subtle)",
-          borderLeft: isSelected ? `2px solid ${borderColor}` : "2px solid transparent",
-          background: isSelected ? "var(--bg-active)" : "transparent",
-          cursor: "pointer",
-        }}
-      >
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "5px", flexWrap: "wrap" }}>
-            <span style={{ fontSize: "13px", color: "var(--text-primary)", overflowWrap: "anywhere" }}>{name}</span>
-            {isBusiness && (
-              <span
-                style={{
-                  fontSize: "9px",
-                  letterSpacing: "0.05em",
-                  padding: "1px 4px",
-                  color: "var(--green)",
-                  border: "1px solid var(--border-active)",
-                }}
-              >
-                BIZ
-              </span>
-            )}
-          </div>
-          <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "3px" }}>
-            {type.toUpperCase()}
-            {" · "}
-            {isManual
-              ? `✎ ${timeAgo(lastUpdated) || "JUST NOW"}`
-              : `↻ ${timeAgo(lastUpdated) || "SYNCED"}`}
-            {" · "}
-            <span style={{ color: isManual ? "var(--amber)" : "var(--green)" }}>
-              {isManual ? "MANUAL" : "PLAID"}
-            </span>
-          </div>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
-          <span
-            style={{
-              fontSize: "14px",
-              whiteSpace: "nowrap",
-              color: kind === "asset" ? "var(--green)" : "var(--red)",
-            }}
-          >
-            {fmt(Math.abs(balance))}
-          </span>
-          <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>›</span>
-        </div>
-      </div>
-    );
-  }
-
+  const { isMobile } = useResponsive();
   return (
-    <div
-      onClick={onClick}
-      style={{
-        padding: "8px 12px",
-        borderBottom: "1px solid var(--border-subtle)",
-        borderLeft: isSelected ? `2px solid ${borderColor}` : "2px solid transparent",
-        background: isSelected ? "var(--bg-active)" : "transparent",
-        cursor: "pointer",
-      }}
-    >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
-          <div style={{ fontSize: "11px", color: "var(--text-primary)" }}>{name}</div>
-          {isBusiness && (
-            <span
-              style={{
-                fontSize: "9px",
-                letterSpacing: "0.1em",
-                padding: "1px 4px",
-                color: "var(--green)",
-                border: "1px solid var(--border-active)",
-              }}
-            >
-              BIZ
-            </span>
-          )}
-        </div>
-        <SourceBadge source={source} />
+    <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 4 }}>
+      <div style={{ flex: isMobile ? 1 : undefined }}>
+        <Button variant="secondary" onClick={onCancel} full={isMobile}>Cancel</Button>
       </div>
-      <div style={{ display: "flex", justifyContent: "space-between", marginTop: "2px" }}>
-        <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-          {type.toUpperCase()}
-          {" · "}
-          {isManual
-            ? `✎ ${timeAgo(lastUpdated) || "JUST NOW"}`
-            : `↻ ${timeAgo(lastUpdated) || "SYNCED"}`}
-        </span>
-        <span
-          style={{
-            fontSize: "11px",
-            color: kind === "asset" ? "var(--green)" : "var(--red)",
-          }}
-        >
-          {fmt(Math.abs(balance))}
-        </span>
+      <div style={{ flex: isMobile ? 1 : undefined }}>
+        <Button variant="primary" onClick={onSubmit} disabled={pending} full={isMobile}>
+          {pending ? pendingLabel : submitLabel}
+        </Button>
       </div>
     </div>
   );
@@ -785,127 +678,57 @@ function AddManualAccountForm({
   };
 
   return (
-    <div style={{ padding: m("12px", "16px") }}>
-      <div style={{ fontSize: "12px", letterSpacing: m("0.08em", "0.15em"), color: "var(--text-primary)", marginBottom: "4px", overflowWrap: m("anywhere", undefined) }}>
-        ADD MANUAL ACCOUNT
-      </div>
-      <div style={{ width: "100%", height: "1px", background: "var(--border-default)", marginBottom: "16px" }} />
-
-      <FormField label="NAME" value={name} onChange={setName} placeholder="e.g. Federal Student Loan" />
-
-      <div style={{ marginBottom: "10px" }}>
-        <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "3px" }}>TYPE</div>
-        <select
-          value={typeIndex}
-          onChange={(e) => setTypeIndex(Number(e.target.value))}
-          style={{
-            width: m("100%", "320px"),
-            boxSizing: m("border-box" as const, undefined),
-            minHeight: m("44px", undefined),
-            background: "var(--bg-page)",
-            border: "1px solid var(--border-default)",
-            color: "var(--text-primary)",
-            fontSize: "12px",
-            padding: "4px 6px",
-          }}
+    <Card padding={m(16, 22)} style={{ gap: 16 }}>
+      <SectionHeader title="Add manual account" subtitle="Track a loan, property or account Plaid can't connect" icon="wallet" />
+      <div style={{ display: "grid", gridTemplateColumns: m("1fr", "repeat(2, minmax(0, 1fr))"), gap: 14 }}>
+        <Field label="Name">
+          <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Federal Student Loan" />
+        </Field>
+        <Field label="Type">
+          <Select value={typeIndex} onChange={(e) => setTypeIndex(Number(e.target.value))}>
+            {ACCOUNT_TYPE_OPTIONS.map((opt, i) => (
+              <option key={i} value={i}>{opt.label}</option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Institution">
+          <TextInput value={institution} onChange={(e) => setInstitution(e.target.value)} placeholder="e.g. Navient" />
+        </Field>
+        <Field
+          label="Balance"
+          hint={isLiability ? "Enter as positive — will be stored as negative (liability)" : "Positive value = asset"}
         >
-          {ACCOUNT_TYPE_OPTIONS.map((opt, i) => (
-            <option key={i} value={i}>{opt.label}</option>
-          ))}
-        </select>
+          <TextInput
+            inputMode="decimal"
+            value={balanceStr}
+            onChange={(e) => setBalanceStr(e.target.value)}
+            placeholder={isLiability ? "e.g. 24500.00" : "e.g. 12000.00"}
+            style={{ color: isLiability ? "var(--neg)" : "var(--text)" }}
+          />
+        </Field>
+        <Field label="Interest rate % (optional)">
+          <TextInput inputMode="decimal" value={interestRate} onChange={(e) => setInterestRate(e.target.value)} placeholder="e.g. 5.05" />
+        </Field>
+        <Field label="Notes (optional)">
+          <TextInput value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Subsidized federal loan" />
+        </Field>
       </div>
-
-      <FormField label="INSTITUTION" value={institution} onChange={setInstitution} placeholder="e.g. Navient" />
-
-      <div style={{ marginBottom: "10px" }}>
-        <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "3px" }}>BALANCE</div>
-        <input
-          type="text"
-          value={balanceStr}
-          onChange={(e) => setBalanceStr(e.target.value)}
-          placeholder={isLiability ? "e.g. 24500.00" : "e.g. 12000.00"}
-          style={{
-            width: m("100%", "320px"),
-            boxSizing: m("border-box" as const, undefined),
-            minHeight: m("44px", undefined),
-            background: "var(--bg-page)",
-            border: "1px solid var(--border-default)",
-            color: isLiability ? "var(--red)" : "var(--green)",
-            fontSize: "12px",
-            padding: "4px 6px",
-          }}
-        />
-        <div style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "2px" }}>
-          {isLiability
-            ? "Enter as positive — will be stored as negative (liability)"
-            : "Positive value = asset"}
-        </div>
-      </div>
-
-      <div style={{ marginBottom: "10px" }}>
-        <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "3px" }}>
-          INTEREST RATE % (optional)
-        </div>
-        <input
-          type="text"
-          value={interestRate}
-          onChange={(e) => setInterestRate(e.target.value)}
-          placeholder="e.g. 5.05"
-          style={{
-            width: m("100%", "120px"),
-            boxSizing: m("border-box" as const, undefined),
-            minHeight: m("44px", undefined),
-            background: "var(--bg-page)",
-            border: "1px solid var(--border-default)",
-            color: "var(--text-primary)",
-            fontSize: "12px",
-            padding: "4px 6px",
-          }}
-        />
-      </div>
-
-      <FormField label="NOTES (optional)" value={notes} onChange={setNotes} placeholder="e.g. Subsidized federal loan" />
 
       {error && (
-        <div style={{ fontSize: "11px", color: "var(--red)", marginBottom: "8px" }}>{error}</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--neg)", background: "var(--neg-soft)", padding: "10px 12px", borderRadius: "var(--radius-md)" }}>
+          <Icon name="alert" size={16} />
+          {error}
+        </div>
       )}
 
-      <div style={{ display: "flex", gap: "8px", marginTop: "16px" }}>
-        <button
-          onClick={onClose}
-          style={{
-            fontSize: "11px",
-            letterSpacing: "0.08em",
-            padding: "5px 12px",
-            flex: m(1, undefined),
-            minHeight: m("44px", undefined),
-            color: "var(--text-muted)",
-            border: "1px solid var(--border-default)",
-            background: "transparent",
-            cursor: "pointer",
-          }}
-        >
-          CANCEL
-        </button>
-        <button
-          onClick={handleSubmit}
-          disabled={create.isPending}
-          style={{
-            fontSize: "11px",
-            letterSpacing: "0.08em",
-            padding: "5px 12px",
-            flex: m(1, undefined),
-            minHeight: m("44px", undefined),
-            color: "var(--amber)",
-            border: "1px solid var(--border-amber)",
-            background: "transparent",
-            cursor: "pointer",
-          }}
-        >
-          {create.isPending ? "ADDING..." : "+ ADD ACCOUNT"}
-        </button>
-      </div>
-    </div>
+      <FormActions
+        onCancel={onClose}
+        onSubmit={handleSubmit}
+        pending={create.isPending}
+        submitLabel="Add account"
+        pendingLabel="Adding…"
+      />
+    </Card>
   );
 }
 
@@ -952,122 +775,51 @@ function UpdateBalanceForm({
   };
 
   return (
-    <div style={{ padding: m("12px", "16px") }}>
-      <div style={{ fontSize: "12px", letterSpacing: m("0.08em", "0.15em"), color: "var(--text-primary)", marginBottom: "4px", overflowWrap: m("anywhere", undefined) }}>
-        {account?.name?.toUpperCase() || "UPDATE BALANCE"}
+    <Card padding={m(16, 22)} style={{ gap: 16 }}>
+      <SectionHeader
+        title={account?.name || "Update balance"}
+        subtitle={
+          <>
+            Update balance · Current{" "}
+            <span style={{ color: isLiability ? "var(--neg)" : "var(--text)", fontWeight: 600 }}>
+              {account ? fmtDecimal(Math.abs(account.balance)) : "—"}
+            </span>
+          </>
+        }
+        icon="edit"
+      />
+      <div style={{ display: "grid", gridTemplateColumns: m("1fr", "repeat(2, minmax(0, 1fr))"), gap: 14 }}>
+        <Field
+          label="New balance"
+          hint={isLiability ? "Enter as positive — will be stored as negative (liability)" : "Positive value = asset"}
+        >
+          <TextInput
+            inputMode="decimal"
+            value={balanceStr}
+            onChange={(e) => setBalanceStr(e.target.value)}
+            placeholder="e.g. 23800.00"
+            style={{ color: isLiability ? "var(--neg)" : "var(--text)" }}
+          />
+        </Field>
+        <Field label="Note (optional)">
+          <TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Made $700 payment" />
+        </Field>
       </div>
-      <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "12px" }}>
-        Current balance: <span style={{ color: account?.kind === "asset" ? "var(--green)" : "var(--red)" }}>
-          {account ? fmtDecimal(Math.abs(account.balance)) : "—"}
-        </span>
-      </div>
-      <div style={{ width: "100%", height: "1px", background: "var(--border-default)", marginBottom: "16px" }} />
-
-      <div style={{ marginBottom: "10px" }}>
-        <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "3px" }}>
-          NEW BALANCE
-        </div>
-        <input
-          type="text"
-          value={balanceStr}
-          onChange={(e) => setBalanceStr(e.target.value)}
-          placeholder="e.g. 23800.00"
-          style={{
-            width: m("100%", "320px"),
-            boxSizing: m("border-box" as const, undefined),
-            minHeight: m("44px", undefined),
-            background: "var(--bg-page)",
-            border: "1px solid var(--border-default)",
-            color: isLiability ? "var(--red)" : "var(--green)",
-            fontSize: "12px",
-            padding: "4px 6px",
-          }}
-        />
-        <div style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "2px" }}>
-          {isLiability
-            ? "Enter as positive — will be stored as negative (liability)"
-            : "Positive value = asset"}
-        </div>
-      </div>
-
-      <FormField label="NOTE (optional)" value={note} onChange={setNote} placeholder="e.g. Made $700 payment" />
 
       {error && (
-        <div style={{ fontSize: "11px", color: "var(--red)", marginBottom: "8px" }}>{error}</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--neg)", background: "var(--neg-soft)", padding: "10px 12px", borderRadius: "var(--radius-md)" }}>
+          <Icon name="alert" size={16} />
+          {error}
+        </div>
       )}
 
-      <div style={{ display: "flex", gap: "8px", marginTop: "16px" }}>
-        <button
-          onClick={onClose}
-          style={{
-            fontSize: "11px",
-            letterSpacing: "0.08em",
-            padding: "5px 12px",
-            flex: m(1, undefined),
-            minHeight: m("44px", undefined),
-            color: "var(--text-muted)",
-            border: "1px solid var(--border-default)",
-            background: "transparent",
-            cursor: "pointer",
-          }}
-        >
-          CANCEL
-        </button>
-        <button
-          onClick={handleSubmit}
-          disabled={update.isPending}
-          style={{
-            fontSize: "11px",
-            letterSpacing: "0.08em",
-            padding: "5px 12px",
-            flex: m(1, undefined),
-            minHeight: m("44px", undefined),
-            color: "var(--green)",
-            border: "1px solid var(--border-active)",
-            background: "transparent",
-            cursor: "pointer",
-          }}
-        >
-          {update.isPending ? "SAVING..." : "SAVE"}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function FormField({
-  label,
-  value,
-  onChange,
-  placeholder,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-}) {
-  const { m } = useResponsive();
-  return (
-    <div style={{ marginBottom: "10px" }}>
-      <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "3px" }}>
-        {label}
-      </div>
-      <input
-        type="text"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        style={{
-          width: m("100%", "320px"),
-          boxSizing: m("border-box" as const, undefined),
-          minHeight: m("44px", undefined),
-          background: "var(--bg-page)",
-          border: "1px solid var(--border-default)",
-          color: "var(--text-primary)",
-          fontSize: "12px",
-          padding: "4px 6px",
-        }}
+      <FormActions
+        onCancel={onClose}
+        onSubmit={handleSubmit}
+        pending={update.isPending}
+        submitLabel="Save"
+        pendingLabel="Saving…"
       />
-    </div>
+    </Card>
   );
 }

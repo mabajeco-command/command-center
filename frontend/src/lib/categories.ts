@@ -13,21 +13,29 @@ export interface CategoryStyle {
   text: string;
 }
 
+// Soft tinted pills: tone background, tone text, no border.
+const pill = (tone: string): CategoryStyle => ({
+  bg: `var(--${tone}-soft)`,
+  border: "transparent",
+  text: `var(--${tone})`,
+});
+const neutral: CategoryStyle = { bg: "var(--surface-2)", border: "transparent", text: "var(--muted)" };
+
 export const CATEGORY_COLORS: Record<string, CategoryStyle> = {
-  INCOME:        { bg: "var(--bg-active)", border: "var(--border-active)", text: "var(--green)" },
-  HOUSING:       { bg: "var(--cat-housing-bg)", border: "var(--cat-housing-border)", text: "var(--cat-housing-text)" },
-  FOOD:          { bg: "var(--cat-food-bg)", border: "var(--cat-food-border)", text: "var(--cat-food-text)" },
-  TRANSPORT:     { bg: "var(--cat-transport-bg)", border: "var(--cat-transport-border)", text: "var(--blue)" },
-  SHOPPING:      { bg: "var(--cat-housing-bg)", border: "var(--cat-housing-border)", text: "var(--cat-shopping-text)" },
-  SUBSCRIPTIONS: { bg: "var(--bg-amber)", border: "var(--border-amber)", text: "var(--amber)" },
-  BILLS:         { bg: "var(--cat-housing-bg)", border: "var(--cat-housing-border)", text: "var(--cat-housing-text)" },
-  HEALTH:        { bg: "var(--cat-health-bg)", border: "var(--cat-health-border)", text: "var(--cat-health-text)" },
-  TRAVEL:        { bg: "var(--cat-travel-bg)", border: "var(--cat-travel-border)", text: "var(--cat-travel-text)" },
-  INVESTMENT:    { bg: "var(--bg-active)", border: "var(--border-active)", text: "var(--green)" },
-  TRANSFER:      { bg: "var(--cat-neutral-bg)", border: "var(--border-brand)", text: "var(--text-muted)" },
-  FEES:          { bg: "var(--cat-fees-bg)", border: "var(--cat-fees-border)", text: "var(--red)" },
-  GAMBLING:      { bg: "var(--cat-fees-bg)", border: "var(--cat-fees-border)", text: "var(--red)" },
-  OTHER:         { bg: "var(--cat-neutral-bg)", border: "var(--border-brand)", text: "var(--text-muted)" },
+  INCOME:        pill("pos"),
+  HOUSING:       pill("violet"),
+  FOOD:          pill("warn"),
+  TRANSPORT:     pill("accent"),
+  SHOPPING:      pill("pink"),
+  SUBSCRIPTIONS: pill("info"),
+  BILLS:         pill("violet"),
+  HEALTH:        pill("pink"),
+  TRAVEL:        pill("info"),
+  INVESTMENT:    pill("pos"),
+  TRANSFER:      neutral,
+  FEES:          pill("neg"),
+  GAMBLING:      pill("neg"),
+  OTHER:         neutral,
 };
 
 export function getCategoryStyle(cat: string): CategoryStyle {

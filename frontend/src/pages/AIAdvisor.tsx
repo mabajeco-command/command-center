@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   LineChart,
@@ -24,6 +24,25 @@ import { useAIInsights, useTaxInsights } from "../hooks/useAI";
 import { useMonthlyReview } from "../hooks/useMonthlyReview";
 import { invalidateAfterAdvisorActions } from "../lib/advisorActions";
 import { useResponsive } from "../hooks/useIsMobile";
+import {
+  Page,
+  Card,
+  SectionHeader,
+  LinkButton,
+  StatTile,
+  ListRow,
+  Badge,
+  StatusDot,
+  ProgressBar,
+  EmptyState,
+  Button,
+  Chip,
+  Tabs,
+  TextInput,
+  amountColor,
+  type Tone,
+} from "../components/ui";
+import { Icon } from "../components/icons";
 
 interface Message {
   id: number;
@@ -33,31 +52,57 @@ interface Message {
   actions?: AdvisorAction[];
 }
 
-const TAG_COLORS: Record<string, { color: string; border: string }> = {
-  ALERT: { color: "var(--red)", border: "#cc333344" },
-  WARN: { color: "var(--amber)", border: "#d4a01044" },
-  GOOD: { color: "var(--green)", border: "#05966944" },
-  INFO: { color: "var(--blue)", border: "#3d7ab844" },
+// Insight category tag → label + tone
+const TAG_META: Record<string, { label: string; tone: Tone }> = {
+  ALERT: { label: "Alert", tone: "neg" },
+  WARN: { label: "Warning", tone: "warn" },
+  GOOD: { label: "Good", tone: "pos" },
+  INFO: { label: "Info", tone: "info" },
 };
+const TAG_FALLBACK: { label: string; tone: Tone } = { label: "Note", tone: "neutral" };
+const tagMeta = (tag: string) => TAG_META[tag] ?? { ...TAG_FALLBACK, label: sentence(tag) || TAG_FALLBACK.label };
 
-const TAG_FALLBACK = { color: "var(--text-muted)", border: "#4a6a4a44" };
-
-const KEY_NUMBER_COLORS: Record<string, { color: string; alpha: string }> = {
-  positive: { color: "var(--green)", alpha: "#05966933" },
-  negative: { color: "var(--red)", alpha: "#cc333333" },
-  neutral: { color: "var(--text-muted)", alpha: "#4a6a4a33" },
+// Priority → label + tone (high = neg, medium = warn, low = neutral)
+const PRIORITY_META: Record<string, { label: string; tone: Tone }> = {
+  HIGH: { label: "High", tone: "neg" },
+  MEDIUM: { label: "Medium", tone: "warn" },
+  LOW: { label: "Low", tone: "neutral" },
 };
+const priorityMeta = (p: string) => PRIORITY_META[p] ?? { label: sentence(p), tone: "neutral" as Tone };
 
-const KN_FALLBACK = { color: "var(--text-muted)", alpha: "#4a6a4a33" };
+const KEY_NUMBER_TONES: Record<string, Tone> = {
+  positive: "pos",
+  negative: "neg",
+  neutral: "neutral",
+};
 
 type TabType = "insights" | "scenarios" | "tax" | "review";
 
 const TAB_LABELS: Record<TabType, string> = {
-  insights: "INSIGHTS",
-  scenarios: "SCENARIOS",
-  tax: "TAX",
-  review: "MONTHLY REVIEW",
+  insights: "Insights",
+  scenarios: "Scenarios",
+  tax: "Tax",
+  review: "Monthly review",
 };
+
+// Acronyms kept upper-case when sentence-casing ALL-CAPS strings from the API
+const ACRONYMS = new Set(["AI", "IRA", "HSA", "FSA", "IRS", "SEP", "MTD", "YTD", "P&L", "401K", "403B", "529", "1099", "W-2", "W2", "AGI", "USD", "US", "ETF", "LLC"]);
+
+/** "PROCEED WITH CAUTION" → "Proceed with caution". Mixed-case input is returned untouched. */
+function sentence(s: string): string {
+  if (!s) return s;
+  if (s !== s.toUpperCase() || !/[A-Z]{2}/.test(s)) return s;
+  const words = s.replace(/_/g, " ").split(/(\s+)/);
+  return words
+    .map((w, i) => {
+      if (/^\s+$/.test(w)) return w;
+      const bare = w.replace(/[^A-Z0-9&-]/g, "");
+      if (ACRONYMS.has(bare)) return w;
+      const lower = w.toLowerCase();
+      return i === 0 ? lower.charAt(0).toUpperCase() + lower.slice(1) : lower;
+    })
+    .join("");
+}
 
 const fmtFull = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -67,13 +112,15 @@ const fmtFull = (n: number) =>
     maximumFractionDigits: 0,
   }).format(n);
 
-// "2026-09" -> "SEPTEMBER 2026"
+/** Signed money with a real minus sign: "+$1,200" / "−$1,200". */
+const fmtSigned = (n: number, fmt: (v: number) => string = fmtFull) =>
+  `${n >= 0 ? "+" : "−"}${fmt(Math.abs(n))}`;
+
+// "2026-09" -> "September 2026"
 const monthLabelToText = (label: string) => {
   const [y, m] = label.split("-").map(Number);
-  if (!y || !m) return label.toUpperCase();
-  return new Date(y, m - 1, 1)
-    .toLocaleDateString("en-US", { month: "long", year: "numeric" })
-    .toUpperCase();
+  if (!y || !m) return label;
+  return new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 };
 
 // Label of the month before the current one, e.g. "2026-08"
@@ -81,6 +128,14 @@ const previousMonthLabel = () => {
   const now = new Date();
   const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   return `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, "0")}`;
+};
+
+// "immediate" → "Immediate", "year_5" → "5 years"
+const horizonLabel = (key: string) => {
+  const m = /^year_(\d+)$/.exec(key);
+  if (m) return `${m[1]} ${m[1] === "1" ? "year" : "years"}`;
+  const t = key.replace(/_/g, " ");
+  return t.charAt(0).toUpperCase() + t.slice(1);
 };
 
 const PRESET_SCENARIOS = [
@@ -94,12 +149,12 @@ const PRESET_SCENARIOS = [
   { label: "Lump sum invest", scenario: "What if I invest $20K as a lump sum in index funds?" },
 ];
 
-const VERDICT_COLORS: Record<string, string> = {
-  GREEN: "#059669",
-  LIGHT_GREEN: "#047857",
-  WARN: "#d4a010",
-  RED: "#cc3333",
-  DARK_RED: "#991b1b",
+const VERDICT_TONES: Record<string, Tone> = {
+  GREEN: "pos",
+  LIGHT_GREEN: "pos",
+  WARN: "warn",
+  RED: "neg",
+  DARK_RED: "neg",
 };
 
 const SUGGESTED_PROMPTS = [
@@ -112,18 +167,10 @@ const SUGGESTED_PROMPTS = [
   "Recategorize a merchant",
 ];
 
-const ACTION_CHIP_STYLES: Record<
-  AdvisorAction["status"],
-  { color: string; border: string; background: string; prefix: string }
-> = {
-  done: { color: "var(--green)", border: "#05966944", background: "#05966911", prefix: "✓" },
-  error: { color: "var(--red)", border: "#cc333344", background: "#cc333311", prefix: "✗" },
-  needs_confirmation: {
-    color: "var(--amber)",
-    border: "var(--border-amber)",
-    background: "var(--bg-amber)",
-    prefix: "?",
-  },
+const ACTION_RECEIPT: Record<AdvisorAction["status"], { tone: Tone; icon: "check" | "alert" | "spark" }> = {
+  done: { tone: "pos", icon: "check" },
+  error: { tone: "neg", icon: "alert" },
+  needs_confirmation: { tone: "warn", icon: "alert" },
 };
 
 const ts = () =>
@@ -132,6 +179,68 @@ const ts = () =>
     minute: "2-digit",
     hour12: true,
   });
+
+// Local keyframes for the spinner / typing dots (respecting reduced motion).
+const ADVISOR_CSS = `
+@keyframes aiadv-spin { to { transform: rotate(360deg); } }
+@keyframes aiadv-pulse { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
+.aiadv-spinner { width: 14px; height: 14px; border-radius: 999px; border: 2px solid var(--border-strong); border-top-color: var(--accent); animation: aiadv-spin 0.8s linear infinite; flex-shrink: 0; }
+.aiadv-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--muted); animation: aiadv-pulse 1.2s ease-in-out infinite; }
+.aiadv-dot:nth-child(2) { animation-delay: 0.15s; }
+.aiadv-dot:nth-child(3) { animation-delay: 0.3s; }
+.aiadv-insight:hover { background: var(--surface-2); }
+.aiadv-insight[data-selected="true"], .aiadv-insight[data-selected="true"]:hover { background: var(--accent-soft); }
+@media (prefers-reduced-motion: reduce) { .aiadv-spinner, .aiadv-dot { animation-duration: 2.4s; } }
+`;
+
+/** Muted status line with a small spinner — "Generating insights…". */
+function LoadingLine({ text, center, style }: { text: string; center?: boolean; style?: CSSProperties }) {
+  return (
+    <div
+      role="status"
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: center ? "center" : "flex-start",
+        gap: 10,
+        fontSize: 13,
+        color: "var(--muted)",
+        textAlign: center ? "center" : undefined,
+        ...style,
+      }}
+    >
+      <span className="aiadv-spinner" aria-hidden="true" />
+      <span>{text}</span>
+    </div>
+  );
+}
+
+/** Small round spark avatar used beside assistant messages. */
+function SparkAvatar({ size = 28 }: { size?: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        width: size,
+        height: size,
+        borderRadius: 999,
+        background: "var(--accent-soft)",
+        color: "var(--accent)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+      }}
+    >
+      <Icon name="spark" size={Math.round(size * 0.55)} />
+    </span>
+  );
+}
+
+/** Section label inside a card ("Assumptions", "Quick scenarios"). */
+function Label({ children, style }: { children: ReactNode; style?: CSSProperties }) {
+  return <div style={{ fontSize: 13, fontWeight: 500, color: "var(--muted)", ...style }}>{children}</div>;
+}
 
 export default function AIAdvisor() {
   const queryClient = useQueryClient();
@@ -426,820 +535,39 @@ export default function AIAdvisor() {
     return `$${v.toFixed(0)}`;
   };
 
-  const renderScenarios = () => {
-    const chartData = buildChartData();
-    const verdictColor = scenarioResult
-      ? VERDICT_COLORS[scenarioResult.verdict_color] || "var(--text-muted)"
-      : "var(--text-muted)";
+  // ── Shared pieces ──────────────────────────────────────────────────
 
-    return (
-      <div style={{ flex: 1, minHeight: m(0, undefined), overflow: "auto", padding: m("16px 12px", "20px 24px") }}>
-        {/* Header */}
-        <div style={{ marginBottom: m("16px", "20px") }}>
-          <div
-            style={{
-              fontSize: "11px",
-              letterSpacing: m("0.08em", "0.15em"),
-              color: "var(--amber)",
-              marginBottom: "6px",
-            }}
-          >
-            SCENARIO PLANNER
-          </div>
-          <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.5" }}>
-            Describe a financial "what if" and Claude will project the impact on your real numbers.
-          </div>
-        </div>
-
-        {/* Preset scenarios */}
-        <div style={{ marginBottom: "16px" }}>
-          <div
-            style={{
-              fontSize: "11px",
-              letterSpacing: "0.1em",
-              color: "var(--text-muted)",
-              marginBottom: "8px",
-            }}
-          >
-            QUICK SCENARIOS
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-            {PRESET_SCENARIOS.map((p) => (
-              <button
-                key={p.label}
-                onClick={() => {
-                  setScenarioInput(p.scenario);
-                  handleRunScenario(p.scenario);
-                }}
-                disabled={scenarioLoading}
-                style={{
-                  fontSize: m("12px", "11px"),
-                  padding: m("9px 12px", "5px 10px"),
-                  minHeight: m("40px", undefined),
-                  color: scenarioLoading ? "var(--text-disabled)" : "var(--text-primary)",
-                  border: "1px solid var(--border-default)",
-                  background: "var(--bg-card)",
-                  cursor: scenarioLoading ? "not-allowed" : "pointer",
-                  letterSpacing: "0.03em",
-                }}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Custom input */}
-        <div style={{ marginBottom: "20px" }}>
-          <div
-            style={{
-              fontSize: "11px",
-              letterSpacing: "0.1em",
-              color: "var(--text-muted)",
-              marginBottom: "8px",
-            }}
-          >
-            OR DESCRIBE YOUR OWN
-          </div>
-          <div style={{ display: "flex", gap: "8px" }}>
-            <input
-              type="text"
-              value={scenarioInput}
-              onChange={(e) => setScenarioInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleRunScenario()}
-              placeholder="What if I buy a $400K house with 20% down?"
-              disabled={scenarioLoading}
-              style={{
-                flex: 1,
-                minWidth: m(0, undefined),
-                minHeight: m("44px", undefined),
-                background: "var(--bg-page)",
-                border: "1px solid var(--border-ai)",
-                color: "var(--text-primary)",
-                fontSize: "12px",
-                padding: "8px 12px",
-                letterSpacing: "0.03em",
-              }}
-            />
-            <button
-              onClick={() => handleRunScenario()}
-              disabled={scenarioLoading || !scenarioInput.trim()}
-              style={{
-                fontSize: "11px",
-                letterSpacing: m("0.06em", "0.1em"),
-                padding: m("8px 14px", "8px 16px"),
-                minHeight: m("44px", undefined),
-                color: scenarioLoading ? "var(--amber-disabled)" : "var(--amber)",
-                border: "1px solid var(--border-amber)",
-                background: "var(--bg-amber)",
-                cursor: scenarioLoading || !scenarioInput.trim() ? "not-allowed" : "pointer",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {scenarioLoading ? "ANALYZING..." : "ANALYZE"}
-            </button>
-          </div>
-        </div>
-
-        {/* Loading state */}
-        {scenarioLoading && (
-          <div
-            style={{
-              padding: "40px 20px",
-              textAlign: "center",
-              fontSize: "11px",
-              letterSpacing: "0.1em",
-              color: "var(--amber)",
-            }}
-          >
-            RUNNING SCENARIO ANALYSIS...
-          </div>
-        )}
-
-        {/* Error state */}
-        {scenarioError && (
-          <div
-            style={{
-              padding: "12px 16px",
-              fontSize: "12px",
-              color: "var(--red)",
-              border: "1px solid #cc333344",
-              background: "#cc333311",
-              marginBottom: "16px",
-            }}
-          >
-            {scenarioError}
-          </div>
-        )}
-
-        {/* Results */}
-        {scenarioResult && !scenarioLoading && (
-          <div>
-            {/* Divider */}
-            <div style={{ borderBottom: "1px solid var(--border-default)", marginBottom: "16px" }} />
-
-            {/* Scenario + Verdict header */}
-            <div style={{ marginBottom: "16px" }}>
-              <div
-                style={{
-                  fontSize: "11px",
-                  letterSpacing: "0.1em",
-                  color: "var(--text-muted)",
-                  marginBottom: "4px",
-                }}
-              >
-                SCENARIO
-              </div>
-              <div style={{ fontSize: "14px", color: "var(--text-primary)", marginBottom: "10px" }}>
-                {scenarioResult.scenario}
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: m("wrap", undefined) }}>
-                <div
-                  style={{
-                    fontSize: "11px",
-                    letterSpacing: "0.1em",
-                    color: "var(--text-muted)",
-                  }}
-                >
-                  VERDICT
-                </div>
-                <span
-                  style={{
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    padding: "3px 10px",
-                    color: verdictColor,
-                    border: `1px solid ${verdictColor}44`,
-                    background: `${verdictColor}11`,
-                    letterSpacing: "0.08em",
-                  }}
-                >
-                  {scenarioResult.verdict}
-                </span>
-              </div>
-            </div>
-
-            {/* Assumptions */}
-            <div style={{ marginBottom: "20px" }}>
-              <div
-                style={{
-                  fontSize: "11px",
-                  letterSpacing: m("0.08em", "0.15em"),
-                  color: "var(--text-muted)",
-                  marginBottom: "8px",
-                }}
-              >
-                ASSUMPTIONS
-              </div>
-              {scenarioResult.assumptions.map((a, i) => (
-                <div
-                  key={i}
-                  style={{
-                    fontSize: "12px",
-                    color: "var(--text-primary)",
-                    lineHeight: "1.6",
-                    paddingLeft: "10px",
-                    borderLeft: "2px solid var(--border-default)",
-                    marginBottom: "4px",
-                  }}
-                >
-                  {a}
-                </div>
-              ))}
-            </div>
-
-            {/* Impact Timeline */}
-            <div style={{ marginBottom: "20px" }}>
-              <div
-                style={{
-                  fontSize: "11px",
-                  letterSpacing: m("0.08em", "0.15em"),
-                  color: "var(--text-muted)",
-                  marginBottom: "8px",
-                }}
-              >
-                IMPACT TIMELINE
-              </div>
-
-              {/* Impact table */}
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: m(
-                    `64px repeat(${Math.max(Object.keys(scenarioResult.impacts).length, 1)}, minmax(0, 1fr))`,
-                    "100px repeat(auto-fill, minmax(100px, 1fr))",
-                  ),
-                  gap: "1px",
-                  background: "var(--border-subtle)",
-                  border: "1px solid var(--border-default)",
-                  marginBottom: "16px",
-                }}
-              >
-                {/* Header row */}
-                <div style={{ background: "var(--bg-card)", padding: "6px 8px", fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.05em" }} />
-                {Object.entries(scenarioResult.impacts).map(([key]) => (
-                  <div
-                    key={key}
-                    style={{
-                      background: "var(--bg-card)",
-                      padding: m("6px 4px", "6px 8px"),
-                      fontSize: m("10px", "11px"),
-                      color: "var(--text-muted)",
-                      letterSpacing: m("0", "0.05em"),
-                      textTransform: "uppercase",
-                      overflowWrap: m("anywhere", undefined),
-                    }}
-                  >
-                    {key.replace("_", " ").replace("year ", "")}
-                    {key.startsWith("year") ? "Y" : ""}
-                  </div>
-                ))}
-
-                {/* Net worth change row */}
-                <div style={{ background: "var(--bg-page)", padding: m("6px 4px", "6px 8px"), fontSize: m("10px", "11px"), color: "var(--text-muted)" }}>
-                  NW CHANGE
-                </div>
-                {Object.entries(scenarioResult.impacts).map(([key, impact]) => {
-                  const val = impact.net_worth_change ?? impact.net_worth_change_from_today ?? 0;
-                  return (
-                    <div
-                      key={key}
-                      style={{
-                        background: "var(--bg-page)",
-                        padding: m("6px 4px", "6px 8px"),
-                        fontSize: m("11px", "12px"),
-                        fontWeight: 600,
-                        whiteSpace: m("nowrap", undefined),
-                        color: val >= 0 ? "var(--green)" : "var(--red)",
-                      }}
-                    >
-                      {val >= 0 ? "+" : ""}{fmtDollar(val)}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Chart */}
-              {chartData.length > 1 && (
-                <ResponsiveContainer width="100%" height={m(200, 240)}>
-                  <LineChart data={chartData} margin={m({ top: 10, right: 8, bottom: 0, left: 0 }, { top: 10, right: 20, bottom: 10, left: 10 })}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
-                    <XAxis
-                      dataKey="label"
-                      tick={{ fill: "var(--text-muted)", fontSize: 11 }}
-                      axisLine={{ stroke: "var(--border-default)" }}
-                    />
-                    <YAxis
-                      width={m(48, undefined)}
-                      tickFormatter={(v: number) => fmtDollar(v)}
-                      tick={{ fill: "var(--text-muted)", fontSize: 11 }}
-                      axisLine={{ stroke: "var(--border-default)" }}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        background: "var(--bg-card)",
-                        border: "1px solid var(--border-default)",
-                        fontSize: "12px",
-                        color: "var(--text-primary)",
-                      }}
-                      formatter={(v: number) => [`$${v.toLocaleString()}`, ""]}
-                    />
-                    <Legend wrapperStyle={{ fontSize: "11px", color: "var(--text-muted)" }} />
-                    <Line
-                      type="monotone"
-                      dataKey="withScenario"
-                      name="With Scenario"
-                      stroke={verdictColor}
-                      strokeWidth={2}
-                      dot={{ fill: verdictColor, r: 4 }}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="baseline"
-                      name="Current Net Worth"
-                      stroke="var(--green)"
-                      strokeWidth={2}
-                      strokeDasharray="6 3"
-                      dot={{ fill: "var(--green)", r: 4 }}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              )}
-            </div>
-
-            {/* AI Analysis */}
-            <div style={{ marginBottom: "20px" }}>
-              <div
-                style={{
-                  fontSize: "11px",
-                  letterSpacing: m("0.08em", "0.15em"),
-                  color: "var(--text-muted)",
-                  marginBottom: "8px",
-                }}
-              >
-                AI ANALYSIS
-              </div>
-              <div
-                style={{
-                  fontSize: "12px",
-                  color: "var(--text-primary)",
-                  lineHeight: "1.7",
-                  padding: "12px 14px",
-                  background: "var(--bg-ai-msg)",
-                  border: "1px solid var(--border-ai)",
-                  borderLeft: "2px solid var(--amber)",
-                }}
-              >
-                {scenarioResult.ai_analysis}
-              </div>
-            </div>
-
-            {/* Key Question */}
-            <div style={{ marginBottom: "20px" }}>
-              <div
-                style={{
-                  fontSize: "11px",
-                  letterSpacing: m("0.08em", "0.15em"),
-                  color: "var(--amber)",
-                  marginBottom: "8px",
-                }}
-              >
-                KEY QUESTION
-              </div>
-              <div
-                style={{
-                  fontSize: "13px",
-                  color: "var(--text-primary)",
-                  fontWeight: 600,
-                  lineHeight: "1.5",
-                }}
-              >
-                {scenarioResult.key_question}
-              </div>
-            </div>
-
-            {/* Actions */}
-            <div style={{ display: "flex", gap: "8px", marginBottom: "20px", flexWrap: m("wrap", undefined) }}>
-              <button
-                onClick={() => handleFollowUp(`Regarding the scenario "${scenarioResult.scenario}": ${scenarioResult.key_question}`)}
-                style={{
-                  fontSize: "11px",
-                  letterSpacing: "0.1em",
-                  padding: "6px 14px",
-                  minHeight: m("42px", undefined),
-                  flex: m("1 1 auto", undefined),
-                  color: "var(--amber)",
-                  border: "1px solid var(--border-amber)",
-                  background: "var(--bg-amber)",
-                  cursor: "pointer",
-                }}
-              >
-                ASK FOLLOW-UP
-              </button>
-              <button
-                onClick={() => {
-                  setScenarioResult(null);
-                  setScenarioInput("");
-                  setScenarioError(null);
-                }}
-                style={{
-                  fontSize: "11px",
-                  letterSpacing: "0.1em",
-                  padding: "6px 14px",
-                  minHeight: m("42px", undefined),
-                  flex: m("1 1 auto", undefined),
-                  color: "var(--text-muted)",
-                  border: "1px solid var(--border-default)",
-                  background: "transparent",
-                  cursor: "pointer",
-                }}
-              >
-                NEW SCENARIO
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  // ── Render ──────────────────────────────────────────────────────────
-
-  const renderInsightDetail = () => {
-    if (!selectedInsight) return null;
-
-    return (
-      <>
-        {/* Back button + header */}
-        <div
-          style={{
-            background: "var(--bg-ai-head)",
-            borderBottom: "1px solid var(--border-ai)",
-            padding: m("0 12px", "6px 16px"),
-            display: "flex",
-            alignItems: "center",
-            gap: "12px",
-            flexShrink: m(0, undefined),
-          }}
-        >
-          <button
-            onClick={handleBack}
-            style={{
-              fontSize: "11px",
-              letterSpacing: m("0.06em", "0.1em"),
-              color: "var(--text-muted)",
-              background: "transparent",
-              border: "none",
-              cursor: "pointer",
-              padding: m<string | number>("12px 0", 0),
-              minHeight: m("44px", undefined),
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.color = "var(--text-primary)")}
-            onMouseLeave={(e) => (e.currentTarget.style.color = "var(--text-muted)")}
-          >
-            ← BACK TO INSIGHTS
-          </button>
-        </div>
-
-        {/* Scrollable content area */}
-        <div style={{ flex: 1, minHeight: m(0, undefined), overflow: "auto", padding: m("14px 12px", "16px") }}>
-          {/* Tag + Priority */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              marginBottom: "8px",
-            }}
-          >
-            <span
-              style={{
-                fontSize: "11px",
-                padding: "2px 6px",
-                color: (TAG_COLORS[selectedInsight.tag] || TAG_FALLBACK).color,
-                border: `1px solid ${(TAG_COLORS[selectedInsight.tag] || TAG_FALLBACK).border}`,
-                letterSpacing: "0.1em",
-              }}
-            >
-              {selectedInsight.tag}
-            </span>
-            <span
-              style={{
-                fontSize: "12px",
-                color: "var(--text-muted)",
-                letterSpacing: "0.1em",
-              }}
-            >
-              {selectedInsight.priority}
-            </span>
-          </div>
-
-          {/* Title */}
-          <div
-            style={{
-              fontSize: m("17px", "16px"),
-              color: "var(--text-primary)",
-              marginBottom: "12px",
-              lineHeight: "1.3",
-            }}
-          >
-            {selectedInsight.title}
-          </div>
-
-          {/* Divider */}
-          <div
-            style={{
-              borderBottom: "1px solid var(--border-ai)",
-              marginBottom: "12px",
-            }}
-          />
-
-          {/* Detail text */}
-          <div
-            style={{
-              fontSize: m("13px", "11px"),
-              color: "var(--text-primary)",
-              lineHeight: m("1.6", "1.7"),
-              marginBottom: "20px",
-            }}
-          >
-            {selectedInsight.detail}
-          </div>
-
-          {/* Key Numbers */}
-          {selectedInsight.key_numbers && selectedInsight.key_numbers.length > 0 && (
-            <>
-              <div
-                style={{
-                  fontSize: "11px",
-                  color: "var(--text-muted)",
-                  letterSpacing: m("0.08em", "0.15em"),
-                  marginBottom: "10px",
-                }}
-              >
-                KEY NUMBERS
-              </div>
-              <div style={{ marginBottom: "20px" }}>
-                {selectedInsight.key_numbers.map((kn, i) => (
-                  <div
-                    key={i}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "12px",
-                      marginBottom: "8px",
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: "12px",
-                        color: "var(--text-muted)",
-                        width: m(undefined, "140px"),
-                        flex: m("1 1 auto", undefined),
-                        minWidth: m(0, undefined),
-                        flexShrink: m(1, 0),
-                      }}
-                    >
-                      {kn.label}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: m("12px", "11px"),
-                        color: (KEY_NUMBER_COLORS[kn.type] || KN_FALLBACK).color,
-                        fontWeight: 600,
-                        width: m(undefined, "100px"),
-                        whiteSpace: m("nowrap", undefined),
-                        textAlign: m("right", undefined),
-                        flexShrink: 0,
-                      }}
-                    >
-                      {kn.value}
-                    </span>
-                    <div
-                      style={{
-                        flex: m<string | number>("0 0 48px", 1),
-                        height: "4px",
-                        borderRadius: "2px",
-                        background: (KEY_NUMBER_COLORS[kn.type] || KN_FALLBACK).alpha,
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: "60%",
-                          height: "100%",
-                          borderRadius: "2px",
-                          background: (KEY_NUMBER_COLORS[kn.type] || KN_FALLBACK).color,
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-
-          {/* Divider */}
-          <div
-            style={{
-              borderBottom: "1px solid var(--border-ai)",
-              marginBottom: "12px",
-            }}
-          />
-
-          {/* Focused Conversation header */}
-          <div
-            style={{
-              fontSize: "11px",
-              color: "var(--amber)",
-              letterSpacing: m("0.08em", "0.15em"),
-              marginBottom: "12px",
-            }}
-          >
-            FOCUSED CONVERSATION
-          </div>
-
-          {/* Insight chat messages */}
-          {insightMessages.map((msg) => (
-            <div
-              key={msg.id}
-              style={{
-                marginBottom: m("12px", "10px"),
-                maxWidth: m("92%", "90%"),
-                marginLeft: msg.role === "user" ? "auto" : "0",
-                marginRight: msg.role === "ai" ? "auto" : "0",
-              }}
-            >
-              <div
-                style={{
-                  fontSize: m("11px", "12px"),
-                  color: msg.role === "ai" ? "var(--amber-dark)" : "var(--text-muted)",
-                  marginBottom: "3px",
-                  letterSpacing: m("0.05em", "0.1em"),
-                  textAlign: msg.role === "user" ? "right" : "left",
-                }}
-              >
-                {msg.role === "ai" ? "AI ADVISOR" : "YOU"} · {msg.timestamp}
-              </div>
-              <div
-                style={{
-                  background: msg.role === "ai" ? "var(--bg-ai-msg)" : "var(--bg-active)",
-                  border: `1px solid ${msg.role === "ai" ? "var(--border-ai)" : "var(--border-active)"}`,
-                  borderLeft: msg.role === "ai" ? "2px solid var(--amber)" : undefined,
-                  borderRight: msg.role === "user" ? "2px solid var(--green)" : undefined,
-                  padding: m("10px 12px", "8px 10px"),
-                  fontSize: m("14px", "12px"),
-                  color: "var(--text-primary)",
-                  lineHeight: m("1.55", "1.5"),
-                  whiteSpace: "pre-wrap",
-                  overflowWrap: m("anywhere", undefined),
-                }}
-              >
-                {msg.text}
-              </div>
-            </div>
-          ))}
-          {chatLoading && (
-            <div style={{ marginBottom: "10px", maxWidth: "90%" }}>
-              <div
-                style={{
-                  fontSize: "12px",
-                  color: "var(--amber-dark)",
-                  marginBottom: "3px",
-                  letterSpacing: "0.1em",
-                }}
-              >
-                AI ADVISOR · {ts()}
-              </div>
-              <div
-                style={{
-                  background: "var(--bg-ai-msg)",
-                  border: "1px solid var(--border-ai)",
-                  borderLeft: "2px solid var(--amber)",
-                  padding: "8px 10px",
-                  fontSize: "12px",
-                  color: "var(--amber)",
-                  lineHeight: "1.5",
-                  letterSpacing: "0.05em",
-                }}
-              >
-                ADVISOR THINKING...
-              </div>
-            </div>
-          )}
-          <div ref={messagesEndRef} />
-        </div>
-
-        {/* Input */}
-        <div
-          style={{
-            padding: m("8px 12px", "8px 16px"),
-            borderTop: "1px solid var(--border-ai)",
-            display: "flex",
-            gap: "8px",
-            flexShrink: m(0, undefined),
-            background: m("var(--bg-ai-head)", undefined),
-          }}
-        >
-          <input
-            type="text"
-            placeholder="Ask a follow-up question..."
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleSend()}
-            disabled={chatLoading}
-            style={{
-              flex: 1,
-              minWidth: m(0, undefined),
-              minHeight: m("44px", undefined),
-              background: "var(--bg-page)",
-              border: "1px solid var(--border-ai)",
-              color: "var(--text-primary)",
-              fontSize: "12px",
-              padding: m("8px 12px", "6px 10px"),
-              letterSpacing: "0.03em",
-            }}
-          />
-          <button
-            onClick={() => handleSend()}
-            disabled={chatLoading}
-            style={{
-              fontSize: m("12px", "11px"),
-              letterSpacing: "0.1em",
-              padding: m("8px 16px", "6px 14px"),
-              minHeight: m("44px", undefined),
-              minWidth: m("76px", undefined),
-              flexShrink: m(0, undefined),
-              color: chatLoading ? "var(--amber-disabled)" : "var(--amber)",
-              border: "1px solid var(--border-amber)",
-              background: "var(--bg-amber)",
-              cursor: chatLoading ? "not-allowed" : "pointer",
-            }}
-          >
-            {chatLoading ? "SENDING..." : "SEND"}
-          </button>
-        </div>
-      </>
-    );
-  };
-
-  // ACTIONS block shown above an assistant reply that performed tool calls.
+  // Status receipts shown above an assistant reply that performed tool calls.
   // Read-only lookups collapse into a single muted line; writes render as
-  // status-colored receipt chips.
+  // status-toned badges.
   const renderActions = (actions: AdvisorAction[]) => {
     const reads = actions.filter((a) => a.read);
     const writes = actions.filter((a) => !a.read);
 
     return (
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "flex-start",
-          gap: "4px",
-          marginBottom: "6px",
-        }}
-      >
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 6, marginBottom: 6, maxWidth: "100%" }}>
         {reads.length > 0 && (
-          <div
-            style={{
-              fontSize: "11px",
-              color: "var(--text-muted)",
-              letterSpacing: "0.08em",
-            }}
-          >
-            LOOKED UP: {reads.length} {reads.length === 1 ? "QUERY" : "QUERIES"}
-          </div>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--muted)" }}>
+            <Icon name="search" size={13} />
+            Looked up {reads.length} {reads.length === 1 ? "query" : "queries"}
+          </span>
         )}
         {writes.map((action, i) => {
-          const chip = ACTION_CHIP_STYLES[action.status] ?? ACTION_CHIP_STYLES.error;
+          const r = ACTION_RECEIPT[action.status] ?? ACTION_RECEIPT.error;
           return (
-            <div
-              key={i}
-              style={{
-                fontSize: "11px",
-                letterSpacing: "0.08em",
-                padding: "3px 8px",
-                color: chip.color,
-                border: `1px solid ${chip.border}`,
-                background: chip.background,
-                textTransform: "uppercase",
-                lineHeight: "1.5",
-                maxWidth: m("100%", undefined),
-                overflowWrap: m("anywhere", undefined),
-              }}
-            >
-              {chip.prefix} {action.summary}
-              {action.status === "needs_confirmation" && " — CONFIRM IN CHAT"}
+            <div key={i} style={{ display: "flex", flexDirection: "column", gap: 3, maxWidth: "100%" }}>
+              <Badge
+                tone={r.tone}
+                style={{ height: "auto", minHeight: 24, padding: "4px 10px", whiteSpace: "normal", lineHeight: 1.4, fontWeight: 500, overflowWrap: "anywhere" }}
+              >
+                <Icon name={r.icon} size={13} />
+                <span>
+                  {action.summary}
+                  {action.status === "needs_confirmation" && " · Confirm in chat"}
+                </span>
+              </Badge>
               {action.status === "error" && action.detail && (
-                <div
-                  style={{
-                    color: "var(--text-muted)",
-                    textTransform: "none",
-                    letterSpacing: "0.03em",
-                  }}
-                >
-                  {action.detail}
-                </div>
+                <span style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.45, paddingLeft: 4 }}>{action.detail}</span>
               )}
             </div>
           );
@@ -1248,257 +576,804 @@ export default function AIAdvisor() {
     );
   };
 
+  const renderMessage = (msg: Message) => {
+    const isAI = msg.role === "ai";
+    return (
+      <div
+        key={msg.id}
+        style={{
+          display: "flex",
+          gap: 8,
+          alignItems: "flex-end",
+          justifyContent: isAI ? "flex-start" : "flex-end",
+          marginBottom: 14,
+        }}
+      >
+        {isAI && <SparkAvatar size={m(26, 28)} />}
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            alignItems: isAI ? "flex-start" : "flex-end",
+            maxWidth: m("84%", "76%"),
+            minWidth: 0,
+          }}
+        >
+          {isAI && msg.actions && msg.actions.length > 0 && renderActions(msg.actions)}
+          <div
+            style={{
+              background: isAI ? "var(--surface-2)" : "var(--accent)",
+              color: isAI ? "var(--text)" : "var(--on-accent)",
+              borderRadius: isAI ? "4px 18px 18px 18px" : "18px 18px 4px 18px",
+              padding: "10px 14px",
+              fontSize: m(15, 14),
+              lineHeight: 1.55,
+              whiteSpace: "pre-wrap",
+              overflowWrap: "anywhere",
+            }}
+          >
+            {msg.text}
+          </div>
+          <span style={{ fontSize: 11, color: "var(--faint)", marginTop: 4, padding: "0 4px" }}>
+            {isAI ? "Advisor" : "You"} · {msg.timestamp}
+          </span>
+        </div>
+      </div>
+    );
+  };
+
+  const renderTyping = () => (
+    <div style={{ display: "flex", gap: 8, alignItems: "flex-end", marginBottom: 14 }} role="status" aria-label="Advisor is thinking">
+      <SparkAvatar size={m(26, 28)} />
+      <div
+        style={{
+          background: "var(--surface-2)",
+          borderRadius: "4px 18px 18px 18px",
+          padding: "12px 14px",
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+        }}
+      >
+        <span style={{ display: "flex", gap: 4 }} aria-hidden="true">
+          <span className="aiadv-dot" />
+          <span className="aiadv-dot" />
+          <span className="aiadv-dot" />
+        </span>
+        <span style={{ fontSize: 13, color: "var(--muted)" }}>Thinking…</span>
+      </div>
+    </div>
+  );
+
+  // Rounded input + round accent send button, pinned at the bottom of the chat column.
+  const renderComposer = (placeholder: string) => (
+    <div
+      style={{
+        padding: m("10px 12px 12px", "12px 16px 16px"),
+        borderTop: "1px solid var(--border)",
+        display: "flex",
+        gap: 8,
+        alignItems: "center",
+        flexShrink: 0,
+        background: "var(--surface)",
+      }}
+    >
+      <input
+        type="text"
+        aria-label={placeholder}
+        placeholder={placeholder}
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && handleSend()}
+        disabled={chatLoading}
+        style={{
+          flex: 1,
+          minWidth: 0,
+          height: 44,
+          borderRadius: 14,
+          border: "1px solid var(--border)",
+          background: "var(--surface-2)",
+          color: "var(--text)",
+          fontSize: 15,
+          padding: "0 14px",
+          outline: "none",
+        }}
+      />
+      <button
+        onClick={() => handleSend()}
+        disabled={chatLoading || !input.trim()}
+        aria-label={chatLoading ? "Sending…" : "Send"}
+        title="Send"
+        style={{
+          width: 44,
+          height: 44,
+          borderRadius: 999,
+          border: "none",
+          background: "var(--accent)",
+          color: "var(--on-accent)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0,
+          cursor: chatLoading || !input.trim() ? "default" : "pointer",
+          opacity: chatLoading || !input.trim() ? 0.5 : 1,
+          transition: "opacity 0.15s",
+        }}
+      >
+        {chatLoading ? <span className="aiadv-spinner" style={{ borderColor: "var(--on-accent)", borderTopColor: "transparent" }} /> : <Icon name="send" size={18} />}
+      </button>
+    </div>
+  );
+
+  // One-click fix button (or its receipt) under an insight.
+  const renderApplyAction = (insight: AIInsight, idx: number) => {
+    const action = insight.action;
+    if (!action) return null;
+    const applyKey = insight.id || String(idx);
+    const state = applyState[applyKey];
+    if (state?.status === "done") {
+      return (
+        <Badge tone="pos" style={{ height: "auto", minHeight: 24, padding: "4px 10px", whiteSpace: "normal", lineHeight: 1.4, alignSelf: "flex-start", maxWidth: "100%" }}>
+          <Icon name="check" size={13} />
+          <span>{state.summary}</span>
+        </Badge>
+      );
+    }
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start", maxWidth: "100%" }}>
+        <Button
+          size="sm"
+          variant={state?.status === "error" ? "danger" : "secondary"}
+          icon={state?.status === "error" ? "refresh" : state?.status === "pending" ? undefined : "check"}
+          onClick={(e) => {
+            e.stopPropagation();
+            handleApplyAction(insight, applyKey);
+          }}
+          disabled={state?.status === "pending"}
+          title={state?.status === "error" && state.detail ? state.detail : undefined}
+          style={{ maxWidth: "100%", whiteSpace: "normal", textAlign: "left", height: "auto", minHeight: m(36, 32), padding: "6px 12px" }}
+        >
+          {state?.status === "pending" ? (
+            <>
+              <span className="aiadv-spinner" aria-hidden="true" />
+              Applying…
+            </>
+          ) : state?.status === "error" ? (
+            "Failed, retry"
+          ) : (
+            sentence(action.label)
+          )}
+        </Button>
+        {state?.status === "error" && state.detail && (
+          <span style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.4 }}>{state.detail}</span>
+        )}
+      </div>
+    );
+  };
+
+  const insightBadges = (insight: AIInsight) => {
+    const p = priorityMeta(insight.priority);
+    const t = tagMeta(insight.tag);
+    return (
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <Badge tone={p.tone}>{p.label}</Badge>
+        <StatusDot tone={t.tone}>
+          <span style={{ fontSize: 12 }}>{t.label}</span>
+        </StatusDot>
+      </div>
+    );
+  };
+
+  // ── Chat views ─────────────────────────────────────────────────────
+
   const renderGeneralChat = () => (
     <>
       {/* Chat header */}
       <div
         style={{
-          background: "var(--bg-ai-head)",
-          borderBottom: "1px solid var(--border-ai)",
-          padding: m("6px 12px", "6px 16px"),
-          fontSize: "11px",
-          letterSpacing: m("0.05em", "0.1em"),
-          color: "var(--text-muted)",
+          padding: m("10px 16px", "14px 18px"),
+          borderBottom: "1px solid var(--border)",
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
-          gap: m("8px", "12px"),
-          flexShrink: m(0, undefined),
-          minHeight: m("36px", undefined),
+          gap: 10,
+          flexShrink: 0,
         }}
       >
-        {isMobile ? (
-          <span>
-            ASK ADVISOR // <span style={{ color: "var(--amber)" }}>CLAUDE</span>
-          </span>
-        ) : (
-          <span>
-            ASK ADVISOR // POWERED BY{" "}
-            <span style={{ color: "var(--amber)" }}>CLAUDE</span> · READS YOUR LIVE DATA ·
-            CAN MANAGE BUDGETS, GOALS &amp; BILLS ON REQUEST
-          </span>
-        )}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+          <SparkAvatar size={m(32, 34)} />
+          <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+            <span style={{ fontSize: 15, fontWeight: 600 }}>Ask your advisor</span>
+            <span style={{ fontSize: 12, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: m("nowrap", "normal") }}>
+              {isMobile
+                ? "Powered by Claude"
+                : "Powered by Claude · Reads your live data · Can manage budgets, goals & bills on request"}
+            </span>
+          </div>
+        </div>
         {reviewReady && (
-          <button
-            onClick={() => setActiveTab("review")}
-            style={{
-              fontSize: "11px",
-              letterSpacing: m("0.05em", "0.1em"),
-              padding: m("6px 10px", "1px 8px"),
-              color: "var(--green)",
-              border: "1px solid var(--border-active)",
-              borderRadius: "10px",
-              background: "transparent",
-              cursor: "pointer",
-              whiteSpace: "nowrap",
-            }}
-          >
-            ● MONTHLY REVIEW READY
-          </button>
+          <Chip active tone="pos" onClick={() => setActiveTab("review")} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <span style={{ width: 7, height: 7, borderRadius: 999, background: "var(--pos)" }} />
+            {isMobile ? "Review ready" : "Monthly review ready"}
+          </Chip>
         )}
       </div>
 
       {/* Messages */}
-      <div style={{ flex: 1, minHeight: m(0, undefined), overflow: "auto", padding: m("12px", "12px 16px") }}>
-        {generalMessages.map((msg) => (
-          <div
-            key={msg.id}
-            style={{
-              marginBottom: m("12px", "10px"),
-              maxWidth: m("88%", "80%"),
-              marginLeft: msg.role === "user" ? "auto" : "0",
-              marginRight: msg.role === "ai" ? "auto" : "0",
-            }}
-          >
-            <div
-              style={{
-                fontSize: m("11px", "12px"),
-                color: msg.role === "ai" ? "var(--amber-dark)" : "var(--text-muted)",
-                marginBottom: "3px",
-                letterSpacing: m("0.05em", "0.1em"),
-                textAlign: msg.role === "user" ? "right" : "left",
-              }}
-            >
-              {msg.role === "ai" ? "AI ADVISOR" : "YOU"} · {msg.timestamp}
-            </div>
-            {msg.role === "ai" && msg.actions && msg.actions.length > 0 && renderActions(msg.actions)}
-            <div
-              style={{
-                background: msg.role === "ai" ? "var(--bg-ai-msg)" : "var(--bg-active)",
-                border: `1px solid ${msg.role === "ai" ? "var(--border-ai)" : "var(--border-active)"}`,
-                borderLeft: msg.role === "ai" ? "2px solid var(--amber)" : undefined,
-                borderRight: msg.role === "user" ? "2px solid var(--green)" : undefined,
-                padding: m("10px 12px", "8px 10px"),
-                fontSize: m("14px", "12px"),
-                color: "var(--text-primary)",
-                lineHeight: m("1.55", "1.5"),
-                whiteSpace: "pre-wrap",
-                overflowWrap: m("anywhere", undefined),
-              }}
-            >
-              {msg.text}
-            </div>
-          </div>
-        ))}
-        {chatLoading && (
-          <div style={{ marginBottom: "10px", maxWidth: "80%" }}>
-            <div
-              style={{
-                fontSize: "12px",
-                color: "var(--amber-dark)",
-                marginBottom: "3px",
-                letterSpacing: "0.1em",
-              }}
-            >
-              AI ADVISOR · {ts()}
-            </div>
-            <div
-              style={{
-                background: "var(--bg-ai-msg)",
-                border: "1px solid var(--border-ai)",
-                borderLeft: "2px solid var(--amber)",
-                padding: "8px 10px",
-                fontSize: "12px",
-                color: "var(--amber)",
-                lineHeight: "1.5",
-                letterSpacing: "0.05em",
-              }}
-            >
-              ADVISOR THINKING...
-            </div>
-          </div>
-        )}
+      <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: m("16px 14px 8px", "18px 18px 8px") }}>
+        {generalMessages.map(renderMessage)}
+        {chatLoading && renderTyping()}
         <div ref={messagesEndRef} />
       </div>
 
       {/* Suggested prompts */}
       <div
+        className="no-scrollbar"
         style={{
-          padding: m("6px 12px", "4px 16px"),
+          padding: m("6px 12px 8px", "6px 16px 10px"),
           display: "flex",
-          gap: "6px",
-          flexWrap: m("nowrap", "wrap"),
-          overflowX: m("auto", undefined),
-          scrollbarWidth: m("none", undefined),
-          WebkitOverflowScrolling: m("touch", undefined),
-          flexShrink: m(0, undefined),
+          gap: 8,
+          flexWrap: "nowrap",
+          overflowX: "auto",
+          WebkitOverflowScrolling: "touch",
+          flexShrink: 0,
         }}
       >
         {SUGGESTED_PROMPTS.map((prompt) => (
-          <button
+          <Chip
             key={prompt}
             onClick={() => handleSend(prompt)}
-            disabled={chatLoading}
-            style={{
-              fontSize: m("12px", "11px"),
-              padding: m("8px 12px", "3px 8px"),
-              minHeight: m("36px", undefined),
-              whiteSpace: m("nowrap", undefined),
-              flexShrink: m(0, undefined),
-              color: chatLoading ? "var(--text-disabled)" : "var(--text-muted)",
-              border: "1px solid var(--border-default)",
-              background: "transparent",
-              cursor: chatLoading ? "not-allowed" : "pointer",
-            }}
+            style={{ opacity: chatLoading ? 0.5 : 1, cursor: chatLoading ? "default" : "pointer", background: "var(--surface)" }}
           >
             {prompt}
-          </button>
+          </Chip>
         ))}
       </div>
 
-      {/* Input */}
-      <div
-        style={{
-          padding: m("8px 12px", "8px 16px"),
-          borderTop: "1px solid var(--border-ai)",
-          display: "flex",
-          gap: "8px",
-          flexShrink: m(0, undefined),
-          background: m("var(--bg-ai-head)", undefined),
-        }}
-      >
-        <input
-          type="text"
-          placeholder="Ask about your finances..."
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && handleSend()}
-          disabled={chatLoading}
-          style={{
-            flex: 1,
-            minWidth: m(0, undefined),
-            minHeight: m("44px", undefined),
-            background: "var(--bg-page)",
-            border: "1px solid var(--border-ai)",
-            color: "var(--text-primary)",
-            fontSize: "12px",
-            padding: m("8px 12px", "6px 10px"),
-            letterSpacing: "0.03em",
-          }}
-        />
-        <button
-          onClick={() => handleSend()}
-          disabled={chatLoading}
-          style={{
-            fontSize: m("12px", "11px"),
-            letterSpacing: "0.1em",
-            padding: m("8px 16px", "6px 14px"),
-            minHeight: m("44px", undefined),
-            minWidth: m("76px", undefined),
-            flexShrink: m(0, undefined),
-            color: chatLoading ? "var(--amber-disabled)" : "var(--amber)",
-            border: "1px solid var(--border-amber)",
-            background: "var(--bg-amber)",
-            cursor: chatLoading ? "not-allowed" : "pointer",
-          }}
-        >
-          {chatLoading ? "SENDING..." : "SEND"}
-        </button>
-      </div>
+      {renderComposer("Ask about your finances…")}
     </>
   );
 
-  const PRIORITY_COLORS: Record<string, string> = {
-    HIGH: "#cc3333",
-    MEDIUM: "#d4a010",
-    LOW: "#4a6a4a",
+  const renderInsightDetail = () => {
+    if (!selectedInsight) return null;
+    const keyNumbers = selectedInsight.key_numbers ?? [];
+
+    return (
+      <>
+        {/* Back button */}
+        <div
+          style={{
+            padding: m("4px 8px", "8px 10px"),
+            borderBottom: "1px solid var(--border)",
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            flexShrink: 0,
+          }}
+        >
+          <Button variant="ghost" size={m("md", "sm") as "md" | "sm"} icon="back" onClick={handleBack} style={{ color: "var(--muted)", paddingLeft: 8 }}>
+            All insights
+          </Button>
+        </div>
+
+        {/* Scrollable content area */}
+        <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: m("16px 14px 8px", "18px 18px 8px") }}>
+          {insightBadges(selectedInsight)}
+
+          <h2 style={{ margin: "10px 0 4px", fontSize: m(19, 18), fontWeight: 600, lineHeight: 1.3 }}>{selectedInsight.title}</h2>
+          {selectedInsight.subtitle && (
+            <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 10 }}>{selectedInsight.subtitle}</div>
+          )}
+
+          <div style={{ fontSize: m(15, 14), color: "var(--text)", lineHeight: 1.6, marginBottom: 16 }}>{selectedInsight.detail}</div>
+
+          {selectedInsight.action && <div style={{ marginBottom: 16 }}>{renderApplyAction(selectedInsight, selectedInsightIdx ?? 0)}</div>}
+
+          {/* Key numbers */}
+          {keyNumbers.length > 0 && (
+            <div
+              style={{
+                background: "var(--surface-2)",
+                borderRadius: 16,
+                padding: m("12px 14px", "14px 16px"),
+                marginBottom: 20,
+                display: "flex",
+                flexDirection: "column",
+                gap: 12,
+              }}
+            >
+              <span style={{ fontSize: 14, fontWeight: 600 }}>Key numbers</span>
+              {keyNumbers.map((kn, i) => {
+                const tone = KEY_NUMBER_TONES[kn.type] ?? "neutral";
+                return (
+                  <div key={i} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
+                      <span style={{ fontSize: 13, color: "var(--muted)", minWidth: 0 }}>{kn.label}</span>
+                      <span
+                        style={{
+                          fontSize: 15,
+                          fontWeight: 600,
+                          whiteSpace: "nowrap",
+                          color: tone === "neutral" ? "var(--text)" : tone === "pos" ? "var(--pos)" : "var(--neg)",
+                        }}
+                      >
+                        {kn.value}
+                      </span>
+                    </div>
+                    <ProgressBar value={0.6} tone={tone} height={5} />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Focused conversation */}
+          <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "4px 0 14px" }}>
+            <span style={{ fontSize: 14, fontWeight: 600 }}>Focused conversation</span>
+            <span style={{ flex: 1, height: 1, background: "var(--border)" }} />
+          </div>
+
+          {insightMessages.map(renderMessage)}
+          {chatLoading && renderTyping()}
+          <div ref={messagesEndRef} />
+        </div>
+
+        {renderComposer("Ask a follow-up question…")}
+      </>
+    );
   };
+
+  // ── Insight lists ──────────────────────────────────────────────────
+
+  const insightsHeaderTitle = (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+      Insights
+      {!insightsLoading && insights.length > 0 && <Badge tone="accent">{insights.length}</Badge>}
+    </span>
+  );
+
+  const renderInsightStates = (compact: boolean) => {
+    if (insightsLoading) {
+      return <LoadingLine text="Generating insights…" style={{ padding: compact ? "6px 0 12px" : "20px 12px" }} />;
+    }
+    if (insightsQuery.isError) {
+      return (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: compact ? "4px 0 12px" : "16px 12px", flexWrap: "wrap" }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--neg)" }}>
+            <Icon name="alert" size={15} />
+            Failed to load insights
+          </span>
+          <Button size="sm" icon="refresh" onClick={refreshInsights}>
+            Retry
+          </Button>
+        </div>
+      );
+    }
+    if (insights.length === 0) {
+      return <div style={{ fontSize: 13, color: "var(--muted)", padding: compact ? "4px 0 12px" : "20px 12px" }}>No insights available</div>;
+    }
+    return null;
+  };
+
+  // Mobile: the desktop insights sidebar becomes a horizontally scrollable
+  // strip of compact cards above the chat. Tapping a card opens its detail.
+  const renderMobileInsightStrip = () => {
+    const state = insightStripOpen ? renderInsightStates(true) : null;
+    return (
+      <div style={{ flexShrink: 0, borderBottom: "1px solid var(--border)", background: "var(--bg)", padding: "0 16px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, minHeight: 48 }}>
+          <button
+            onClick={() => setInsightStripOpen((v) => !v)}
+            aria-expanded={insightStripOpen}
+            style={{
+              background: "transparent",
+              border: "none",
+              padding: "10px 0",
+              minHeight: 44,
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              minWidth: 0,
+              color: "var(--text)",
+              fontSize: 15,
+              fontWeight: 600,
+              textAlign: "left",
+            }}
+          >
+            <span
+              style={{
+                display: "flex",
+                color: "var(--muted)",
+                transform: insightStripOpen ? "rotate(0deg)" : "rotate(-90deg)",
+                transition: "transform 0.15s",
+              }}
+            >
+              <Icon name="down" size={16} />
+            </span>
+            {insightsHeaderTitle}
+          </button>
+          {!insightsLoading && (
+            <LinkButton onClick={refreshInsights} style={{ minHeight: 44, display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <Icon name="refresh" size={14} />
+              Refresh
+            </LinkButton>
+          )}
+        </div>
+
+        {insightStripOpen &&
+          (state ?? (
+            <div
+              className="no-scrollbar"
+              style={{
+                display: "flex",
+                gap: 10,
+                overflowX: "auto",
+                padding: "2px 16px 14px",
+                margin: "0 -16px",
+                scrollSnapType: "x proximity",
+                scrollPaddingLeft: 16,
+              }}
+            >
+              {insights.map((insight, idx) => (
+                <div
+                  key={insight.id || idx}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => handleSelectInsight(insight, idx)}
+                  onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && handleSelectInsight(insight, idx)}
+                  style={{
+                    flex: "0 0 auto",
+                    width: "min(260px, 74vw)",
+                    padding: 14,
+                    borderRadius: 18,
+                    border: "1px solid var(--border)",
+                    background: "var(--surface)",
+                    cursor: "pointer",
+                    scrollSnapAlign: "start",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 6,
+                  }}
+                >
+                  {insightBadges(insight)}
+                  <div
+                    style={{
+                      fontSize: 15,
+                      fontWeight: 600,
+                      lineHeight: 1.35,
+                      display: "-webkit-box",
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: "vertical",
+                      overflow: "hidden",
+                    }}
+                  >
+                    {insight.title}
+                  </div>
+                  {insight.subtitle && (
+                    <div style={{ fontSize: 13, color: "var(--muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      {insight.subtitle}
+                    </div>
+                  )}
+                  {insight.action && <div style={{ marginTop: 4 }}>{renderApplyAction(insight, idx)}</div>}
+                </div>
+              ))}
+            </div>
+          ))}
+      </div>
+    );
+  };
+
+  const renderDesktopInsightList = () => {
+    const state = renderInsightStates(false);
+    return (
+      <Card padding={0} style={{ width: "clamp(250px, 30%, 320px)", flexShrink: 0, gap: 0, overflow: "hidden" }}>
+        <div style={{ padding: "14px 16px 10px", borderBottom: "1px solid var(--border)" }}>
+          <SectionHeader
+            icon="spark"
+            title={insightsHeaderTitle}
+            subtitle="Tap one to dig in"
+            action={
+              !insightsLoading ? (
+                <LinkButton onClick={refreshInsights} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <Icon name="refresh" size={14} />
+                  Refresh
+                </LinkButton>
+              ) : undefined
+            }
+          />
+        </div>
+        <div style={{ flex: 1, overflow: "auto", padding: 8, display: "flex", flexDirection: "column", gap: 4 }}>
+          {state ??
+            insights.map((insight, idx) => {
+              const selected = selectedInsightIdx === idx;
+              return (
+                <div
+                  key={insight.id || idx}
+                  className="aiadv-insight"
+                  data-selected={selected}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={selected}
+                  onClick={() => handleSelectInsight(insight, idx)}
+                  onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && handleSelectInsight(insight, idx)}
+                  style={{
+                    padding: 12,
+                    borderRadius: 14,
+                    cursor: "pointer",
+                    transition: "background 0.15s",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 6,
+                    boxShadow: selected ? "inset 0 0 0 1px var(--accent)" : "none",
+                  }}
+                >
+                  {insightBadges(insight)}
+                  <div style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.4, color: "var(--text)" }}>{insight.title}</div>
+                  {insight.subtitle && <div style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.4 }}>{insight.subtitle}</div>}
+                  {insight.action && <div style={{ marginTop: 2 }}>{renderApplyAction(insight, idx)}</div>}
+                </div>
+              );
+            })}
+        </div>
+      </Card>
+    );
+  };
+
+  // ── Scenarios ──────────────────────────────────────────────────────
+
+  const renderScenarios = () => {
+    const chartData = buildChartData();
+    const verdictTone: Tone = scenarioResult ? VERDICT_TONES[scenarioResult.verdict_color] ?? "neutral" : "neutral";
+
+    return (
+      <Page maxWidth={920}>
+        <Card>
+          <SectionHeader
+            icon="trend"
+            title="Scenario planner"
+            subtitle={`Describe a financial "what if" and Claude will project the impact on your real numbers.`}
+          />
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <Label>Quick scenarios</Label>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              {PRESET_SCENARIOS.map((p) => (
+                <Chip
+                  key={p.label}
+                  active={scenarioInput === p.scenario && (scenarioLoading || !!scenarioResult)}
+                  onClick={() => {
+                    if (scenarioLoading) return;
+                    setScenarioInput(p.scenario);
+                    handleRunScenario(p.scenario);
+                  }}
+                  style={{ opacity: scenarioLoading ? 0.5 : 1, cursor: scenarioLoading ? "not-allowed" : "pointer" }}
+                >
+                  {p.label}
+                </Chip>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <Label>Or describe your own</Label>
+            <div style={{ display: "flex", gap: 8 }}>
+              <TextInput
+                type="text"
+                aria-label="Describe a scenario"
+                value={scenarioInput}
+                onChange={(e) => setScenarioInput(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleRunScenario()}
+                placeholder="What if I buy a $400K house with 20% down?"
+                disabled={scenarioLoading}
+                style={{ flex: 1, minWidth: 0, height: 44, borderRadius: 14 }}
+              />
+              <Button
+                variant="primary"
+                icon={scenarioLoading ? undefined : "spark"}
+                onClick={() => handleRunScenario()}
+                disabled={scenarioLoading || !scenarioInput.trim()}
+                style={{ height: 44, flexShrink: 0 }}
+              >
+                {scenarioLoading ? "Analyzing…" : "Analyze"}
+              </Button>
+            </div>
+          </div>
+        </Card>
+
+        {scenarioLoading && <LoadingLine center text="Running scenario analysis…" style={{ padding: "32px 16px" }} />}
+
+        {scenarioError && (
+          <div
+            role="alert"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "12px 14px",
+              fontSize: 13,
+              color: "var(--neg)",
+              background: "var(--neg-soft)",
+              borderRadius: "var(--radius-md)",
+            }}
+          >
+            <Icon name="alert" size={16} />
+            {scenarioError}
+          </div>
+        )}
+
+        {scenarioResult && !scenarioLoading && (
+          <>
+            {/* Scenario + verdict */}
+            <Card>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0, flex: "1 1 280px" }}>
+                  <Label>Scenario</Label>
+                  <span style={{ fontSize: m(16, 17), fontWeight: 600, lineHeight: 1.4 }}>{scenarioResult.scenario}</span>
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: m("flex-start", "flex-end") }}>
+                  <Label>Verdict</Label>
+                  <Badge tone={verdictTone} style={{ height: 26, padding: "0 12px", fontSize: 13 }}>
+                    {sentence(scenarioResult.verdict)}
+                  </Badge>
+                </div>
+              </div>
+
+              {scenarioResult.assumptions.length > 0 && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+                  <Label>Assumptions</Label>
+                  {scenarioResult.assumptions.map((a, i) => (
+                    <div key={i} style={{ display: "flex", gap: 10, fontSize: 14, lineHeight: 1.55 }}>
+                      <span style={{ width: 6, height: 6, borderRadius: 999, background: "var(--faint)", marginTop: 8, flexShrink: 0 }} />
+                      <span>{a}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+
+            {/* Impact timeline */}
+            <Card>
+              <SectionHeader title="Impact timeline" subtitle="Net worth change by horizon" />
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: m("repeat(2, minmax(0, 1fr))", "repeat(auto-fill, minmax(160px, 1fr))"),
+                  gap: 10,
+                }}
+              >
+                {Object.entries(scenarioResult.impacts).map(([key, impact]) => {
+                  const val = impact.net_worth_change ?? impact.net_worth_change_from_today ?? 0;
+                  return (
+                    <StatTile
+                      key={key}
+                      label={horizonLabel(key)}
+                      value={<span style={{ color: amountColor(val) }}>{fmtSigned(val, fmtDollar)}</span>}
+                      sub={impact.projected_net_worth != null ? `Projected ${fmtDollar(impact.projected_net_worth)}` : undefined}
+                    />
+                  );
+                })}
+              </div>
+
+              {chartData.length > 1 && (
+                <div style={{ marginTop: 4 }}>
+                  <ResponsiveContainer width="100%" height={m(200, 240)}>
+                    <LineChart data={chartData} margin={m({ top: 10, right: 8, bottom: 0, left: 0 }, { top: 10, right: 16, bottom: 4, left: 4 })}>
+                      <CartesianGrid stroke="var(--border)" vertical={false} />
+                      <XAxis dataKey="label" tick={{ fill: "var(--muted)", fontSize: 12 }} axisLine={false} tickLine={false} />
+                      <YAxis
+                        width={m(48, 56)}
+                        tickFormatter={(v: number) => fmtDollar(v)}
+                        tick={{ fill: "var(--muted)", fontSize: 12 }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          background: "var(--surface)",
+                          border: "1px solid var(--border)",
+                          borderRadius: 12,
+                          fontSize: 13,
+                          color: "var(--text)",
+                          boxShadow: "var(--shadow-pop)",
+                        }}
+                        labelStyle={{ color: "var(--muted)", marginBottom: 4 }}
+                        itemStyle={{ color: "var(--text)" }}
+                        formatter={(v: number) => [`$${v.toLocaleString()}`, ""]}
+                      />
+                      <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, color: "var(--muted)", paddingTop: 6 }} />
+                      <Line
+                        type="monotone"
+                        dataKey="withScenario"
+                        name="With scenario"
+                        stroke="var(--accent)"
+                        strokeWidth={2.5}
+                        dot={{ fill: "var(--accent)", stroke: "var(--surface)", strokeWidth: 2, r: 4 }}
+                        activeDot={{ r: 5 }}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="baseline"
+                        name="Current net worth"
+                        stroke="var(--muted)"
+                        strokeWidth={2}
+                        strokeDasharray="6 4"
+                        dot={false}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </Card>
+
+            {/* AI analysis + key question */}
+            <Card>
+              <SectionHeader icon="spark" title="AI analysis" />
+              <div
+                style={{
+                  fontSize: m(15, 14),
+                  lineHeight: 1.6,
+                  padding: "12px 14px",
+                  background: "var(--surface-2)",
+                  borderRadius: 14,
+                  whiteSpace: "pre-wrap",
+                }}
+              >
+                {scenarioResult.ai_analysis}
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <Label>Key question</Label>
+                <span style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.5 }}>{scenarioResult.key_question}</span>
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <Button
+                  variant="primary"
+                  icon="spark"
+                  onClick={() => handleFollowUp(`Regarding the scenario "${scenarioResult.scenario}": ${scenarioResult.key_question}`)}
+                  style={{ flex: m("1 1 auto", undefined) }}
+                >
+                  Ask follow-up
+                </Button>
+                <Button
+                  icon="plus"
+                  onClick={() => {
+                    setScenarioResult(null);
+                    setScenarioInput("");
+                    setScenarioError(null);
+                  }}
+                  style={{ flex: m("1 1 auto", undefined) }}
+                >
+                  New scenario
+                </Button>
+              </div>
+            </Card>
+          </>
+        )}
+      </Page>
+    );
+  };
+
+  // ── Tax ────────────────────────────────────────────────────────────
 
   const renderTax = () => {
     const taxData = taxQuery.data;
 
     if (taxQuery.isLoading) {
-      return (
-        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <div style={{ fontSize: "12px", color: "var(--text-muted)", letterSpacing: m("0.08em", "0.15em"), padding: m("0 16px", undefined), textAlign: m("center", undefined) }}>
-            ANALYZING TAX OPTIMIZATION OPPORTUNITIES...
-          </div>
-        </div>
-      );
+      return <LoadingLine center text="Analyzing tax optimization opportunities…" style={{ flex: 1, padding: "48px 16px" }} />;
     }
 
     if (taxQuery.isError) {
       return (
-        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: "12px" }}>
-          <div style={{ fontSize: "12px", color: "var(--red)", padding: m("0 16px", undefined), textAlign: m("center", undefined) }}>
-            Failed to load tax insights. Please try again.
-          </div>
-          <button
-            onClick={() => taxQuery.refetch()}
-            style={{
-              fontSize: "11px",
-              letterSpacing: "0.1em",
-              padding: "6px 14px",
-              minHeight: m("42px", undefined),
-              color: "var(--amber)",
-              border: "1px solid var(--border-amber)",
-              background: "var(--bg-amber)",
-              cursor: "pointer",
-            }}
-          >
-            RETRY
-          </button>
-        </div>
+        <EmptyState
+          icon="alert"
+          title="Couldn't load tax insights"
+          body="Something went wrong. Please try again."
+          action={
+            <Button icon="refresh" onClick={() => taxQuery.refetch()}>
+              Retry
+            </Button>
+          }
+        />
       );
     }
 
@@ -1510,198 +1385,118 @@ export default function AIAdvisor() {
       : "";
 
     return (
-      <div style={{ flex: 1, minHeight: m(0, undefined), overflow: "auto", padding: m("16px 12px", "20px 24px") }}>
-        {/* Header */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", gap: m("10px", undefined) }}>
-          <div style={{ minWidth: m(0, undefined) }}>
-            <div style={{ fontSize: m("13px", "14px"), fontWeight: 800, color: "var(--amber)", letterSpacing: m("0.06em", "0.15em") }}>
-              TAX OPTIMIZATION — {taxData.tax_year}
-            </div>
-            <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px" }}>
-              Last updated: {updatedAt}
-            </div>
+      <Page maxWidth={920}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+            <h2 style={{ margin: 0, fontSize: m(18, 20), fontWeight: 600 }}>Tax optimization · {taxData.tax_year}</h2>
+            {updatedAt && <span style={{ fontSize: 13, color: "var(--muted)" }}>Last updated {updatedAt}</span>}
           </div>
-          <button
+          <Button
+            size="sm"
+            icon={taxQuery.isFetching ? undefined : "refresh"}
             onClick={() => taxQuery.refetch()}
             disabled={taxQuery.isFetching}
-            style={{
-              fontSize: "11px",
-              letterSpacing: m("0.06em", "0.1em"),
-              padding: m("8px 12px", "5px 12px"),
-              minHeight: m("40px", undefined),
-              flexShrink: m(0, undefined),
-              color: "var(--text-muted)",
-              border: "1px solid var(--border-default)",
-              background: "transparent",
-              cursor: taxQuery.isFetching ? "not-allowed" : "pointer",
-            }}
+            style={{ flexShrink: 0 }}
           >
-            {taxQuery.isFetching ? "REFRESHING..." : "REFRESH"}
-          </button>
+            {taxQuery.isFetching ? "Refreshing…" : "Refresh"}
+          </Button>
         </div>
 
-        {/* Estimated Tax Summary */}
         {summary && (
-          <div
-            style={{
-              background: "var(--bg-ai-msg)",
-              border: "1px solid var(--border-ai)",
-              borderLeft: "2px solid var(--amber)",
-              padding: m("12px", "14px 16px"),
-              marginBottom: "20px",
-            }}
-          >
-            <div style={{ fontSize: "11px", letterSpacing: m("0.08em", "0.15em"), color: "var(--amber)", marginBottom: "12px", fontWeight: 800 }}>
-              ESTIMATED TAX SUMMARY
+          <Card>
+            <SectionHeader icon="bill" title="Estimated tax summary" />
+            <div style={{ display: "grid", gridTemplateColumns: m("repeat(2, minmax(0, 1fr))", "repeat(3, minmax(0, 1fr))"), gap: 10 }}>
+              <StatTile
+                label="Annual income (est)"
+                value={summary.estimated_annual_income != null ? `$${summary.estimated_annual_income.toLocaleString()}` : "—"}
+              />
+              <StatTile
+                label="Federal tax (est)"
+                value={summary.estimated_federal_tax != null ? `$${summary.estimated_federal_tax.toLocaleString()}` : "—"}
+              />
+              <StatTile label="Effective rate" value={`${summary.estimated_effective_rate?.toFixed(1) ?? "—"}%`} />
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: m("repeat(3, minmax(0, 1fr))", "1fr 1fr 1fr"), gap: m("8px", "12px"), marginBottom: "12px" }}>
-              <div>
-                <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px" }}>Annual Income (est)</div>
-                <div style={{ fontSize: m("14px", "16px"), fontWeight: 800, whiteSpace: m("nowrap", undefined), color: "var(--text-primary)" }}>
-                  ${summary.estimated_annual_income?.toLocaleString() ?? "—"}
-                </div>
-              </div>
-              <div>
-                <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px" }}>Federal Tax (est)</div>
-                <div style={{ fontSize: m("14px", "16px"), fontWeight: 800, whiteSpace: m("nowrap", undefined), color: "var(--red)" }}>
-                  ${summary.estimated_federal_tax?.toLocaleString() ?? "—"}
-                </div>
-              </div>
-              <div>
-                <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px" }}>Effective Rate</div>
-                <div style={{ fontSize: m("14px", "16px"), fontWeight: 800, whiteSpace: m("nowrap", undefined), color: "var(--text-primary)" }}>
-                  {summary.estimated_effective_rate?.toFixed(1) ?? "—"}%
-                </div>
-              </div>
-            </div>
-            <div style={{ fontSize: "11px", color: "var(--amber)", opacity: 0.8 }}>
-              {summary.disclaimer}
-            </div>
-          </div>
+            {summary.disclaimer && <span style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.5 }}>{summary.disclaimer}</span>}
+          </Card>
         )}
 
-        {/* Tax Insights */}
         {taxData.insights.map((insight, idx) => {
-          const dotColor = PRIORITY_COLORS[insight.priority] || "var(--text-muted)";
+          const p = priorityMeta(insight.priority);
           return (
-            <div
-              key={idx}
-              style={{
-                background: "var(--bg-ai-msg)",
-                border: "1px solid var(--border-ai)",
-                borderLeft: `2px solid ${dotColor}`,
-                padding: m("12px", "14px 16px"),
-                marginBottom: "12px",
-              }}
-            >
-              {/* Category + Priority */}
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", gap: m("8px", undefined) }}>
-                <span style={{ fontSize: "11px", letterSpacing: m("0.06em", "0.15em"), color: "var(--text-muted)", minWidth: m(0, undefined) }}>
-                  {insight.category}
-                </span>
-                <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                  <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{insight.priority}</span>
-                  <span style={{
-                    width: "8px",
-                    height: "8px",
-                    borderRadius: "50%",
-                    background: dotColor,
-                    display: "inline-block",
-                  }} />
-                </div>
+            <Card key={idx}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 13, color: "var(--muted)", fontWeight: 500, minWidth: 0 }}>{sentence(insight.category)}</span>
+                <Badge tone={p.tone}>{p.label} priority</Badge>
               </div>
-
-              {/* Title */}
-              <div style={{ fontSize: "13px", fontWeight: 800, color: "var(--text-primary)", marginBottom: "6px" }}>
-                {insight.title}
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <span style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.35 }}>{insight.title}</span>
+                <span style={{ fontSize: 14, color: "var(--muted)", lineHeight: 1.55 }}>{insight.detail}</span>
               </div>
-
-              {/* Detail */}
-              <div style={{ fontSize: m("13px", "12px"), color: "var(--text-muted)", lineHeight: "1.5", marginBottom: "10px" }}>
-                {insight.detail}
-              </div>
-
-              {/* Estimated Savings */}
               {insight.estimated_savings != null && (
-                <div style={{ fontSize: "12px", color: "var(--green)", marginBottom: "10px", fontWeight: 800 }}>
-                  Estimated savings: ~${insight.estimated_savings.toLocaleString()}
-                </div>
+                <Badge tone="pos" style={{ alignSelf: "flex-start", height: 26, padding: "0 10px", fontSize: 13 }}>
+                  Estimated savings ~${insight.estimated_savings.toLocaleString()}
+                </Badge>
               )}
-
-              {/* Action button */}
               {insight.action && (
                 <div
                   style={{
-                    fontSize: "11px",
-                    letterSpacing: "0.1em",
-                    color: "var(--amber)",
-                    cursor: "default",
-                    display: "inline-block",
-                    padding: "4px 0",
+                    display: "flex",
+                    gap: 10,
+                    alignItems: "flex-start",
+                    padding: "10px 12px",
+                    background: "var(--surface-2)",
+                    borderRadius: 12,
+                    fontSize: 13,
+                    lineHeight: 1.5,
                   }}
                 >
-                  {insight.action}
+                  <span style={{ color: "var(--accent)", display: "flex", marginTop: 1 }}>
+                    <Icon name="target" size={16} />
+                  </span>
+                  <span>
+                    <span style={{ fontWeight: 600 }}>Next step: </span>
+                    {sentence(insight.action)}
+                  </span>
                 </div>
               )}
-            </div>
+            </Card>
           );
         })}
 
-        {/* Disclaimer */}
-        <div
-          style={{
-            fontSize: "11px",
-            color: "var(--amber)",
-            opacity: 0.7,
-            padding: "12px 0",
-            borderTop: "1px solid var(--border-default)",
-            marginTop: "8px",
-          }}
-        >
+        <div style={{ fontSize: 12, color: "var(--faint)", lineHeight: 1.5, padding: "4px 2px" }}>
           This is not professional tax advice. Consult a CPA or tax professional for personalized guidance.
         </div>
-      </div>
+      </Page>
     );
   };
+
+  // ── Monthly review ─────────────────────────────────────────────────
 
   const renderMonthlyReview = () => {
     const generating = review === null && reviewGenerate.isPending;
 
     if (reviewQuery.isLoading || generating || (review === null && !reviewQuery.isError && !reviewGenerate.isError)) {
-      return (
-        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <div style={{ fontSize: "12px", color: "var(--text-muted)", letterSpacing: m("0.08em", "0.15em"), padding: m("0 16px", undefined), textAlign: m("center", undefined) }}>
-            REVIEWING LAST MONTH'S SPENDING...
-          </div>
-        </div>
-      );
+      return <LoadingLine center text="Reviewing last month's spending…" style={{ flex: 1, padding: "48px 16px" }} />;
     }
 
     if (reviewQuery.isError || (review === null && reviewGenerate.isError)) {
       return (
-        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: "12px" }}>
-          <div style={{ fontSize: "12px", color: "var(--red)", padding: m("0 16px", undefined), textAlign: m("center", undefined) }}>
-            Failed to load the monthly review. Please try again.
-          </div>
-          <button
-            onClick={() => {
-              if (reviewQuery.isError) reviewQuery.refetch();
-              else reviewGenerate.mutate();
-            }}
-            style={{
-              fontSize: "11px",
-              letterSpacing: "0.1em",
-              padding: "6px 14px",
-              minHeight: m("42px", undefined),
-              color: "var(--amber)",
-              border: "1px solid var(--border-amber)",
-              background: "var(--bg-amber)",
-              cursor: "pointer",
-            }}
-          >
-            RETRY
-          </button>
-        </div>
+        <EmptyState
+          icon="alert"
+          title="Couldn't load the monthly review"
+          body="Something went wrong. Please try again."
+          action={
+            <Button
+              icon="refresh"
+              onClick={() => {
+                if (reviewQuery.isError) reviewQuery.refetch();
+                else reviewGenerate.mutate();
+              }}
+            >
+              Retry
+            </Button>
+          }
+        />
       );
     }
 
@@ -1709,797 +1504,258 @@ export default function AIAdvisor() {
 
     const { stats, review: rev } = review.content;
     const allZero = stats.total_income === 0 && stats.total_spending === 0 && stats.net === 0;
-    const sectionLabel = (color = "var(--text-muted)"): React.CSSProperties => ({
-      fontSize: "11px",
-      letterSpacing: m("0.08em", "0.15em"),
-      color,
-      marginBottom: "8px",
+    const rowDivider = (i: number, n: number): CSSProperties => ({
+      padding: "12px 0",
+      borderBottom: i < n - 1 ? "1px solid var(--border)" : "none",
+      display: "flex",
+      flexDirection: "column",
+      gap: 4,
     });
+    const rowHead: CSSProperties = { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 };
 
     return (
-      <div style={{ flex: 1, minHeight: m(0, undefined), overflow: "auto", padding: m("16px 12px", "20px 24px") }}>
-        {/* Header */}
-        <div style={{ marginBottom: "16px" }}>
-          <div style={{ fontSize: m("13px", "14px"), fontWeight: 800, color: "var(--amber)", letterSpacing: m("0.06em", "0.15em") }}>
-            {monthLabelToText(review.month_label)} // REVIEW
-          </div>
-          <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px" }}>
-            Generated:{" "}
-            {new Date(review.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-          </div>
+      <Page maxWidth={880}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <h2 style={{ margin: 0, fontSize: m(18, 20), fontWeight: 600 }}>{monthLabelToText(review.month_label)} review</h2>
+          <span style={{ fontSize: 13, color: "var(--muted)" }}>
+            Generated {new Date(review.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+          </span>
         </div>
 
-        {/* Headline + summary */}
-        <div style={{ fontSize: "16px", color: "var(--text-primary)", lineHeight: "1.4", marginBottom: "8px" }}>
-          {rev.headline}
-        </div>
-        <div style={{ fontSize: m("13px", "12px"), color: "var(--text-muted)", lineHeight: "1.6", marginBottom: "16px", maxWidth: "680px" }}>
-          {rev.summary}
-        </div>
-
-        {/* Empty-data honesty */}
-        {allZero && (
-          <div
-            style={{
-              fontSize: "11px",
-              color: "var(--text-muted)",
-              border: "1px solid var(--border-default)",
-              padding: "8px 12px",
-              marginBottom: "16px",
-              maxWidth: "680px",
-              lineHeight: "1.5",
-              letterSpacing: "0.03em",
-            }}
-          >
-            NO TRANSACTIONS WERE RECORDED FOR THIS MONTH — the numbers below are real zeros, not estimates.
-          </div>
-        )}
-
-        {/* Stat cells */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: m("repeat(3, minmax(0, 1fr))", "1fr 1fr 1fr"),
-            gap: "1px",
-            background: "var(--border-subtle)",
-            border: "1px solid var(--border-default)",
-            maxWidth: "520px",
-            marginBottom: "20px",
-          }}
-        >
-          <div style={{ background: "var(--bg-page)", padding: m("10px 8px", "10px 12px") }}>
-            <div style={{ fontSize: "11px", letterSpacing: m("0.06em", "0.1em"), color: "var(--text-muted)", marginBottom: "4px" }}>INCOME</div>
-            <div style={{ fontSize: m("15px", "18px"), whiteSpace: m("nowrap", undefined), color: "var(--green)" }}>{fmtFull(stats.total_income)}</div>
-          </div>
-          <div style={{ background: "var(--bg-page)", padding: m("10px 8px", "10px 12px") }}>
-            <div style={{ fontSize: "11px", letterSpacing: m("0.06em", "0.1em"), color: "var(--text-muted)", marginBottom: "4px" }}>SPENDING</div>
-            <div style={{ fontSize: m("15px", "18px"), whiteSpace: m("nowrap", undefined), color: "var(--red)" }}>{fmtFull(stats.total_spending)}</div>
-          </div>
-          <div style={{ background: "var(--bg-page)", padding: m("10px 8px", "10px 12px") }}>
-            <div style={{ fontSize: "11px", letterSpacing: m("0.06em", "0.1em"), color: "var(--text-muted)", marginBottom: "4px" }}>NET</div>
-            <div style={{ fontSize: m("15px", "18px"), whiteSpace: m("nowrap", undefined), color: stats.net >= 0 ? "var(--green)" : "var(--red)" }}>
-              {stats.net >= 0 ? "+" : "-"}{fmtFull(Math.abs(stats.net))}
+        <Card>
+          <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+            <SparkAvatar size={34} />
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+              <span style={{ fontSize: m(17, 18), fontWeight: 600, lineHeight: 1.4 }}>{rev.headline}</span>
+              <span style={{ fontSize: 14, color: "var(--muted)", lineHeight: 1.6 }}>{rev.summary}</span>
             </div>
           </div>
-        </div>
 
-        {/* Overspending */}
-        {rev.overspending.length > 0 && (
-          <div style={{ marginBottom: "20px", maxWidth: "680px" }}>
-            <div style={sectionLabel("var(--red)")}>OVERSPENDING</div>
-            {rev.overspending.map((o, i) => (
-              <div
-                key={i}
-                style={{
-                  border: "1px solid #cc333344",
-                  borderLeft: "2px solid var(--red)",
-                  background: "#cc333311",
-                  padding: "10px 12px",
-                  marginBottom: "8px",
-                }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "4px", flexWrap: m("wrap", undefined), gap: m("2px 8px", undefined) }}>
-                  <span style={{ fontSize: "12px", color: "var(--text-primary)", letterSpacing: "0.05em" }}>
-                    {o.category.toUpperCase()}
-                  </span>
-                  <span style={{ fontSize: "12px", color: "var(--red)" }}>
-                    {fmtFull(o.spent)}{" "}
-                    <span style={{ fontSize: "11px" }}>
-                      ({o.vs_prior >= 0 ? "+" : "-"}{fmtFull(Math.abs(o.vs_prior))} vs prior)
-                    </span>
-                  </span>
-                </div>
-                <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.5" }}>{o.advice}</div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Cut backs */}
-        {rev.cut_backs.length > 0 && (
-          <div style={{ marginBottom: "20px", maxWidth: "680px" }}>
-            <div style={sectionLabel("var(--amber)")}>WHERE TO CUT BACK</div>
-            {rev.cut_backs.map((c, i) => (
-              <div
-                key={i}
-                style={{
-                  border: "1px solid var(--border-amber)",
-                  borderLeft: "2px solid var(--amber)",
-                  background: "var(--bg-amber)",
-                  padding: "10px 12px",
-                  marginBottom: "8px",
-                }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "4px", flexWrap: m("wrap", undefined), gap: m("2px 8px", undefined) }}>
-                  <span style={{ fontSize: "12px", color: "var(--text-primary)", letterSpacing: "0.05em" }}>
-                    {c.area.toUpperCase()}
-                  </span>
-                  <span style={{ fontSize: "12px", color: "var(--amber)" }}>~{fmtFull(c.monthly_savings_estimate)}/MO</span>
-                </div>
-                <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.5" }}>{c.how}</div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Repeated charges */}
-        {rev.repeated_charges.length > 0 && (
-          <div style={{ marginBottom: "20px", maxWidth: "680px" }}>
-            <div style={sectionLabel()}>REPEATED CHARGES</div>
-            <div style={{ border: "1px solid var(--border-default)" }}>
-              <div
-                style={{
-                  background: "var(--bg-card)",
-                  padding: "5px 12px",
-                  borderBottom: "1px solid var(--border-default)",
-                  display: isMobile ? "none" : "grid",
-                  gridTemplateColumns: "180px 60px 90px 1fr",
-                  gap: "8px",
-                  fontSize: "11px",
-                  letterSpacing: "0.1em",
-                  color: "var(--text-muted)",
-                }}
-              >
-                <span>NAME</span>
-                <span>COUNT</span>
-                <span>TOTAL</span>
-                <span>NOTE</span>
-              </div>
-              {rev.repeated_charges.map((r, i) => isMobile ? (
-                <div
-                  key={i}
-                  style={{
-                    padding: "8px 12px",
-                    borderBottom: i < rev.repeated_charges.length - 1 ? "1px solid var(--border-subtle)" : "none",
-                    fontSize: "12px",
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px" }}>
-                    <span style={{ color: "var(--text-primary)", minWidth: 0, overflowWrap: "anywhere" }}>{r.name}</span>
-                    <span style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
-                      <span style={{ color: "var(--amber)" }}>×{r.count}</span>{" "}
-                      <span style={{ color: "var(--text-primary)" }}>{fmtFull(r.total)}</span>
-                    </span>
-                  </div>
-                  {r.note && (
-                    <div style={{ color: "var(--text-muted)", lineHeight: "1.5", fontSize: "11px", marginTop: "2px" }}>{r.note}</div>
-                  )}
-                </div>
-              ) : (
-                <div
-                  key={i}
-                  style={{
-                    padding: "6px 12px",
-                    borderBottom: i < rev.repeated_charges.length - 1 ? "1px solid var(--border-subtle)" : "none",
-                    display: "grid",
-                    gridTemplateColumns: "180px 60px 90px 1fr",
-                    gap: "8px",
-                    fontSize: "11px",
-                    alignItems: "baseline",
-                  }}
-                >
-                  <span style={{ color: "var(--text-primary)" }}>{r.name}</span>
-                  <span style={{ color: "var(--amber)" }}>×{r.count}</span>
-                  <span style={{ color: "var(--text-primary)" }}>{fmtFull(r.total)}</span>
-                  <span style={{ color: "var(--text-muted)", lineHeight: "1.5" }}>{r.note}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Possible duplicates — only when present */}
-        {rev.possible_duplicates.length > 0 && (
-          <div style={{ marginBottom: "20px", maxWidth: "680px" }}>
-            <div style={sectionLabel("var(--red)")}>POSSIBLE DUPLICATE CHARGES</div>
-            {rev.possible_duplicates.map((d, i) => (
-              <div
-                key={i}
-                style={{
-                  border: "1px solid #cc333344",
-                  borderLeft: "2px solid var(--red)",
-                  padding: "10px 12px",
-                  marginBottom: "8px",
-                }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "4px", flexWrap: m("wrap", undefined), gap: m("2px 8px", undefined) }}>
-                  <span style={{ fontSize: "12px", color: "var(--text-primary)" }}>{d.name}</span>
-                  <span style={{ fontSize: "12px", color: "var(--red)" }}>{fmtFull(d.amount)}</span>
-                </div>
-                <div style={{ fontSize: "11px", color: "var(--red)", letterSpacing: "0.05em", marginBottom: "4px" }}>
-                  {d.dates.join(" · ")}
-                </div>
-                <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.5" }}>{d.note}</div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Wins — always last */}
-        {rev.wins.length > 0 && (
-          <div style={{ marginBottom: "20px", maxWidth: "680px" }}>
-            <div style={sectionLabel("var(--green)")}>WINS</div>
-            {rev.wins.map((w, i) => (
-              <div
-                key={i}
-                style={{
-                  fontSize: "12px",
-                  color: "var(--text-primary)",
-                  lineHeight: "1.5",
-                  paddingLeft: "10px",
-                  borderLeft: "2px solid var(--green)",
-                  marginBottom: "6px",
-                }}
-              >
-                <span style={{ color: "var(--green)", marginRight: "6px" }}>✓</span>
-                {w}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  // One-click fix button (or its receipt) under an insight in the list.
-  const renderApplyAction = (insight: AIInsight, idx: number) => {
-    const action = insight.action;
-    if (!action) return null;
-    const applyKey = insight.id || String(idx);
-    const state = applyState[applyKey];
-    if (state?.status === "done") {
-      return (
-        <div
-          style={{
-            marginTop: "6px",
-            fontSize: "11px",
-            letterSpacing: "0.05em",
-            padding: "3px 8px",
-            color: "var(--green)",
-            border: "1px solid #05966944",
-            background: "#05966911",
-            display: "inline-block",
-            lineHeight: "1.4",
-            maxWidth: m("100%", undefined),
-          }}
-        >
-          ✓ {state.summary}
-        </div>
-      );
-    }
-    return (
-      <div style={{ marginTop: "6px" }}>
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            handleApplyAction(insight, applyKey);
-          }}
-          disabled={state?.status === "pending"}
-          style={{
-            fontSize: "11px",
-            letterSpacing: "0.08em",
-            padding: m("8px 10px", "3px 8px"),
-            minHeight: m("36px", undefined),
-            maxWidth: m("100%", undefined),
-            color:
-              state?.status === "error" ? "var(--red)" : "var(--green)",
-            border: `1px solid ${
-              state?.status === "error" ? "#cc333344" : "var(--border-active)"
-            }`,
-            background: "transparent",
-            cursor: state?.status === "pending" ? "wait" : "pointer",
-            textAlign: "left",
-          }}
-          title={
-            state?.status === "error" && state.detail
-              ? state.detail
-              : undefined
-          }
-        >
-          {state?.status === "pending"
-            ? "APPLYING..."
-            : state?.status === "error"
-            ? "✗ FAILED — RETRY"
-            : `► ${action.label}`}
-        </button>
-        {state?.status === "error" && state.detail && (
-          <div
-            style={{
-              marginTop: "3px",
-              fontSize: "11px",
-              color: "var(--text-muted)",
-              lineHeight: "1.4",
-            }}
-          >
-            {state.detail}
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  // Mobile: the desktop insights sidebar becomes a horizontally scrollable
-  // strip of compact cards above the chat. Tapping a card opens its detail.
-  const renderMobileInsightStrip = () => {
-    const stateLine = (text: string, color = "var(--text-muted)") => (
-      <div style={{ padding: "12px", fontSize: "11px", letterSpacing: "0.06em", color }}>{text}</div>
-    );
-    return (
-      <div
-        style={{
-          flexShrink: 0,
-          borderBottom: "1px solid var(--border-default)",
-          background: "var(--bg-ai)",
-        }}
-      >
-        <div
-          style={{
-            background: "var(--bg-ai-head)",
-            borderBottom: insightStripOpen ? "1px solid var(--border-subtle)" : "none",
-            padding: "0 12px",
-            minHeight: "40px",
-            fontSize: "11px",
-            letterSpacing: "0.08em",
-            color: "var(--amber)",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: "8px",
-          }}
-        >
-          <button
-            onClick={() => setInsightStripOpen((v) => !v)}
-            style={{
-              fontSize: "11px",
-              letterSpacing: "0.08em",
-              color: "var(--amber)",
-              background: "transparent",
-              border: "none",
-              padding: "10px 0",
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              minWidth: 0,
-              textAlign: "left",
-            }}
-          >
-            <span>{insightStripOpen ? "▾" : "▸"}</span>
-            <span>{insightsLoading ? "GENERATING INSIGHTS..." : "LIVE INSIGHTS"}</span>
-            <span style={{ color: "var(--amber-dark)" }}>{insights.length}</span>
-          </button>
-          {!insightsLoading && (
-            <button
-              onClick={refreshInsights}
-              style={{
-                fontSize: "11px",
-                color: "var(--text-muted)",
-                background: "transparent",
-                border: "1px solid var(--border-default)",
-                padding: "6px 10px",
-                minHeight: "32px",
-                cursor: "pointer",
-                letterSpacing: "0.06em",
-                flexShrink: 0,
-              }}
-            >
-              REFRESH
-            </button>
-          )}
-        </div>
-
-        {insightStripOpen &&
-          (insightsLoading ? (
-            stateLine("ANALYZING FINANCIAL DATA...")
-          ) : insightsQuery.isError ? (
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "8px 12px" }}>
-              <span style={{ fontSize: "11px", color: "var(--red)", letterSpacing: "0.06em" }}>FAILED TO LOAD INSIGHTS</span>
-              <button
-                onClick={refreshInsights}
-                style={{
-                  fontSize: "11px",
-                  letterSpacing: "0.08em",
-                  padding: "6px 12px",
-                  minHeight: "32px",
-                  color: "var(--amber)",
-                  border: "1px solid var(--border-amber)",
-                  background: "var(--bg-amber)",
-                  cursor: "pointer",
-                  flexShrink: 0,
-                }}
-              >
-                RETRY
-              </button>
-            </div>
-          ) : insights.length === 0 ? (
-            stateLine("NO INSIGHTS AVAILABLE")
-          ) : (
+          {allZero && (
             <div
               style={{
                 display: "flex",
-                gap: "8px",
-                overflowX: "auto",
+                gap: 8,
+                alignItems: "flex-start",
+                fontSize: 13,
+                color: "var(--info)",
+                background: "var(--info-soft)",
+                borderRadius: 12,
                 padding: "10px 12px",
-                scrollSnapType: "x proximity",
-                scrollPaddingLeft: "12px",
-                scrollbarWidth: "none",
+                lineHeight: 1.5,
               }}
             >
-              {insights.map((insight, idx) => {
-                const tag = TAG_COLORS[insight.tag] || TAG_FALLBACK;
-                return (
+              <span style={{ display: "flex", marginTop: 1 }}>
+                <Icon name="alert" size={15} />
+              </span>
+              No transactions were recorded for this month. The numbers below are real zeros, not estimates.
+            </div>
+          )}
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: m(8, 10) }}>
+            <StatTile label="Income" value={fmtFull(stats.total_income)} tone="pos" />
+            <StatTile label="Spending" value={fmtFull(stats.total_spending)} />
+            <StatTile label="Net" value={<span style={{ color: amountColor(stats.net) }}>{fmtSigned(stats.net)}</span>} />
+          </div>
+        </Card>
+
+        {rev.overspending.length > 0 && (
+          <Card>
+            <SectionHeader title="Overspending" action={<Badge tone="neg">{rev.overspending.length}</Badge>} />
+            <div>
+              {rev.overspending.map((o, i) => (
+                <div key={i} style={rowDivider(i, rev.overspending.length)}>
+                  <div style={rowHead}>
+                    <span style={{ fontSize: 15, fontWeight: 500, minWidth: 0, overflowWrap: "anywhere" }}>{sentence(o.category)}</span>
+                    <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", flexShrink: 0 }}>
+                      <span style={{ fontSize: 15, fontWeight: 600, color: "var(--neg)", whiteSpace: "nowrap" }}>{fmtFull(o.spent)}</span>
+                      <span style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap" }}>{fmtSigned(o.vs_prior)} vs prior</span>
+                    </span>
+                  </div>
+                  <span style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5 }}>{o.advice}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+
+        {rev.cut_backs.length > 0 && (
+          <Card>
+            <SectionHeader title="Where to cut back" />
+            <div>
+              {rev.cut_backs.map((c, i) => (
+                <div key={i} style={rowDivider(i, rev.cut_backs.length)}>
+                  <div style={rowHead}>
+                    <span style={{ fontSize: 15, fontWeight: 500, minWidth: 0, overflowWrap: "anywhere" }}>{sentence(c.area)}</span>
+                    <Badge tone="pos">Save ~{fmtFull(c.monthly_savings_estimate)}/mo</Badge>
+                  </div>
+                  <span style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5 }}>{c.how}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+
+        {rev.repeated_charges.length > 0 && (
+          <Card>
+            <SectionHeader title="Repeated charges" />
+            {isMobile ? (
+              <div>
+                {rev.repeated_charges.map((r, i) => (
+                  <ListRow
+                    key={i}
+                    title={r.name}
+                    subtitle={r.note || undefined}
+                    value={fmtFull(r.total)}
+                    valueSub={`×${r.count}`}
+                    divider={i < rev.repeated_charges.length - 1}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "200px 70px 100px 1fr",
+                    gap: 12,
+                    padding: "0 0 8px",
+                    borderBottom: "1px solid var(--border)",
+                    fontSize: 11,
+                    fontWeight: 500,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.04em",
+                    color: "var(--muted)",
+                  }}
+                >
+                  <span>Name</span>
+                  <span>Count</span>
+                  <span style={{ textAlign: "right" }}>Total</span>
+                  <span>Note</span>
+                </div>
+                {rev.repeated_charges.map((r, i) => (
                   <div
-                    key={insight.id || idx}
-                    onClick={() => handleSelectInsight(insight, idx)}
+                    key={i}
                     style={{
-                      flex: "0 0 auto",
-                      width: "min(250px, 72vw)",
-                      padding: "10px",
-                      border: "1px solid var(--border-ai)",
-                      borderLeft: `2px solid ${tag.color}`,
-                      background: "var(--bg-ai-msg)",
-                      cursor: "pointer",
-                      scrollSnapAlign: "start",
-                      display: "flex",
-                      flexDirection: "column",
+                      display: "grid",
+                      gridTemplateColumns: "200px 70px 100px 1fr",
+                      gap: 12,
+                      padding: "10px 0",
+                      borderBottom: i < rev.repeated_charges.length - 1 ? "1px solid var(--border)" : "none",
+                      fontSize: 14,
+                      alignItems: "baseline",
                     }}
                   >
-                    <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "4px" }}>
-                      <span
-                        style={{
-                          fontSize: "11px",
-                          padding: "1px 4px",
-                          color: tag.color,
-                          border: `1px solid ${tag.border}`,
-                        }}
-                      >
-                        {insight.tag}
-                      </span>
-                      <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{insight.priority}</span>
-                    </div>
-                    <div
-                      style={{
-                        fontSize: "13px",
-                        color: "var(--text-primary)",
-                        lineHeight: "1.35",
-                        display: "-webkit-box",
-                        WebkitLineClamp: 2,
-                        WebkitBoxOrient: "vertical",
-                        overflow: "hidden",
-                      }}
-                    >
-                      {insight.title}
-                    </div>
-                    {insight.subtitle && (
-                      <div
-                        style={{
-                          fontSize: "11px",
-                          color: "var(--text-muted)",
-                          marginTop: "2px",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                        }}
-                      >
-                        {insight.subtitle}
-                      </div>
-                    )}
-                    {insight.action && renderApplyAction(insight, idx)}
+                    <span style={{ fontWeight: 500, overflowWrap: "anywhere" }}>{r.name}</span>
+                    <span>
+                      <Badge>×{r.count}</Badge>
+                    </span>
+                    <span style={{ fontWeight: 600, textAlign: "right", whiteSpace: "nowrap" }}>{fmtFull(r.total)}</span>
+                    <span style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.5 }}>{r.note}</span>
                   </div>
-                );
-              })}
+                ))}
+              </div>
+            )}
+          </Card>
+        )}
+
+        {rev.possible_duplicates.length > 0 && (
+          <Card>
+            <SectionHeader title="Possible duplicate charges" action={<Badge tone="neg">{rev.possible_duplicates.length}</Badge>} />
+            <div>
+              {rev.possible_duplicates.map((d, i) => (
+                <div key={i} style={rowDivider(i, rev.possible_duplicates.length)}>
+                  <div style={rowHead}>
+                    <span style={{ fontSize: 15, fontWeight: 500, minWidth: 0, overflowWrap: "anywhere" }}>{d.name}</span>
+                    <span style={{ fontSize: 15, fontWeight: 600, color: "var(--neg)", whiteSpace: "nowrap" }}>{fmtFull(d.amount)}</span>
+                  </div>
+                  <span style={{ fontSize: 12, color: "var(--muted)" }}>{d.dates.join(" · ")}</span>
+                  <span style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5 }}>{d.note}</span>
+                </div>
+              ))}
             </div>
-          ))}
-      </div>
+          </Card>
+        )}
+
+        {rev.wins.length > 0 && (
+          <Card>
+            <SectionHeader title="Wins" />
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {rev.wins.map((w, i) => (
+                <div key={i} style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 14, lineHeight: 1.55 }}>
+                  <span
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: 999,
+                      background: "var(--pos-soft)",
+                      color: "var(--pos)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Icon name="check" size={13} strokeWidth={2.4} />
+                  </span>
+                  <span>{w}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+      </Page>
     );
   };
+
+  // ── Layout ─────────────────────────────────────────────────────────
+
+  const tabOptions = (["insights", "scenarios", "tax", "review"] as TabType[]).map((tab) => ({
+    value: tab,
+    label: isMobile && tab === "review" ? "Review" : TAB_LABELS[tab],
+  }));
+
+  const scrollPane: CSSProperties = { flex: 1, minHeight: 0, overflow: "auto", display: "flex", flexDirection: "column" };
 
   return (
     <div
       style={{
         display: "flex",
         flexDirection: "column",
-        height: m("100%", "calc(100vh - 90px)"),
-        minHeight: m(0, undefined),
-        overflowWrap: m("break-word", undefined),
+        height: "100%",
+        minHeight: 0,
+        overflowWrap: "break-word",
+        background: "var(--bg)",
       }}
     >
-      {/* Tab bar */}
-      <div
-        style={{
-          display: "flex",
-          borderBottom: "1px solid var(--border-default)",
-          background: "var(--bg-card)",
-          overflowX: m("auto", undefined),
-          scrollbarWidth: m("none", undefined),
-          flexShrink: m(0, undefined),
-        }}
-      >
-        {(["insights", "scenarios", "tax", "review"] as TabType[]).map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            style={{
-              fontSize: "11px",
-              letterSpacing: m("0.06em", "0.15em"),
-              padding: m("0 14px", "8px 20px"),
-              minHeight: m("44px", undefined),
-              whiteSpace: m("nowrap", undefined),
-              flex: m("1 0 auto", undefined),
-              color: activeTab === tab ? "var(--amber)" : "var(--text-muted)",
-              background: "transparent",
-              border: "none",
-              borderBottom: activeTab === tab ? "2px solid var(--amber)" : "2px solid transparent",
-              cursor: "pointer",
-              transition: "all 0.15s",
-            }}
-          >
-            {isMobile && tab === "review" ? "REVIEW" : TAB_LABELS[tab]}
-          </button>
-        ))}
+      <style>{ADVISOR_CSS}</style>
+
+      {/* Sub-tabs */}
+      <div style={{ padding: m("0 16px", "12px 28px 0"), flexShrink: 0, background: "var(--bg)" }}>
+        <Tabs options={tabOptions} value={activeTab} onChange={setActiveTab} />
       </div>
 
       {/* Tab content */}
       {activeTab === "insights" && isMobile ? (
         <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, overflow: "hidden" }}>
           {!selectedInsight && renderMobileInsightStrip()}
-          <div
-            style={{
-              flex: 1,
-              minHeight: 0,
-              display: "flex",
-              flexDirection: "column",
-              background: "var(--bg-ai)",
-            }}
-          >
+          <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", background: "var(--bg)" }}>
             {selectedInsight ? renderInsightDetail() : renderGeneralChat()}
           </div>
         </div>
       ) : activeTab === "insights" ? (
-        <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
-          {/* Left: Insights panel */}
-          <div
-            style={{
-              width: "240px",
-              borderRight: "1px solid var(--border-default)",
-              display: "flex",
-              flexDirection: "column",
-            }}
-          >
-            <div
-              style={{
-                background: "var(--bg-ai-head)",
-                borderBottom: "1px solid var(--border-subtle)",
-                padding: "5px 12px",
-                fontSize: "11px",
-                letterSpacing: "0.15em",
-                color: "var(--amber)",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
-              <span>
-                {insightsLoading ? "GENERATING INSIGHTS..." : "LIVE INSIGHTS"}
-              </span>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                <span style={{ color: "var(--amber-dark)" }}>{insights.length}</span>
-                {!insightsLoading && (
-                  <button
-                    onClick={refreshInsights}
-                    style={{
-                      fontSize: "11px",
-                      color: "var(--text-muted)",
-                      background: "transparent",
-                      border: "1px solid var(--border-default)",
-                      padding: "1px 5px",
-                      cursor: "pointer",
-                      letterSpacing: "0.1em",
-                    }}
-                  >
-                    REFRESH
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div style={{ flex: 1, overflow: "auto" }}>
-              {insightsLoading ? (
-                <div
-                  style={{
-                    padding: "20px 12px",
-                    fontSize: "11px",
-                    color: "var(--text-muted)",
-                    textAlign: "center",
-                  }}
-                >
-                  ANALYZING FINANCIAL DATA...
-                </div>
-              ) : insightsQuery.isError ? (
-                <div
-                  style={{
-                    padding: "20px 12px",
-                    textAlign: "center",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "10px",
-                    alignItems: "center",
-                  }}
-                >
-                  <div style={{ fontSize: "11px", color: "var(--red)", lineHeight: "1.5" }}>
-                    FAILED TO LOAD INSIGHTS
-                  </div>
-                  <button
-                    onClick={refreshInsights}
-                    style={{
-                      fontSize: "11px",
-                      letterSpacing: "0.1em",
-                      padding: "3px 10px",
-                      color: "var(--amber)",
-                      border: "1px solid var(--border-amber)",
-                      background: "var(--bg-amber)",
-                      cursor: "pointer",
-                    }}
-                  >
-                    RETRY
-                  </button>
-                </div>
-              ) : insights.length === 0 ? (
-                <div
-                  style={{
-                    padding: "20px 12px",
-                    fontSize: "11px",
-                    color: "var(--text-muted)",
-                    textAlign: "center",
-                  }}
-                >
-                  NO INSIGHTS AVAILABLE
-                </div>
-              ) : (
-                insights.map((insight, idx) => (
-                  <div
-                    key={insight.id || idx}
-                    onClick={() => handleSelectInsight(insight, idx)}
-                    style={{
-                      padding: "8px 12px",
-                      borderBottom: "1px solid var(--border-subtle)",
-                      borderLeft:
-                        selectedInsightIdx === idx
-                          ? "2px solid var(--amber)"
-                          : "2px solid transparent",
-                      background:
-                        selectedInsightIdx === idx ? "var(--bg-ai-selected)" : "transparent",
-                      cursor: "pointer",
-                      transition: "background 0.15s",
-                    }}
-                    onMouseEnter={(e) => {
-                      if (selectedInsightIdx !== idx) {
-                        e.currentTarget.style.background = "var(--bg-ai-hover)";
-                        e.currentTarget.style.borderLeft = "2px solid #d4a01066";
-                      }
-                    }}
-                    onMouseLeave={(e) => {
-                      if (selectedInsightIdx !== idx) {
-                        e.currentTarget.style.background = "transparent";
-                        e.currentTarget.style.borderLeft = "2px solid transparent";
-                      }
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        marginBottom: "3px",
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: "11px",
-                          padding: "1px 4px",
-                          color: (TAG_COLORS[insight.tag] || TAG_FALLBACK).color,
-                          border: `1px solid ${(TAG_COLORS[insight.tag] || TAG_FALLBACK).border}`,
-                        }}
-                      >
-                        {insight.tag}
-                      </span>
-                      <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-                        {insight.priority}
-                      </span>
-                    </div>
-                    <div
-                      style={{
-                        fontSize: "12px",
-                        color: "var(--text-primary)",
-                        lineHeight: "1.4",
-                      }}
-                    >
-                      {insight.title}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: "11px",
-                        color: "var(--text-muted)",
-                        marginTop: "2px",
-                      }}
-                    >
-                      {insight.subtitle}
-                    </div>
-                    {insight.action && renderApplyAction(insight, idx)}
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* Right: Chat or Insight Detail */}
-          <div
-            style={{
-              flex: 1,
-              display: "flex",
-              flexDirection: "column",
-              background: "var(--bg-ai)",
-            }}
-          >
+        <div style={{ display: "flex", flex: 1, minHeight: 0, gap: 16, padding: "16px 28px 24px" }}>
+          {renderDesktopInsightList()}
+          <Card padding={0} style={{ flex: 1, gap: 0, overflow: "hidden" }}>
             {selectedInsight ? renderInsightDetail() : renderGeneralChat()}
-          </div>
+          </Card>
         </div>
       ) : activeTab === "scenarios" ? (
-        <div
-          style={{
-            flex: 1,
-            minHeight: m(0, undefined),
-            display: "flex",
-            flexDirection: "column",
-            background: "var(--bg-ai)",
-          }}
-        >
-          {renderScenarios()}
-        </div>
+        <div style={scrollPane}>{renderScenarios()}</div>
       ) : activeTab === "tax" ? (
-        <div
-          style={{
-            flex: 1,
-            minHeight: m(0, undefined),
-            display: "flex",
-            flexDirection: "column",
-            background: "var(--bg-ai)",
-          }}
-        >
-          {renderTax()}
-        </div>
+        <div style={scrollPane}>{renderTax()}</div>
       ) : (
-        <div
-          style={{
-            flex: 1,
-            minHeight: m(0, undefined),
-            display: "flex",
-            flexDirection: "column",
-            background: "var(--bg-ai)",
-          }}
-        >
-          {renderMonthlyReview()}
-        </div>
+        <div style={scrollPane}>{renderMonthlyReview()}</div>
       )}
     </div>
   );

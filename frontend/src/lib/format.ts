@@ -27,3 +27,9 @@ export function getMonthRange(): { start_date: string; end_date: string } {
     end_date: toLocalYMD(now),
   };
 }
+
+// The backend stores naive UTC timestamps ("2026-11-02T05:40:00"); without a
+// zone marker the browser would read them as local time. Treat them as UTC.
+export function parseServerDate(iso: string): Date {
+  return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
+}
