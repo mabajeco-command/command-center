@@ -1,14 +1,5 @@
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-} from "recharts";
 import { useState, type ReactNode } from "react";
-import { useNetworthCurrent, useNetworthHistory, useWealthScore } from "../hooks/useNetworth";
+import { useNetworthCurrent, useNetworthMonthly, useWealthScore } from "../hooks/useNetworth";
 import { useTransactions, useTransactionSummary, useRecurringSummary, useUpcomingPayments } from "../hooks/useTransactions";
 import { useGoals } from "../hooks/useGoals";
 import { useBudgetSummary } from "../hooks/useBudgets";
@@ -26,8 +17,6 @@ import {
   Card,
   SectionHeader,
   LinkButton,
-  Stat,
-  StatTile,
   ListRow,
   Avatar,
   Badge,
@@ -40,6 +29,7 @@ import {
 } from "../components/ui";
 import { Icon } from "../components/icons";
 import { HideRecurringButton } from "../components/HideRecurring";
+import { NetWorthHeroCard, CompositionCard, GroupedAccountsCard } from "../components/NetWorthOverview";
 
 // ── Helpers ────────────────────────────────────────────────────────
 
@@ -67,9 +57,6 @@ const fmtCompact = (n: number) =>
     maximumFractionDigits: 1,
     notation: "compact",
   }).format(n);
-
-/** Signed money: "+$12" / "−$12" (real minus sign). */
-const signed = (n: number, f: (v: number) => string = fmt) => `${n >= 0 ? "+" : "−"}${f(Math.abs(n))}`;
 
 /** "SUBSCRIPTIONS" / "on_track" → "Subscriptions" / "On track". */
 const sentence = (s: string) => {
@@ -100,15 +87,6 @@ const ADVISOR_SUGGESTIONS = [
   "Where can I cut spending?",
   "Am I on track for my goals?",
 ];
-
-const tooltipStyle = {
-  backgroundColor: "var(--surface)",
-  border: "1px solid var(--border)",
-  borderRadius: 12,
-  fontSize: 12,
-  color: "var(--text)",
-  boxShadow: "var(--shadow-pop)",
-};
 
 function SectionLoading({ label }: { label: string }) {
   return (
@@ -161,10 +139,9 @@ export default function Dashboard() {
   const { isMobile, m } = useResponsive();
   const [advisorQ, setAdvisorQ] = useState("");
   const wide = useMinWidth(1280);
-  const kpi4 = useMinWidth(1100);
 
   const networth = useNetworthCurrent();
-  const history = useNetworthHistory("30d");
+  const monthly = useNetworthMonthly();
   const transactions = useTransactions({ limit: 8 });
   const cashFlow = useTransactionSummary(start_date, end_date);
   const goals = useGoals();
@@ -183,19 +160,6 @@ export default function Dashboard() {
   const nw = networth.data;
   const cf = cashFlow.data;
   const cashFlowValue = cf ? cf.total_income - cf.total_spending : null;
-  const networthChange =
-    history.data && history.data.length >= 2
-      ? history.data[history.data.length - 1].net_worth - history.data[0].net_worth
-      : null;
-
-  const chartData = (history.data ?? []).map((s) => ({
-    date: new Date(s.date).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-    }),
-    value: s.net_worth,
-  }));
-
   const activeGoals = (goals.data ?? []).filter((g) => g.status === "active");
 
   const hasAccounts = nw && (nw.breakdown.assets.length > 0 || nw.breakdown.liabilities.length > 0);
@@ -221,217 +185,25 @@ export default function Dashboard() {
     );
   }
 
-  const loadingValue = "…";
-
-  // ── Net worth hero (phone) ──
-  const changePill =
-    networthChange !== null ? (
-      <Badge tone={networthChange >= 0 ? "pos" : "neg"}>
-        {networthChange >= 0 && <Icon name="trend" size={13} />}
-        {signed(networthChange)} · 30 days
-      </Badge>
-    ) : (
-      <Badge>30 days</Badge>
-    );
-
+  // ── Net worth, composition and grouped accounts ──
   const heroCard = (
-    <Card padding={18} style={{ gap: 14 }}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <span style={{ fontSize: 14, color: "var(--muted)", fontWeight: 500 }}>Net worth</span>
-        {networth.isError ? (
-          <span style={{ color: "var(--neg)", fontSize: 14 }}>Couldn&apos;t load net worth</span>
-        ) : (
-          <span style={{ fontSize: 44, fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.05, whiteSpace: "nowrap" }}>
-            {networth.isLoading ? loadingValue : nw ? fmt(nw.net_worth) : "—"}
-          </span>
-        )}
-        <div>{changePill}</div>
-      </div>
-      {chartData.length > 1 && (
-        <div style={{ height: 56, margin: "0 -4px" }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={chartData} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
-              <Area
-                type="monotone"
-                dataKey="value"
-                stroke="var(--accent)"
-                strokeWidth={2}
-                fill="var(--accent-soft)"
-                fillOpacity={1}
-                dot={false}
-                isAnimationActive={false}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      )}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
-        <StatTile
-          label="Assets"
-          value={networth.isLoading ? loadingValue : nw ? fmtCompact(nw.total_assets) : "—"}
-          style={{ overflow: "hidden" }}
-        />
-        <StatTile
-          label="Liabilities"
-          tone="neg"
-          value={networth.isLoading ? loadingValue : nw ? fmtCompact(nw.total_liabilities) : "—"}
-          style={{ overflow: "hidden" }}
-        />
-        <StatTile
-          label="Cash flow"
-          tone={cashFlowValue !== null && cashFlowValue > 0 ? "pos" : undefined}
-          value={
-            cashFlow.isError ? "Error" : cashFlow.isLoading ? loadingValue : cashFlowValue !== null ? signed(cashFlowValue, fmtCompact) : "—"
-          }
-          sub="MTD"
-          style={{ overflow: "hidden" }}
-        />
-      </div>
-    </Card>
+    <NetWorthHeroCard
+      current={nw}
+      monthly={monthly.data}
+      loading={networth.isLoading}
+      error={networth.isError}
+      cashFlow={{ value: cashFlowValue, loading: cashFlow.isLoading, error: cashFlow.isError }}
+    />
   );
-
-  // ── KPI row (desktop) ──
-  const kpiRow = (
-    <div style={{ display: "grid", gridTemplateColumns: `repeat(${kpi4 ? 4 : 2}, minmax(0, 1fr))`, gap: 16 }}>
-      <KpiCard
-        label="Net worth"
-        value={networth.isLoading ? loadingValue : nw ? fmt(nw.net_worth) : "—"}
-        isError={networth.isError}
-        sub={changePill}
-      />
-      <KpiCard
-        label="Total assets"
-        value={networth.isLoading ? loadingValue : nw ? fmt(nw.total_assets) : "—"}
-        isError={networth.isError}
-        sub={<span style={{ fontSize: 12, color: "var(--muted)" }}>{nw ? `${nw.breakdown.assets.length} accounts` : ""}</span>}
-      />
-      <KpiCard
-        label="Liabilities"
-        tone="neg"
-        value={networth.isLoading ? loadingValue : nw ? fmt(nw.total_liabilities) : "—"}
-        isError={networth.isError}
-        sub={<span style={{ fontSize: 12, color: "var(--muted)" }}>{nw ? `${nw.breakdown.liabilities.length} accounts` : ""}</span>}
-      />
-      <KpiCard
-        label="Cash flow"
-        tone={cashFlowValue !== null && cashFlowValue > 0 ? "pos" : undefined}
-        value={cashFlow.isLoading ? loadingValue : cashFlowValue !== null ? signed(cashFlowValue) : "—"}
-        isError={cashFlow.isError}
-        sub={
-          cf ? (
-            <span style={{ fontSize: 12, color: "var(--muted)" }}>
-              MTD · {fmt(cf.total_income)} in · {fmt(cf.total_spending)} out
-            </span>
-          ) : (
-            <span style={{ fontSize: 12, color: "var(--muted)" }}>MTD</span>
-          )
-        }
-      />
-    </div>
-  );
-
-  // ── Net worth trend chart ──
-  const chartCard = (
-    <Card style={{ gap: 14 }}>
-      <SectionHeader
-        title="Net worth"
-        subtitle="Last 30 days"
-        action={nw ? <span style={{ fontSize: 15, fontWeight: 600, whiteSpace: "nowrap" }}>{fmt(nw.net_worth)}</span> : undefined}
-      />
-      {history.isLoading ? (
-        <SectionLoading label="chart data" />
-      ) : history.isError ? (
-        <SectionError label="chart data" />
-      ) : chartData.length > 0 ? (
-        <ResponsiveContainer width="100%" height={m(200, 260)}>
-          <AreaChart data={chartData} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
-            <CartesianGrid stroke="var(--border)" vertical={false} />
-            <XAxis
-              dataKey="date"
-              tick={{ fill: "var(--muted)", fontSize: 12 }}
-              axisLine={false}
-              tickLine={false}
-              minTickGap={m(24, 16)}
-            />
-            <YAxis
-              tick={{ fill: "var(--muted)", fontSize: 12 }}
-              axisLine={false}
-              tickLine={false}
-              tickFormatter={(v: number) => fmtCompact(v)}
-              width={56}
-              domain={["auto", "auto"]}
-            />
-            <Tooltip
-              cursor={{ stroke: "var(--border-strong)", strokeDasharray: "4 4" }}
-              contentStyle={tooltipStyle}
-              labelStyle={{ color: "var(--muted)" }}
-              itemStyle={{ color: "var(--text)" }}
-              formatter={(value: number) => [fmt(value), "Net worth"]}
-            />
-            <Area
-              type="monotone"
-              dataKey="value"
-              stroke="var(--accent)"
-              strokeWidth={2.5}
-              fill="var(--accent-soft)"
-              fillOpacity={1}
-              dot={false}
-              activeDot={{ r: 4, fill: "var(--accent)", stroke: "var(--surface)", strokeWidth: 2 }}
-            />
-          </AreaChart>
-        </ResponsiveContainer>
-      ) : (
-        <Muted>No history data yet</Muted>
-      )}
-    </Card>
-  );
-
-  // ── Accounts ──
-  const allAccounts = nw
-    ? [
-        ...nw.breakdown.assets.map((a) => ({ ...a, kind: "asset" as const, total: nw.total_assets })),
-        ...nw.breakdown.liabilities.map((l) => ({ ...l, kind: "liability" as const, total: nw.total_liabilities })),
-      ].sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance))
-    : [];
-  const topAccounts = allAccounts.slice(0, 5);
-
+  const compositionCard = <CompositionCard current={nw} loading={networth.isLoading} />;
   const accountsCard = (
-    <Card style={{ gap: 4 }}>
-      <SectionHeader
-        title="Accounts"
-        subtitle={nw ? `${allAccounts.length} linked` : undefined}
-        action={<LinkButton onClick={() => navigate("/accounts")}>See all</LinkButton>}
-      />
-      {networth.isLoading ? (
-        <SectionLoading label="accounts" />
-      ) : networth.isError ? (
-        <SectionError label="accounts" />
-      ) : (
-        <div>
-          {topAccounts.map((a, i) => {
-            const pct = a.total > 0 ? Math.min((Math.abs(a.balance) / a.total) * 100, 100) : 0;
-            return (
-              <ListRow
-                key={`${a.kind}-${a.account_id}`}
-                leading={<Avatar text={initials(a.name)} />}
-                title={a.name}
-                subtitle={`${a.type ? sentence(a.type) : a.kind === "asset" ? "Asset" : "Liability"} · ${pct.toFixed(0)}% of ${
-                  a.kind === "asset" ? "assets" : "liabilities"
-                }`}
-                value={fmt(Math.abs(a.balance))}
-                valueColor={a.kind === "liability" ? "var(--neg)" : undefined}
-                divider={i < topAccounts.length - 1}
-              />
-            );
-          })}
-          {allAccounts.length > topAccounts.length && (
-            <div style={{ paddingTop: 8, fontSize: 13, color: "var(--muted)" }}>
-              +{allAccounts.length - topAccounts.length} more
-            </div>
-          )}
-        </div>
-      )}
-    </Card>
+    <GroupedAccountsCard
+      current={nw}
+      monthly={monthly.data}
+      loading={networth.isLoading}
+      error={networth.isError}
+      onSeeAll={() => navigate("/accounts")}
+    />
   );
 
   // ── Recent activity ──
@@ -825,52 +597,56 @@ export default function Dashboard() {
       {isMobile ? (
         <>
           {heroCard}
+          {compositionCard}
           {advisorCard}
           {accountsCard}
           {activityCard}
-          {wealthCard}
-          {recurringCard}
           {upcomingCard}
+          {recurringCard}
           {digestCard}
-          {goalsCard}
           {budgetsCard}
-          {chartCard}
+          {goalsCard}
+          {wealthCard}
         </>
       ) : (
         <>
-          {kpiRow}
-          <div style={{ display: "grid", gridTemplateColumns: wide ? "minmax(0, 2fr) minmax(0, 1fr)" : "minmax(0, 1fr)", gap: 16 }}>
-            {chartCard}
-            {advisorCard}
+          <div style={{ display: "grid", gridTemplateColumns: wide ? "minmax(0, 2fr) minmax(0, 1fr)" : "minmax(0, 1fr)", gap: 16, alignItems: "start" }}>
+            {heroCard}
+            {wide && compositionCard}
           </div>
           {wide ? (
             <>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16, alignItems: "start" }}>
                 {accountsCard}
                 {activityCard}
-                {upcomingCard ?? <div />}
+                <Column>
+                  {advisorCard}
+                  {upcomingCard}
+                </Column>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16, alignItems: "start" }}>
                 <Column>
-                  {wealthCard}
                   {recurringCard}
-                </Column>
-                <Column>
                   {digestCard}
-                  {goalsCard}
                 </Column>
                 <Column>{budgetsCard}</Column>
+                <Column>
+                  {goalsCard}
+                  {wealthCard}
+                </Column>
               </div>
             </>
           ) : (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 16, alignItems: "start" }}>
               <Column>
+                {compositionCard}
                 {accountsCard}
                 {upcomingCard}
-                {wealthCard}
                 {goalsCard}
+                {wealthCard}
               </Column>
               <Column>
+                {advisorCard}
                 {activityCard}
                 {recurringCard}
                 {digestCard}
@@ -891,31 +667,6 @@ export default function Dashboard() {
 
 function Column({ children }: { children: ReactNode }) {
   return <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>{children}</div>;
-}
-
-function KpiCard({
-  label,
-  value,
-  sub,
-  tone,
-  isError,
-}: {
-  label: string;
-  value: string;
-  sub?: ReactNode;
-  tone?: Tone;
-  isError?: boolean;
-}) {
-  return (
-    <Card style={{ gap: 8 }}>
-      {isError ? (
-        <Stat label={label} value={<span style={{ fontSize: 14, color: "var(--neg)", fontWeight: 500 }}>Couldn&apos;t load</span>} />
-      ) : (
-        <Stat label={label} value={value} tone={tone} size="lg" />
-      )}
-      {!isError && sub && <div>{sub}</div>}
-    </Card>
-  );
 }
 
 function DateChip({ date }: { date: Date }) {

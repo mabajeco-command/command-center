@@ -34,6 +34,31 @@ export interface Account {
   balance: number;
   source?: string;
   last_updated?: string | null;
+  last_synced?: string | null;
+  group?: AccountGroup | null;
+}
+
+/** How the home page splits money: matches account_group() on the backend. */
+export type AccountGroup = "cash" | "investments" | "credit" | "loans";
+
+export interface NetWorthMonth {
+  month: string; // "2026-10"
+  date: string; // month end, or today for the current month
+  is_current: boolean;
+  estimated: boolean;
+  cash: number;
+  investments: number;
+  credit: number;
+  loans: number;
+  assets: number;
+  liabilities: number;
+  net_worth: number;
+}
+
+export interface NetWorthMonthly {
+  history_start: string;
+  investments_tracked_from: string | null;
+  months: NetWorthMonth[];
 }
 
 export interface AccountDetail {
@@ -193,6 +218,9 @@ export const getNetworthCurrent = () =>
 
 export const getNetworthHistory = (period: "7d" | "30d" | "90d" | "1y" | "all") =>
   api.get<NetWorthSnapshot[]>("/networth/history", { params: { period } }).then((r) => r.data);
+
+export const getNetworthMonthly = (months = 24) =>
+  api.get<NetWorthMonthly>("/networth/monthly", { params: { months } }).then((r) => r.data);
 
 export const takeSnapshot = () =>
   api.post<NetWorthSnapshot>("/networth/snapshot").then((r) => r.data);

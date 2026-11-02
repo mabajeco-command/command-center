@@ -27,6 +27,94 @@ MILESTONE_LABELS = {
 }
 
 
+# Home page groups: how the stacked chart and grouped accounts card split money.
+GROUP_ORDER = ["cash", "investments", "credit", "loans"]
+
+
+def account_group(acct: Account) -> str | None:
+    if acct.type in LIABILITY_TYPES:
+        return "credit" if acct.type == "credit" else "loans"
+    if acct.type == "investment":
+        return "investments"
+    if acct.type in ASSET_TYPES:
+        return "cash"
+    return None
+
+
+def _month_end(year: int, month: int) -> _dt.date:
+    nxt = _dt.date(year + (month == 12), month % 12 + 1, 1)
+    return nxt - _dt.timedelta(days=1)
+
+
+def get_monthly_breakdown(db: Session, months: int = 12) -> dict:
+    """Month-end balances per group, rebuilt backwards from today's balances.
+
+    Cash and credit balances are walked back through synced transactions
+    (Plaid: positive amount = money out of the account). Investments and
+    manual accounts have no usable transaction trail, so they are held at
+    today's value — those months are estimates.
+    """
+    from app.models.transaction import Transaction
+
+    today = _dt.date.today()
+    accounts = db.query(Account).all()
+    first_txn = db.query(func.min(Transaction.date)).scalar()
+    start = first_txn or today
+
+    # Month list: from the first month with transaction data (or `months` back), to now.
+    month_keys: list[tuple[int, int]] = []
+    y, m = today.year, today.month
+    while len(month_keys) < months and (y, m) >= (start.year, start.month):
+        month_keys.append((y, m))
+        y, m = (y - 1, 12) if m == 1 else (y, m - 1)
+    month_keys.reverse()
+
+    # Transactions after the oldest month end, per account, oldest first.
+    oldest_end = _month_end(*month_keys[0]) if month_keys else today
+    rows = (
+        db.query(Transaction.account_id, Transaction.date, Transaction.amount)
+        .filter(Transaction.date > oldest_end, Transaction.pending == False)  # noqa: E712
+        .all()
+    )
+    by_account: dict[int, list[tuple[_dt.date, float]]] = {}
+    for acct_id, d, amt in rows:
+        by_account.setdefault(acct_id, []).append((d, float(amt or 0)))
+
+    points = []
+    for (y, m) in month_keys:
+        is_current = (y, m) == (today.year, today.month)
+        end = today if is_current else _month_end(y, m)
+        totals = {g: 0.0 for g in GROUP_ORDER}
+        for acct in accounts:
+            group = account_group(acct)
+            if group is None:
+                continue
+            balance = abs(float(acct.current_balance or 0)) if group in ("credit", "loans") else float(acct.current_balance or 0)
+            if not is_current and group in ("cash", "credit") and acct.source != "manual":
+                after = sum(a for d, a in by_account.get(acct.id, []) if d > end)
+                # Undo later activity: cash got `after` less, debt got `after` more.
+                balance = balance + after if group == "cash" else balance - after
+            totals[group] += balance
+        assets = totals["cash"] + totals["investments"]
+        liabilities = totals["credit"] + totals["loans"]
+        points.append({
+            "month": f"{y:04d}-{m:02d}",
+            "date": end.isoformat(),
+            "is_current": is_current,
+            "estimated": not is_current,
+            **{g: round(v, 2) for g, v in totals.items()},
+            "assets": round(assets, 2),
+            "liabilities": round(liabilities, 2),
+            "net_worth": round(assets - liabilities, 2),
+        })
+
+    return {
+        "history_start": start.isoformat(),
+        "investments_tracked_from": None if not points else today.replace(day=1).isoformat(),
+        "months": points,
+    }
+
+
 def calculate_current_networth(db: Session) -> dict:
     accounts = db.query(Account).all()
 
@@ -43,6 +131,8 @@ def calculate_current_networth(db: Session) -> dict:
             "balance": balance,
             "source": getattr(acct, "source", "plaid") or "plaid",
             "last_updated": str(acct.last_updated) if getattr(acct, "last_updated", None) else None,
+            "last_synced": acct.last_synced.isoformat() + "Z" if acct.last_synced else None,
+            "group": account_group(acct),
         }
         if acct.type in ASSET_TYPES:
             total_assets += balance

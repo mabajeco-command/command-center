@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { getNetworthCurrent, getNetworthHistory, takeSnapshot, getSchedulerStatus, getMilestones, getWealthScore } from "../services/api";
+import { getNetworthCurrent, getNetworthHistory, getNetworthMonthly, takeSnapshot, getSchedulerStatus, getMilestones, getWealthScore } from "../services/api";
 
 export function useNetworthCurrent() {
   return useQuery({
@@ -12,6 +12,13 @@ export function useNetworthHistory(period: "7d" | "30d" | "90d" | "1y" | "all") 
   return useQuery({
     queryKey: ["networth", "history", period],
     queryFn: () => getNetworthHistory(period),
+  });
+}
+
+export function useNetworthMonthly() {
+  return useQuery({
+    queryKey: ["networth", "monthly"],
+    queryFn: () => getNetworthMonthly(24),
   });
 }
 

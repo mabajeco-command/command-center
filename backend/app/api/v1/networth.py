@@ -12,6 +12,7 @@ from app.services.networth_service import (
     calculate_current_networth,
     get_history,
     get_milestones,
+    get_monthly_breakdown,
     get_wealth_score_with_ai,
     take_snapshot,
 )
@@ -49,6 +50,11 @@ def networth_history(
     db: Session = Depends(get_db),
 ):
     return get_history(db, period)
+
+
+@router.get("/monthly")
+def networth_monthly(months: int = Query(12, ge=1, le=60), db: Session = Depends(get_db)):
+    return get_monthly_breakdown(db, months)
 
 
 @router.post("/snapshot", response_model=NetWorthSnapshotOut)
