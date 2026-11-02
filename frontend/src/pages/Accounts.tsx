@@ -41,7 +41,6 @@ import {
   amountColor,
 } from "../components/ui";
 import { Icon } from "../components/icons";
-import { SyncNowButton } from "../components/SyncNowButton";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -542,7 +541,7 @@ export default function Accounts() {
     }
     return (
       <Page>
-        <PageHeader title="Accounts" subtitle={subtitle} actions={<SyncNowButton />} />
+        <PageHeader title="Accounts" subtitle={subtitle} />
         <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <Button variant="secondary" onClick={openAddForm} full>
@@ -566,7 +565,6 @@ export default function Accounts() {
         subtitle={subtitle}
         actions={
           <>
-            <SyncNowButton />
             <Button variant="secondary" onClick={openAddForm}>
               Add manual account
             </Button>
