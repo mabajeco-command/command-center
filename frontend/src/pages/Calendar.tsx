@@ -563,7 +563,7 @@ function TrendsTab() {
             {/* Category rows — priority order. The trends endpoint returns the
                 app's own taxonomy (see lib/categories), not Plaid-style names. */}
             {(() => {
-              const EXCLUDED_CATEGORIES = ["INCOME", "TRANSFER", "FEES"];
+              const EXCLUDED_CATEGORIES = ["INCOME", "TRANSFER", "PEOPLE", "FEES"];
               const PRIORITY_CATEGORIES = CATEGORIES.filter(
                 (c) => c !== "OTHER" && !EXCLUDED_CATEGORIES.includes(c)
               );

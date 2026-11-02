@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.services.categorization_service import NON_SPENDING_CATEGORIES
 from app.models.account import personal_transactions_only
 from app.models.bill import Bill
 from app.models.budget import Budget
@@ -287,7 +288,8 @@ def budget_summary(db: Session = Depends(get_db)):
     unbudgeted_cats = []
     unbudgeted_total = 0.0
     for cat, data in spending.items():
-        if cat and cat not in budgeted_categories:
+        # Transfers and people payments are money moving, not spending
+        if cat and cat not in budgeted_categories and cat not in NON_SPENDING_CATEGORIES:
             unbudgeted_cats.append({"category": cat, "spent": data["spent"]})
             unbudgeted_total += data["spent"]
 

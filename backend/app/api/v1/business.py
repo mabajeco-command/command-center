@@ -8,6 +8,7 @@ from app.core.database import get_db
 from app.models.account import Account
 from app.models.transaction import Transaction
 from app.services import homewick_service
+from app.services.categorization_service import is_spending_clause
 
 router = APIRouter(prefix="/business", tags=["business"])
 
@@ -36,7 +37,7 @@ def business_pnl(db: Session = Depends(get_db)):
     month_start = today.replace(day=1)
 
     # Internal transfers are neither income nor expense (see transactions.py)
-    non_transfer = func.coalesce(Transaction.category, "") != "TRANSFER"
+    non_transfer = is_spending_clause()
 
     def _totals(start: _dt.date, end: _dt.date) -> tuple[float, float]:
         """(income, expenses) in dollars — Plaid convention: negative = money in."""

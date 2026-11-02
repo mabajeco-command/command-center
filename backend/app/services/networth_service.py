@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.models.account import Account, personal_transactions_only
 from app.models.net_worth_snapshot import NetWorthSnapshot
+from app.services.categorization_service import is_spending_clause
 
 logger = logging.getLogger(__name__)
 
@@ -267,7 +268,7 @@ def calculate_wealth_score(db: Session) -> dict:
     )
     # Estimate monthly expenses from last 90 days of transactions
     # (internal transfers excluded)
-    non_transfer = func.coalesce(Transaction.category, "") != "TRANSFER"
+    non_transfer = is_spending_clause()
     # Homewick business activity has its own P&L — keep personal stats personal
     personal_only = personal_transactions_only()
     ninety_days_ago = _dt.date.today() - _dt.timedelta(days=90)

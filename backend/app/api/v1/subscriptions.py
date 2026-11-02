@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.services.categorization_service import NON_SPENDING_CATEGORIES
 from app.services.recurring_service import detect_recurring_streams
 
 router = APIRouter(prefix="/subscriptions", tags=["subscriptions"])
@@ -43,8 +44,8 @@ def _build_subscriptions(db: Session) -> dict:
     for item, txs in detect_recurring_streams(
         db, days=DETECTION_WINDOW_DAYS, personal_only=True
     ):
-        # Expense streams only; internal transfers are money movement, not spend
-        if item["is_income"] or item["category"] == "TRANSFER":
+        # Expense streams only; transfers and people payments are money movement, not spend
+        if item["is_income"] or item["category"] in NON_SPENDING_CATEGORIES:
             continue
 
         # Charges = the stream's actual expense rows (positive = expense)

@@ -69,7 +69,22 @@ PLAID_CATEGORY_MAP = {
 }
 
 # Outgoing Plaid transfers that go to another person, not another own account.
-# Counted as spending (PEOPLE) unless the payee is one of the user's own.
+# Money that moves through the user's accounts without being spent or earned:
+# TRANSFER is between their own accounts, PEOPLE is money passed to/for other
+# people (often on behalf of family). Excluded from all income/spending math.
+NON_SPENDING_CATEGORIES = ("TRANSFER", "PEOPLE")
+
+
+def is_spending_clause():
+    """SQL filter keeping only real income/spending (no transfers or people)."""
+    from sqlalchemy import func
+
+    from app.models.transaction import Transaction
+
+    return func.coalesce(Transaction.category, "").notin_(NON_SPENDING_CATEGORIES)
+
+
+# Labelled PEOPLE unless the payee is one of the user's own accounts (TRANSFER).
 PEOPLE_PLAID_CATEGORIES = {
     "TRANSFER_OUT_TRANSFER_OUT_FROM_APPS",  # Zelle, Cash App, Venmo, Apple Cash
     "TRANSFER_OUT_WIRE",  # TapTap Send etc.

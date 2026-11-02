@@ -24,7 +24,9 @@ from app.schemas.transaction import (
 )
 from app.models.own_transfer_keyword import OwnTransferKeyword
 from app.services.categorization_service import (
+    NON_SPENDING_CATEGORIES,
     categorize_transaction,
+    is_spending_clause,
     own_transfer_keywords,
     recategorize_people_transfers,
 )
@@ -36,8 +38,8 @@ DANGER_THRESHOLD = 1000.00
 
 
 def _non_transfer():
-    """Filter clause excluding internal transfers from income/spending math."""
-    return func.coalesce(Transaction.category, "") != "TRANSFER"
+    """Filter clause excluding transfers and people payments from income/spending math."""
+    return is_spending_clause()
 
 
 def _filtered_totals(query, category: Optional[str] = None):
@@ -45,7 +47,7 @@ def _filtered_totals(query, category: Optional[str] = None):
 
     Own-account transfers are money moving, not in/out — excluded unless the
     user is explicitly looking at the Transfer category."""
-    if (category or "").upper() != "TRANSFER":
+    if (category or "").upper() not in NON_SPENDING_CATEGORIES:
         query = query.filter(_non_transfer())
     row = query.with_entities(
         func.coalesce(
@@ -510,8 +512,8 @@ def get_calendar_month(year: int, month: int, db: Session = Depends(get_db)):
 
     categories = []
     for cr in cat_rows:
-        if cr.category == "TRANSFER":
-            continue  # internal transfers get their own section below
+        if cr.category in NON_SPENDING_CATEGORIES:
+            continue  # transfers and people payments get their own section below
         amt = float(cr.total)
         categories.append({
             "category": cr.category,
@@ -536,7 +538,7 @@ def get_calendar_month(year: int, month: int, db: Session = Depends(get_db)):
 
     # Internal transfers — money moved between own accounts, neither
     # income nor spending
-    transfer_q = base.filter(func.coalesce(Transaction.category, "") == "TRANSFER")
+    transfer_q = base.filter(func.coalesce(Transaction.category, "").in_(NON_SPENDING_CATEGORIES))
     transfers_total = float(
         transfer_q.filter(Transaction.amount > 0)
         .with_entities(func.coalesce(func.sum(Transaction.amount), 0))
@@ -605,7 +607,7 @@ def get_spending_trends(
         total_spending = 0.0
 
         for tx in txs:
-            if (tx.category or "") == "TRANSFER":
+            if (tx.category or "") in NON_SPENDING_CATEGORIES:
                 # Internal transfers are neither income nor spending
                 continue
             if tx.amount < 0:

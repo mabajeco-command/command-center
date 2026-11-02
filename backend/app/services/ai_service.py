@@ -11,6 +11,7 @@ from app.models.account import Account, personal_transactions_only
 from app.models.budget import Budget
 from app.models.goal import Goal
 from app.models.transaction import Transaction
+from app.services.categorization_service import NON_SPENDING_CATEGORIES, is_spending_clause
 from app.services.networth_service import calculate_current_networth, ASSET_TYPES, LIABILITY_TYPES
 from app.services.recurring_service import detect_recurring, build_recurring_summary, _monthly_equivalent
 
@@ -67,7 +68,7 @@ def build_financial_context(db: Session) -> dict:
     )
 
     # Exclude internal transfers from income/spending totals
-    non_transfer = func.coalesce(Transaction.category, "") != "TRANSFER"
+    non_transfer = is_spending_clause()
 
     total_spending = float(
         txn_query.filter(Transaction.amount > 0, non_transfer)
@@ -95,9 +96,9 @@ def build_financial_context(db: Session) -> dict:
         for cat, amt in categories
     ]
 
-    # Internal transfers this month (outgoing side only, to avoid double count)
+    # Transfers and people payments this month (outgoing side only, to avoid double count)
     transfers_moved = float(
-        txn_query.filter(Transaction.amount > 0, Transaction.category == "TRANSFER")
+        txn_query.filter(Transaction.amount > 0, Transaction.category.in_(NON_SPENDING_CATEGORIES))
         .with_entities(func.coalesce(func.sum(Transaction.amount), 0))
         .scalar()
     )
@@ -156,7 +157,7 @@ def build_financial_context(db: Session) -> dict:
 
     # Recurring transactions — TRANSFER streams excluded from what feeds the
     # AI: recurring transfers are savings/money movement, not bills.
-    recurring_items = [r for r in detect_recurring(db) if r["category"] != "TRANSFER"]
+    recurring_items = [r for r in detect_recurring(db) if r["category"] not in NON_SPENDING_CATEGORIES]
     recurring_summary = build_recurring_summary(recurring_items)
     recurring_list = []
     for r in recurring_items:
@@ -282,8 +283,10 @@ Internal transfers (not spending): ${ctx.get('transfers_moved', 0):,.2f} moved b
   It is NEVER spending and NEVER income — never frame transfers as an expense,
   a cost, "eating" money, or a savings opportunity. If transfers are worth
   mentioning at all, describe them neutrally as money moved between accounts.
-- PEOPLE is money sent to other people (Zelle, Cash App, remittances), often
-  family support. It IS real spending, but these are one-off payments, not bills.
+- PEOPLE is money sent to other people (Zelle, Cash App, remittances). The user
+  is usually a middle man passing family money along (e.g. mom sends money to
+  forward to an aunt), so PEOPLE is NOT spending and NOT a bill — treat it like
+  TRANSFER: money moving through, never an expense or a place to cut back.
 - Never say "I don't have access to" — you have everything above"""
 
 
@@ -767,7 +770,7 @@ def generate_weekly_digest(db: Session) -> dict:
 
     # Internal transfers are the user's own money moving — never spending/income
     def _is_transfer(t) -> bool:
-        return (t.category or "") == "TRANSFER"
+        return (t.category or "") in NON_SPENDING_CATEGORIES
 
     non_transfer_txns = [t for t in weekly_txns if not _is_transfer(t)]
 
