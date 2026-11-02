@@ -25,6 +25,7 @@ import {
 } from "../components/ui";
 import { Icon } from "../components/icons";
 import { HideRecurringButton } from "../components/HideRecurring";
+import { AddToBillsButton } from "../components/AddToBills";
 
 const LEGACY_STORAGE_KEY = "command-center-bills";
 
@@ -654,7 +655,10 @@ function SubscriptionRow({
               ))}
             </div>
           )}
-          <HideRecurringButton name={sub.name} normalizedName={sub.normalized_name} label="Not a subscription" />
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <AddToBillsButton name={sub.name} amount={sub.current_amount} />
+            <HideRecurringButton name={sub.name} normalizedName={sub.normalized_name} label="Not a subscription" />
+          </div>
         </div>
       )}
     </div>
