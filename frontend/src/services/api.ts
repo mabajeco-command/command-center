@@ -670,6 +670,20 @@ export const sendAIChat = (message: string, history: { role: string; content: st
     };
   });
 
+// Saved main-chat conversation (persisted server-side by /ai/chat)
+export interface SavedChatMessage {
+  id: number;
+  role: "user" | "assistant";
+  text: string;
+  actions: AdvisorAction[];
+  created_at: string;
+}
+
+export const getChatHistory = () =>
+  api.get<SavedChatMessage[]>("/ai/chat/history").then((r) => r.data);
+
+export const clearChatHistory = () => api.delete("/ai/chat/history");
+
 export const sendInsightChat = (
   insight_id: string,
   insight_title: string,

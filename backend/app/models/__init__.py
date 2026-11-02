@@ -13,6 +13,7 @@ from app.models.budget_plan import BudgetPlan
 from app.models.monthly_review import MonthlyReview
 from app.models.hidden_recurring import HiddenRecurring
 from app.models.own_transfer_keyword import OwnTransferKeyword
+from app.models.advisor_message import AdvisorMessage
 
 __all__ = [
     "Institution",
@@ -30,4 +31,5 @@ __all__ = [
     "MonthlyReview",
     "HiddenRecurring",
     "OwnTransferKeyword",
+    "AdvisorMessage",
 ]

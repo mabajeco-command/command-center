@@ -14,6 +14,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   sendAIChat,
   sendInsightChat,
+  getChatHistory,
+  clearChatHistory,
   analyzeScenario,
   applyInsightAction,
   type AdvisorAction,
@@ -39,6 +41,7 @@ import {
   Chip,
   Tabs,
   TextInput,
+  Modal,
   amountColor,
   type Tone,
 } from "../components/ui";
@@ -173,6 +176,34 @@ const ACTION_RECEIPT: Record<AdvisorAction["status"], { tone: Tone; icon: "check
   needs_confirmation: { tone: "warn", icon: "alert" },
 };
 
+/** Advisor replies use **bold** for emphasis; render it instead of showing asterisks. */
+const renderInlineMarkdown = (text: string): ReactNode =>
+  text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+    part.startsWith("**") && part.endsWith("**") && part.length > 4 ? (
+      <strong key={i} style={{ fontWeight: 600 }}>{part.slice(2, -2)}</strong>
+    ) : (
+      part
+    ),
+  );
+
+/** Saved message time: "12:33 PM" today, otherwise "Oct 30, 12:33 PM". */
+const savedTs = (iso: string) => {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
+  if (d.toDateString() === new Date().toDateString()) return time;
+  const day = d.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}),
+  });
+  return `${day}, ${time}`;
+};
+
+const COMPOSER_MAX_HEIGHT = 168;
+
+// Recent turns sent to the model as context; older ones stay on screen only.
+const HISTORY_CONTEXT_LIMIT = 30;
+
 const ts = () =>
   new Date().toLocaleTimeString("en-US", {
     hour: "numeric",
@@ -278,28 +309,77 @@ export default function AIAdvisor() {
   const reviewReady = review !== null && review.month_label === previousMonthLabel();
 
   // Separate chat histories
-  const [generalMessages, setGeneralMessages] = useState<Message[]>([
-    {
-      id: 1,
-      role: "ai",
-      text: "Welcome to the AI Advisor. I have access to your live financial data including accounts, transactions, goals, and net worth history. Ask me anything about your finances.",
-      timestamp: ts(),
-    },
-  ]);
+  const welcomeMessage = (): Message => ({
+    id: 1,
+    role: "ai",
+    text: "Welcome to the AI Advisor. I have access to your live financial data including accounts, transactions, goals, and net worth history. Ask me anything about your finances.",
+    timestamp: ts(),
+  });
+  const [generalMessages, setGeneralMessages] = useState<Message[]>(() => [welcomeMessage()]);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const [insightMessages, setInsightMessages] = useState<Message[]>([]);
 
   const [input, setInput] = useState("");
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+
+  // Grow the composer with its content, up to COMPOSER_MAX_HEIGHT, then scroll.
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight + 2, COMPOSER_MAX_HEIGHT)}px`;
+  }, [input]);
   const [chatLoading, setChatLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const nextId = useRef(2);
+
+  // Load the saved conversation once. Saved ids are offset so they never
+  // collide with ids handed out locally (welcome = 1, nextId from 2).
+  useEffect(() => {
+    let cancelled = false;
+    getChatHistory()
+      .then((saved) => {
+        if (cancelled || saved.length === 0) return;
+        const loaded: Message[] = saved.map((m) => ({
+          id: 1_000_000 + m.id,
+          role: m.role === "assistant" ? "ai" : "user",
+          text: m.text,
+          timestamp: savedTs(m.created_at),
+          ...(m.actions.length > 0 ? { actions: m.actions } : {}),
+        }));
+        jumpToEndRef.current = true;
+        // Keep anything sent while the history was loading.
+        setGeneralMessages((prev) => [prev[0], ...loaded, ...prev.slice(1)]);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleClearChat = async () => {
+    setClearing(true);
+    try {
+      await clearChatHistory();
+      setGeneralMessages([welcomeMessage()]);
+      setConfirmClear(false);
+    } finally {
+      setClearing(false);
+    }
+  };
 
   // Current messages based on mode
   const messages = selectedInsight ? insightMessages : generalMessages;
   const setMessages = selectedInsight ? setInsightMessages : setGeneralMessages;
 
-  // Auto-scroll to bottom on new messages
+  // Auto-scroll to bottom on new messages; jump (no animation) when the
+  // saved history first loads so a long conversation opens at the latest turn.
+  const jumpToEndRef = useRef(false);
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const behavior = jumpToEndRef.current ? "auto" : "smooth";
+    jumpToEndRef.current = false;
+    messagesEndRef.current?.scrollIntoView({ behavior, block: "end" });
   }, [generalMessages, insightMessages, selectedInsight]);
 
   // Auto-send question from Dashboard "ASK ADVISOR" input
@@ -416,6 +496,7 @@ export default function AIAdvisor() {
     const currentMessages = selectedInsight ? insightMessages : generalMessages;
     const history = currentMessages
       .filter((m) => selectedInsight ? true : m.id > 1)
+      .slice(-HISTORY_CONTEXT_LIMIT)
       .map((m) => ({
         role: m.role === "ai" ? "assistant" : "user",
         content: m.text,
@@ -612,7 +693,7 @@ export default function AIAdvisor() {
               overflowWrap: "anywhere",
             }}
           >
-            {msg.text}
+            {isAI ? renderInlineMarkdown(msg.text) : msg.text}
           </div>
           <span style={{ fontSize: 11, color: "var(--faint)", marginTop: 4, padding: "0 4px" }}>
             {isAI ? "Advisor" : "You"} · {msg.timestamp}
@@ -653,30 +734,43 @@ export default function AIAdvisor() {
         borderTop: "1px solid var(--border)",
         display: "flex",
         gap: 8,
-        alignItems: "center",
+        alignItems: "flex-end",
         flexShrink: 0,
         background: "var(--surface)",
       }}
     >
-      <input
-        type="text"
+      <textarea
+        ref={composerRef}
+        rows={1}
         aria-label={placeholder}
         placeholder={placeholder}
         value={input}
         onChange={(e) => setInput(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && handleSend()}
+        onKeyDown={(e) => {
+          // Desktop: Enter sends, Shift+Enter adds a line. Phone: Return adds a
+          // line and the send button sends. Never send mid-IME composition.
+          if (e.key === "Enter" && !e.shiftKey && !isMobile && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            handleSend();
+          }
+        }}
         disabled={chatLoading}
         style={{
           flex: 1,
           minWidth: 0,
-          height: 44,
+          minHeight: 44,
+          maxHeight: COMPOSER_MAX_HEIGHT,
           borderRadius: 14,
           border: "1px solid var(--border)",
           background: "var(--surface-2)",
           color: "var(--text)",
           fontSize: 15,
-          padding: "0 14px",
+          lineHeight: 1.45,
+          padding: "11px 14px",
           outline: "none",
+          resize: "none",
+          overflowY: "auto",
+          display: "block",
         }}
       />
       <button
@@ -780,24 +874,59 @@ export default function AIAdvisor() {
           flexShrink: 0,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: 1 }}>
           <SparkAvatar size={m(32, 34)} />
-          <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-            <span style={{ fontSize: 15, fontWeight: 600 }}>Ask your advisor</span>
-            <span style={{ fontSize: 12, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: m("nowrap", "normal") }}>
-              {isMobile
-                ? "Powered by Claude"
-                : "Powered by Claude · Reads your live data · Can manage budgets, goals & bills on request"}
+          <div style={{ display: "flex", flexDirection: "column", minWidth: 0, overflow: "hidden" }}>
+            <span style={{ fontSize: 15, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              Ask your advisor
+            </span>
+            <span style={{ fontSize: 12, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {isMobile ? "Powered by Claude" : "Powered by Claude · Reads your live data"}
             </span>
           </div>
         </div>
-        {reviewReady && (
-          <Chip active tone="pos" onClick={() => setActiveTab("review")} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-            <span style={{ width: 7, height: 7, borderRadius: 999, background: "var(--pos)" }} />
-            {isMobile ? "Review ready" : "Monthly review ready"}
-          </Chip>
-        )}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+          {reviewReady && (
+            <Chip active tone="pos" onClick={() => setActiveTab("review")} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <span style={{ width: 7, height: 7, borderRadius: 999, background: "var(--pos)" }} />
+              {isMobile ? "Review ready" : "Monthly review ready"}
+            </Chip>
+          )}
+          {generalMessages.length > 1 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="plus"
+              aria-label="New chat"
+              title="New chat"
+              onClick={() => setConfirmClear(true)}
+              disabled={chatLoading}
+            >
+              {isMobile ? null : "New chat"}
+            </Button>
+          )}
+        </div>
       </div>
+      {confirmClear && (
+        <Modal
+          title="Start a new chat?"
+          width={420}
+          onClose={() => setConfirmClear(false)}
+          footer={
+            <>
+              <Button onClick={() => setConfirmClear(false)}>Cancel</Button>
+              <Button variant="danger" icon="trash" onClick={handleClearChat} disabled={clearing}>
+                {clearing ? "Clearing…" : "Clear conversation"}
+              </Button>
+            </>
+          }
+        >
+          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
+            This deletes the saved conversation on all your devices. Budgets, goals and bills the advisor changed stay as
+            they are.
+          </p>
+        </Modal>
+      )}
 
       {/* Messages */}
       <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: m("16px 14px 8px", "18px 18px 8px") }}>

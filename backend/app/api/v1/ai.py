@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.models.advisor_message import AdvisorMessage
 from app.models.digest import Digest
 from app.models.monthly_review import MonthlyReview
 from app.services.ai_service import (
@@ -174,12 +175,54 @@ def chat_endpoint(body: ChatRequest, db: Session = Depends(get_db)):
         logger.exception("Failed to get chat response")
         raise HTTPException(status_code=500, detail="Failed to get AI response.")
 
+    # Persist the exchange so the conversation survives reloads/devices.
+    db.add(AdvisorMessage(role="user", text=body.message))
+    db.add(
+        AdvisorMessage(
+            role="assistant",
+            text=reply,
+            actions_json=json.dumps(actions) if actions else None,
+        )
+    )
+    db.commit()
+
     return ChatActionResponse(
         response=reply,
         reply=reply,
         actions=[ChatAction(**a) for a in actions],
         tokens_used=tokens,
     )
+
+
+CHAT_HISTORY_LIMIT = 200
+
+
+@router.get("/chat/history")
+def chat_history(db: Session = Depends(get_db)):
+    """Saved main-chat messages, oldest first (most recent CHAT_HISTORY_LIMIT)."""
+    rows = (
+        db.query(AdvisorMessage)
+        .order_by(AdvisorMessage.id.desc())
+        .limit(CHAT_HISTORY_LIMIT)
+        .all()
+    )
+    return [
+        {
+            "id": m.id,
+            "role": m.role,
+            "text": m.text,
+            "actions": json.loads(m.actions_json) if m.actions_json else [],
+            # Naive UTC; mark it so the browser converts to local time.
+            "created_at": m.created_at.isoformat() + "Z",
+        }
+        for m in reversed(rows)
+    ]
+
+
+@router.delete("/chat/history", status_code=204)
+def clear_chat_history(db: Session = Depends(get_db)):
+    db.query(AdvisorMessage).delete()
+    db.commit()
 
 
 @router.post("/scenario")
