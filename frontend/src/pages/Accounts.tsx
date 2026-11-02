@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LineChart,
@@ -20,6 +20,7 @@ import {
   ManualAccountUpdate,
 } from "../services/api";
 import { getMonthRange } from "../lib/format";
+import { useIsMobile, useResponsive } from "../hooks/useIsMobile";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-US", {
@@ -73,8 +74,33 @@ export default function Accounts() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
   const [updateBalanceId, setUpdateBalanceId] = useState<number | null>(null);
+  // Mobile only: list view vs. full-width detail view.
+  const [mobileDetail, setMobileDetail] = useState(false);
+  const listScrollRef = useRef(0);
+  const { isMobile, m } = useResponsive();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+
+  const scrollContainer = (): HTMLElement | null =>
+    (document.querySelector("main") as HTMLElement | null) ?? document.scrollingElement as HTMLElement | null;
+
+  // Mobile: open the detail view, remembering the list scroll position.
+  const openMobileDetail = () => {
+    if (!isMobile) return;
+    const el = scrollContainer();
+    if (!mobileDetail) listScrollRef.current = el?.scrollTop ?? 0;
+    setMobileDetail(true);
+    requestAnimationFrame(() => scrollContainer()?.scrollTo(0, 0));
+  };
+
+  // Mobile: back to the account list, restoring its scroll position.
+  const backToList = () => {
+    setMobileDetail(false);
+    setShowAddForm(false);
+    setUpdateBalanceId(null);
+    const top = listScrollRef.current;
+    requestAnimationFrame(() => scrollContainer()?.scrollTo(0, top));
+  };
   const { start_date, end_date } = getMonthRange();
 
   const networth = useNetworthCurrent();
@@ -128,7 +154,7 @@ export default function Accounts() {
           <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "16px" }}>
             Connect a bank account or add one manually to start tracking your finances.
           </div>
-          <div style={{ display: "flex", gap: "8px", justifyContent: "center" }}>
+          <div style={{ display: "flex", gap: "8px", justifyContent: "center", flexWrap: m("wrap", undefined) }}>
             <button
               onClick={() => navigate("/settings")}
               style={{
@@ -139,6 +165,7 @@ export default function Accounts() {
                 border: "1px solid var(--border-active)",
                 background: "transparent",
                 cursor: "pointer",
+                minHeight: m("44px", undefined),
               }}
             >
               → CONNECT ACCOUNT
@@ -153,6 +180,7 @@ export default function Accounts() {
                 border: "1px solid var(--border-amber)",
                 background: "transparent",
                 cursor: "pointer",
+                minHeight: m("44px", undefined),
               }}
             >
               + ADD MANUAL
@@ -169,31 +197,41 @@ export default function Accounts() {
       <div
         style={{
           display: "flex",
+          flexDirection: m("column", undefined),
           justifyContent: "space-between",
-          alignItems: "center",
-          padding: "8px 16px",
+          alignItems: m("stretch", "center"),
+          gap: m("8px", undefined),
+          padding: m("10px 12px", "8px 16px"),
           borderBottom: "1px solid var(--border-default)",
         }}
       >
-        <span style={{ fontSize: "12px", letterSpacing: "0.15em", color: "var(--text-primary)" }}>
+        <span style={{ fontSize: "12px", letterSpacing: m("0.08em", "0.15em"), color: "var(--text-primary)" }}>
           ACCOUNTS
         </span>
-        <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+        <div style={{ display: "flex", gap: m("8px", "6px"), alignItems: m("flex-start", "center") }}>
           <button
-            onClick={() => { setShowAddForm(true); setUpdateBalanceId(null); }}
+            onClick={() => { setShowAddForm(true); setUpdateBalanceId(null); openMobileDetail(); }}
             style={{
               fontSize: "11px",
-              letterSpacing: "0.08em",
+              letterSpacing: m("0.05em", "0.08em"),
               padding: "4px 10px",
               color: "var(--amber)",
               border: "1px solid var(--border-amber)",
               background: "transparent",
               cursor: "pointer",
+              flex: m(1, undefined),
+              minHeight: m("44px", undefined),
             }}
           >
             + ADD MANUAL ACCOUNT
           </button>
-          <ConnectAccount />
+          {isMobile ? (
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <ConnectAccount />
+            </div>
+          ) : (
+            <ConnectAccount />
+          )}
         </div>
       </div>
 
@@ -201,9 +239,10 @@ export default function Accounts() {
         {/* Left panel: account list */}
         <div
           style={{
-            width: "280px",
-            borderRight: "1px solid var(--border-default)",
-            minHeight: "calc(100vh - 140px)",
+            width: m("100%", "280px"),
+            borderRight: m("none", "1px solid var(--border-default)"),
+            minHeight: m(undefined, "calc(100vh - 140px)"),
+            display: isMobile && mobileDetail ? "none" : undefined,
           }}
         >
           {networth.isLoading ? (
@@ -221,9 +260,9 @@ export default function Accounts() {
                 style={{
                   background: "var(--bg-panel)",
                   borderBottom: "1px solid var(--border-default)",
-                  padding: "5px 12px",
+                  padding: m("8px 12px", "5px 12px"),
                   fontSize: "11px",
-                  letterSpacing: "0.15em",
+                  letterSpacing: m("0.08em", "0.15em"),
                   color: "var(--text-muted)",
                   display: "flex",
                   justifyContent: "space-between",
@@ -242,8 +281,8 @@ export default function Accounts() {
                   source={a.source}
                   lastUpdated={a.last_updated}
                   isBusiness={businessIds.has(a.account_id)}
-                  isSelected={effectiveId === a.account_id}
-                  onClick={() => { setSelectedId(a.account_id); setShowAddForm(false); setUpdateBalanceId(null); }}
+                  isSelected={(isMobile ? selectedId : effectiveId) === a.account_id}
+                  onClick={() => { setSelectedId(a.account_id); setShowAddForm(false); setUpdateBalanceId(null); openMobileDetail(); }}
                 />
               ))}
 
@@ -252,9 +291,9 @@ export default function Accounts() {
                 style={{
                   background: "var(--bg-panel)",
                   borderBottom: "1px solid var(--border-default)",
-                  padding: "5px 12px",
+                  padding: m("8px 12px", "5px 12px"),
                   fontSize: "11px",
-                  letterSpacing: "0.15em",
+                  letterSpacing: m("0.08em", "0.15em"),
                   color: "var(--text-muted)",
                   display: "flex",
                   justifyContent: "space-between",
@@ -273,8 +312,8 @@ export default function Accounts() {
                   source={l.source}
                   lastUpdated={l.last_updated}
                   isBusiness={businessIds.has(l.account_id)}
-                  isSelected={effectiveId === l.account_id}
-                  onClick={() => { setSelectedId(l.account_id); setShowAddForm(false); setUpdateBalanceId(null); }}
+                  isSelected={(isMobile ? selectedId : effectiveId) === l.account_id}
+                  onClick={() => { setSelectedId(l.account_id); setShowAddForm(false); setUpdateBalanceId(null); openMobileDetail(); }}
                 />
               ))}
             </>
@@ -282,12 +321,41 @@ export default function Accounts() {
         </div>
 
         {/* Right panel: detail or add form */}
-        <div style={{ flex: 1 }}>
+        <div
+          style={{
+            flex: 1,
+            minWidth: m(0, undefined),
+            display: isMobile && !mobileDetail ? "none" : undefined,
+          }}
+        >
+          {isMobile && (
+            <button
+              onClick={backToList}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                width: "100%",
+                minHeight: "44px",
+                padding: "0 12px",
+                fontSize: "12px",
+                letterSpacing: "0.08em",
+                color: "var(--green)",
+                background: "var(--bg-panel)",
+                border: "none",
+                borderBottom: "1px solid var(--border-default)",
+                cursor: "pointer",
+                textAlign: "left",
+              }}
+            >
+              ← ACCOUNTS
+            </button>
+          )}
           {showAddForm ? (
             <AddManualAccountForm
-              onClose={() => setShowAddForm(false)}
+              onClose={() => { setShowAddForm(false); if (isMobile) backToList(); }}
               onSuccess={() => {
                 setShowAddForm(false);
+                if (isMobile) backToList();
                 queryClient.invalidateQueries();
               }}
             />
@@ -304,13 +372,13 @@ export default function Accounts() {
           ) : selected ? (
             <>
               {/* Detail header */}
-              <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border-default)" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-                  <div>
+              <div style={{ padding: m("12px", "12px 16px"), borderBottom: "1px solid var(--border-default)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: m("8px", undefined) }}>
+                  <div style={{ minWidth: m(0, undefined) }}>
                     <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "4px" }}>
                       {selected.type.toUpperCase()}
                     </div>
-                    <div style={{ fontSize: "16px", color: "var(--text-primary)", marginBottom: "4px" }}>
+                    <div style={{ fontSize: "16px", color: "var(--text-primary)", marginBottom: "4px", overflowWrap: m("anywhere", undefined) }}>
                       {selected.name}
                     </div>
                     <div
@@ -322,7 +390,15 @@ export default function Accounts() {
                       {fmt(Math.abs(selected.balance))}
                     </div>
                   </div>
-                  <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "6px",
+                      alignItems: m("flex-end", "center"),
+                      flexDirection: m("column", undefined),
+                      flexShrink: m(0, undefined),
+                    }}
+                  >
                     <SourceBadge source={selected.source} />
                     {selected.source === "manual" && (
                       <button
@@ -335,6 +411,7 @@ export default function Accounts() {
                           border: "1px solid var(--border-amber)",
                           background: "transparent",
                           cursor: "pointer",
+                          minHeight: m("44px", undefined),
                         }}
                       >
                         UPDATE BALANCE
@@ -350,7 +427,7 @@ export default function Accounts() {
                 </div>
                 {/* Monthly summary */}
                 {accountSummary.data && (
-                  <div style={{ display: "flex", gap: "12px", marginTop: "8px", fontSize: "11px" }}>
+                  <div style={{ display: "flex", gap: m("6px 12px", "12px"), marginTop: "8px", fontSize: "11px", flexWrap: m("wrap", undefined) }}>
                     <span style={{ color: "var(--text-muted)" }}>
                       MTD IN: <span style={{ color: "var(--green)" }}>{fmt(accountSummary.data.total_income)}</span>
                     </span>
@@ -375,25 +452,27 @@ export default function Accounts() {
                   borderBottom: "1px solid var(--border-default)",
                   padding: "5px 12px",
                   fontSize: "11px",
-                  letterSpacing: "0.15em",
+                  letterSpacing: m("0.08em", "0.15em"),
                   color: "var(--text-muted)",
                 }}
               >
                 NET WORTH // 30D
               </div>
-              <div style={{ padding: "8px 16px" }}>
+              <div style={{ padding: m("8px 12px", "8px 16px") }}>
                 {history.isLoading ? (
                   <div style={{ height: "120px", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)", fontSize: "12px" }}>
                     FETCHING HISTORY...
                   </div>
                 ) : sparkData.length > 0 ? (
-                  <ResponsiveContainer width="100%" height={120}>
+                  <ResponsiveContainer width="100%" height={m(160, 120)}>
                     <LineChart data={sparkData}>
                       <XAxis
                         dataKey="date"
                         tick={{ fill: "var(--text-muted)", fontSize: 11 }}
                         axisLine={false}
                         tickLine={false}
+                        interval={m("preserveStartEnd" as const, undefined)}
+                        minTickGap={m(24, undefined)}
                       />
                       <YAxis
                         tick={{ fill: "var(--text-muted)", fontSize: 11 }}
@@ -438,13 +517,13 @@ export default function Accounts() {
                   borderBottom: "1px solid var(--border-default)",
                   padding: "5px 12px",
                   fontSize: "11px",
-                  letterSpacing: "0.15em",
+                  letterSpacing: m("0.08em", "0.15em"),
                   color: "var(--text-muted)",
                 }}
               >
                 RECENT TRANSACTIONS
               </div>
-              <div style={{ padding: "0 16px" }}>
+              <div style={{ padding: m("0 12px", "0 16px") }}>
                 {transactions.isLoading ? (
                   <div style={{ padding: "20px 0", color: "var(--text-muted)", fontSize: "12px", textAlign: "center" }}>
                     FETCHING TRANSACTIONS...
@@ -463,13 +542,16 @@ export default function Accounts() {
                       key={t.id}
                       style={{
                         borderBottom: "1px solid var(--border-subtle)",
-                        padding: "6px 0",
+                        padding: m("8px 0", "6px 0"),
                         display: "flex",
                         justifyContent: "space-between",
+                        gap: m("12px", undefined),
+                        minHeight: m("44px", undefined),
+                        boxSizing: m("border-box" as const, undefined),
                       }}
                     >
-                      <div>
-                        <div style={{ fontSize: "11px", color: "var(--text-primary)" }}>
+                      <div style={{ minWidth: m(0, undefined) }}>
+                        <div style={{ fontSize: m("12px", "11px"), color: "var(--text-primary)", overflowWrap: m("anywhere", undefined) }}>
                           {t.merchant_name || t.name}
                         </div>
                         <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
@@ -477,7 +559,7 @@ export default function Accounts() {
                           {t.category && ` · ${t.category}`}
                         </div>
                       </div>
-                      <span style={{ fontSize: "11px", color: t.amount > 0 ? "var(--red)" : "var(--green)" }}>
+                      <span style={{ fontSize: m("12px", "11px"), color: t.amount > 0 ? "var(--red)" : "var(--green)", whiteSpace: m("nowrap", undefined), flexShrink: m(0, undefined) }}>
                         {t.amount > 0 ? "-" : "+"}{fmtDecimal(Math.abs(t.amount))}
                       </span>
                     </div>
@@ -537,6 +619,73 @@ function AccountListItem({
 }) {
   const borderColor = kind === "asset" ? "var(--green)" : "var(--red)";
   const isManual = source === "manual";
+  const isMobile = useIsMobile();
+
+  // Mobile: one full-width row, name + meta on the left, balance right-aligned.
+  if (isMobile) {
+    return (
+      <div
+        onClick={onClick}
+        role="button"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "12px",
+          minHeight: "56px",
+          boxSizing: "border-box",
+          padding: "8px 12px",
+          borderBottom: "1px solid var(--border-subtle)",
+          borderLeft: isSelected ? `2px solid ${borderColor}` : "2px solid transparent",
+          background: isSelected ? "var(--bg-active)" : "transparent",
+          cursor: "pointer",
+        }}
+      >
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "5px", flexWrap: "wrap" }}>
+            <span style={{ fontSize: "13px", color: "var(--text-primary)", overflowWrap: "anywhere" }}>{name}</span>
+            {isBusiness && (
+              <span
+                style={{
+                  fontSize: "9px",
+                  letterSpacing: "0.05em",
+                  padding: "1px 4px",
+                  color: "var(--green)",
+                  border: "1px solid var(--border-active)",
+                }}
+              >
+                BIZ
+              </span>
+            )}
+          </div>
+          <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "3px" }}>
+            {type.toUpperCase()}
+            {" · "}
+            {isManual
+              ? `✎ ${timeAgo(lastUpdated) || "JUST NOW"}`
+              : `↻ ${timeAgo(lastUpdated) || "SYNCED"}`}
+            {" · "}
+            <span style={{ color: isManual ? "var(--amber)" : "var(--green)" }}>
+              {isManual ? "MANUAL" : "PLAID"}
+            </span>
+          </div>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+          <span
+            style={{
+              fontSize: "14px",
+              whiteSpace: "nowrap",
+              color: kind === "asset" ? "var(--green)" : "var(--red)",
+            }}
+          >
+            {fmt(Math.abs(balance))}
+          </span>
+          <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>›</span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       onClick={onClick}
@@ -595,6 +744,7 @@ function AddManualAccountForm({
   onClose: () => void;
   onSuccess: () => void;
 }) {
+  const { m } = useResponsive();
   const [name, setName] = useState("");
   const [typeIndex, setTypeIndex] = useState(0);
   const [institution, setInstitution] = useState("");
@@ -635,8 +785,8 @@ function AddManualAccountForm({
   };
 
   return (
-    <div style={{ padding: "16px" }}>
-      <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "var(--text-primary)", marginBottom: "4px" }}>
+    <div style={{ padding: m("12px", "16px") }}>
+      <div style={{ fontSize: "12px", letterSpacing: m("0.08em", "0.15em"), color: "var(--text-primary)", marginBottom: "4px", overflowWrap: m("anywhere", undefined) }}>
         ADD MANUAL ACCOUNT
       </div>
       <div style={{ width: "100%", height: "1px", background: "var(--border-default)", marginBottom: "16px" }} />
@@ -649,7 +799,9 @@ function AddManualAccountForm({
           value={typeIndex}
           onChange={(e) => setTypeIndex(Number(e.target.value))}
           style={{
-            width: "320px",
+            width: m("100%", "320px"),
+            boxSizing: m("border-box" as const, undefined),
+            minHeight: m("44px", undefined),
             background: "var(--bg-page)",
             border: "1px solid var(--border-default)",
             color: "var(--text-primary)",
@@ -673,7 +825,9 @@ function AddManualAccountForm({
           onChange={(e) => setBalanceStr(e.target.value)}
           placeholder={isLiability ? "e.g. 24500.00" : "e.g. 12000.00"}
           style={{
-            width: "320px",
+            width: m("100%", "320px"),
+            boxSizing: m("border-box" as const, undefined),
+            minHeight: m("44px", undefined),
             background: "var(--bg-page)",
             border: "1px solid var(--border-default)",
             color: isLiability ? "var(--red)" : "var(--green)",
@@ -698,7 +852,9 @@ function AddManualAccountForm({
           onChange={(e) => setInterestRate(e.target.value)}
           placeholder="e.g. 5.05"
           style={{
-            width: "120px",
+            width: m("100%", "120px"),
+            boxSizing: m("border-box" as const, undefined),
+            minHeight: m("44px", undefined),
             background: "var(--bg-page)",
             border: "1px solid var(--border-default)",
             color: "var(--text-primary)",
@@ -721,6 +877,8 @@ function AddManualAccountForm({
             fontSize: "11px",
             letterSpacing: "0.08em",
             padding: "5px 12px",
+            flex: m(1, undefined),
+            minHeight: m("44px", undefined),
             color: "var(--text-muted)",
             border: "1px solid var(--border-default)",
             background: "transparent",
@@ -736,6 +894,8 @@ function AddManualAccountForm({
             fontSize: "11px",
             letterSpacing: "0.08em",
             padding: "5px 12px",
+            flex: m(1, undefined),
+            minHeight: m("44px", undefined),
             color: "var(--amber)",
             border: "1px solid var(--border-amber)",
             background: "transparent",
@@ -760,6 +920,7 @@ function UpdateBalanceForm({
   onClose: () => void;
   onSuccess: () => void;
 }) {
+  const { m } = useResponsive();
   const [balanceStr, setBalanceStr] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -791,8 +952,8 @@ function UpdateBalanceForm({
   };
 
   return (
-    <div style={{ padding: "16px" }}>
-      <div style={{ fontSize: "12px", letterSpacing: "0.15em", color: "var(--text-primary)", marginBottom: "4px" }}>
+    <div style={{ padding: m("12px", "16px") }}>
+      <div style={{ fontSize: "12px", letterSpacing: m("0.08em", "0.15em"), color: "var(--text-primary)", marginBottom: "4px", overflowWrap: m("anywhere", undefined) }}>
         {account?.name?.toUpperCase() || "UPDATE BALANCE"}
       </div>
       <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "12px" }}>
@@ -812,7 +973,9 @@ function UpdateBalanceForm({
           onChange={(e) => setBalanceStr(e.target.value)}
           placeholder="e.g. 23800.00"
           style={{
-            width: "320px",
+            width: m("100%", "320px"),
+            boxSizing: m("border-box" as const, undefined),
+            minHeight: m("44px", undefined),
             background: "var(--bg-page)",
             border: "1px solid var(--border-default)",
             color: isLiability ? "var(--red)" : "var(--green)",
@@ -840,6 +1003,8 @@ function UpdateBalanceForm({
             fontSize: "11px",
             letterSpacing: "0.08em",
             padding: "5px 12px",
+            flex: m(1, undefined),
+            minHeight: m("44px", undefined),
             color: "var(--text-muted)",
             border: "1px solid var(--border-default)",
             background: "transparent",
@@ -855,6 +1020,8 @@ function UpdateBalanceForm({
             fontSize: "11px",
             letterSpacing: "0.08em",
             padding: "5px 12px",
+            flex: m(1, undefined),
+            minHeight: m("44px", undefined),
             color: "var(--green)",
             border: "1px solid var(--border-active)",
             background: "transparent",
@@ -879,6 +1046,7 @@ function FormField({
   onChange: (v: string) => void;
   placeholder?: string;
 }) {
+  const { m } = useResponsive();
   return (
     <div style={{ marginBottom: "10px" }}>
       <div style={{ fontSize: "11px", color: "var(--text-muted)", letterSpacing: "0.1em", marginBottom: "3px" }}>
@@ -890,7 +1058,9 @@ function FormField({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         style={{
-          width: "320px",
+          width: m("100%", "320px"),
+          boxSizing: m("border-box" as const, undefined),
+          minHeight: m("44px", undefined),
           background: "var(--bg-page)",
           border: "1px solid var(--border-default)",
           color: "var(--text-primary)",

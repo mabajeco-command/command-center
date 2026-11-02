@@ -23,6 +23,7 @@ import {
 import { useAIInsights, useTaxInsights } from "../hooks/useAI";
 import { useMonthlyReview } from "../hooks/useMonthlyReview";
 import { invalidateAfterAdvisorActions } from "../lib/advisorActions";
+import { useResponsive } from "../hooks/useIsMobile";
 
 interface Message {
   id: number;
@@ -134,6 +135,7 @@ const ts = () =>
 
 export default function AIAdvisor() {
   const queryClient = useQueryClient();
+  const { isMobile, m } = useResponsive();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialQuestion = searchParams.get("q");
   const sentInitialRef = useRef(false);
@@ -143,6 +145,8 @@ export default function AIAdvisor() {
   const [activeTab, setActiveTab] = useState<TabType>("insights");
   const [selectedInsight, setSelectedInsight] = useState<AIInsight | null>(null);
   const [selectedInsightIdx, setSelectedInsightIdx] = useState<number | null>(null);
+  // Mobile only: the horizontal insight strip above the chat can be folded away
+  const [insightStripOpen, setInsightStripOpen] = useState(true);
 
   // Insights via shared react-query cache (also used by Dashboard)
   const insightsQuery = useAIInsights();
@@ -429,13 +433,13 @@ export default function AIAdvisor() {
       : "var(--text-muted)";
 
     return (
-      <div style={{ flex: 1, overflow: "auto", padding: "20px 24px" }}>
+      <div style={{ flex: 1, minHeight: m(0, undefined), overflow: "auto", padding: m("16px 12px", "20px 24px") }}>
         {/* Header */}
-        <div style={{ marginBottom: "20px" }}>
+        <div style={{ marginBottom: m("16px", "20px") }}>
           <div
             style={{
               fontSize: "11px",
-              letterSpacing: "0.15em",
+              letterSpacing: m("0.08em", "0.15em"),
               color: "var(--amber)",
               marginBottom: "6px",
             }}
@@ -469,8 +473,9 @@ export default function AIAdvisor() {
                 }}
                 disabled={scenarioLoading}
                 style={{
-                  fontSize: "11px",
-                  padding: "5px 10px",
+                  fontSize: m("12px", "11px"),
+                  padding: m("9px 12px", "5px 10px"),
+                  minHeight: m("40px", undefined),
                   color: scenarioLoading ? "var(--text-disabled)" : "var(--text-primary)",
                   border: "1px solid var(--border-default)",
                   background: "var(--bg-card)",
@@ -506,6 +511,8 @@ export default function AIAdvisor() {
               disabled={scenarioLoading}
               style={{
                 flex: 1,
+                minWidth: m(0, undefined),
+                minHeight: m("44px", undefined),
                 background: "var(--bg-page)",
                 border: "1px solid var(--border-ai)",
                 color: "var(--text-primary)",
@@ -519,8 +526,9 @@ export default function AIAdvisor() {
               disabled={scenarioLoading || !scenarioInput.trim()}
               style={{
                 fontSize: "11px",
-                letterSpacing: "0.1em",
-                padding: "8px 16px",
+                letterSpacing: m("0.06em", "0.1em"),
+                padding: m("8px 14px", "8px 16px"),
+                minHeight: m("44px", undefined),
                 color: scenarioLoading ? "var(--amber-disabled)" : "var(--amber)",
                 border: "1px solid var(--border-amber)",
                 background: "var(--bg-amber)",
@@ -585,7 +593,7 @@ export default function AIAdvisor() {
               <div style={{ fontSize: "14px", color: "var(--text-primary)", marginBottom: "10px" }}>
                 {scenarioResult.scenario}
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: m("wrap", undefined) }}>
                 <div
                   style={{
                     fontSize: "11px",
@@ -616,7 +624,7 @@ export default function AIAdvisor() {
               <div
                 style={{
                   fontSize: "11px",
-                  letterSpacing: "0.15em",
+                  letterSpacing: m("0.08em", "0.15em"),
                   color: "var(--text-muted)",
                   marginBottom: "8px",
                 }}
@@ -645,7 +653,7 @@ export default function AIAdvisor() {
               <div
                 style={{
                   fontSize: "11px",
-                  letterSpacing: "0.15em",
+                  letterSpacing: m("0.08em", "0.15em"),
                   color: "var(--text-muted)",
                   marginBottom: "8px",
                 }}
@@ -657,7 +665,10 @@ export default function AIAdvisor() {
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "100px repeat(auto-fill, minmax(100px, 1fr))",
+                  gridTemplateColumns: m(
+                    `64px repeat(${Math.max(Object.keys(scenarioResult.impacts).length, 1)}, minmax(0, 1fr))`,
+                    "100px repeat(auto-fill, minmax(100px, 1fr))",
+                  ),
                   gap: "1px",
                   background: "var(--border-subtle)",
                   border: "1px solid var(--border-default)",
@@ -671,11 +682,12 @@ export default function AIAdvisor() {
                     key={key}
                     style={{
                       background: "var(--bg-card)",
-                      padding: "6px 8px",
-                      fontSize: "11px",
+                      padding: m("6px 4px", "6px 8px"),
+                      fontSize: m("10px", "11px"),
                       color: "var(--text-muted)",
-                      letterSpacing: "0.05em",
+                      letterSpacing: m("0", "0.05em"),
                       textTransform: "uppercase",
+                      overflowWrap: m("anywhere", undefined),
                     }}
                   >
                     {key.replace("_", " ").replace("year ", "")}
@@ -684,7 +696,7 @@ export default function AIAdvisor() {
                 ))}
 
                 {/* Net worth change row */}
-                <div style={{ background: "var(--bg-page)", padding: "6px 8px", fontSize: "11px", color: "var(--text-muted)" }}>
+                <div style={{ background: "var(--bg-page)", padding: m("6px 4px", "6px 8px"), fontSize: m("10px", "11px"), color: "var(--text-muted)" }}>
                   NW CHANGE
                 </div>
                 {Object.entries(scenarioResult.impacts).map(([key, impact]) => {
@@ -694,9 +706,10 @@ export default function AIAdvisor() {
                       key={key}
                       style={{
                         background: "var(--bg-page)",
-                        padding: "6px 8px",
-                        fontSize: "12px",
+                        padding: m("6px 4px", "6px 8px"),
+                        fontSize: m("11px", "12px"),
                         fontWeight: 600,
+                        whiteSpace: m("nowrap", undefined),
                         color: val >= 0 ? "var(--green)" : "var(--red)",
                       }}
                     >
@@ -708,8 +721,8 @@ export default function AIAdvisor() {
 
               {/* Chart */}
               {chartData.length > 1 && (
-                <ResponsiveContainer width="100%" height={240}>
-                  <LineChart data={chartData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
+                <ResponsiveContainer width="100%" height={m(200, 240)}>
+                  <LineChart data={chartData} margin={m({ top: 10, right: 8, bottom: 0, left: 0 }, { top: 10, right: 20, bottom: 10, left: 10 })}>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
                     <XAxis
                       dataKey="label"
@@ -717,6 +730,7 @@ export default function AIAdvisor() {
                       axisLine={{ stroke: "var(--border-default)" }}
                     />
                     <YAxis
+                      width={m(48, undefined)}
                       tickFormatter={(v: number) => fmtDollar(v)}
                       tick={{ fill: "var(--text-muted)", fontSize: 11 }}
                       axisLine={{ stroke: "var(--border-default)" }}
@@ -758,7 +772,7 @@ export default function AIAdvisor() {
               <div
                 style={{
                   fontSize: "11px",
-                  letterSpacing: "0.15em",
+                  letterSpacing: m("0.08em", "0.15em"),
                   color: "var(--text-muted)",
                   marginBottom: "8px",
                 }}
@@ -785,7 +799,7 @@ export default function AIAdvisor() {
               <div
                 style={{
                   fontSize: "11px",
-                  letterSpacing: "0.15em",
+                  letterSpacing: m("0.08em", "0.15em"),
                   color: "var(--amber)",
                   marginBottom: "8px",
                 }}
@@ -805,13 +819,15 @@ export default function AIAdvisor() {
             </div>
 
             {/* Actions */}
-            <div style={{ display: "flex", gap: "8px", marginBottom: "20px" }}>
+            <div style={{ display: "flex", gap: "8px", marginBottom: "20px", flexWrap: m("wrap", undefined) }}>
               <button
                 onClick={() => handleFollowUp(`Regarding the scenario "${scenarioResult.scenario}": ${scenarioResult.key_question}`)}
                 style={{
                   fontSize: "11px",
                   letterSpacing: "0.1em",
                   padding: "6px 14px",
+                  minHeight: m("42px", undefined),
+                  flex: m("1 1 auto", undefined),
                   color: "var(--amber)",
                   border: "1px solid var(--border-amber)",
                   background: "var(--bg-amber)",
@@ -830,6 +846,8 @@ export default function AIAdvisor() {
                   fontSize: "11px",
                   letterSpacing: "0.1em",
                   padding: "6px 14px",
+                  minHeight: m("42px", undefined),
+                  flex: m("1 1 auto", undefined),
                   color: "var(--text-muted)",
                   border: "1px solid var(--border-default)",
                   background: "transparent",
@@ -857,22 +875,24 @@ export default function AIAdvisor() {
           style={{
             background: "var(--bg-ai-head)",
             borderBottom: "1px solid var(--border-ai)",
-            padding: "6px 16px",
+            padding: m("0 12px", "6px 16px"),
             display: "flex",
             alignItems: "center",
             gap: "12px",
+            flexShrink: m(0, undefined),
           }}
         >
           <button
             onClick={handleBack}
             style={{
               fontSize: "11px",
-              letterSpacing: "0.1em",
+              letterSpacing: m("0.06em", "0.1em"),
               color: "var(--text-muted)",
               background: "transparent",
               border: "none",
               cursor: "pointer",
-              padding: 0,
+              padding: m<string | number>("12px 0", 0),
+              minHeight: m("44px", undefined),
             }}
             onMouseEnter={(e) => (e.currentTarget.style.color = "var(--text-primary)")}
             onMouseLeave={(e) => (e.currentTarget.style.color = "var(--text-muted)")}
@@ -882,7 +902,7 @@ export default function AIAdvisor() {
         </div>
 
         {/* Scrollable content area */}
-        <div style={{ flex: 1, overflow: "auto", padding: "16px" }}>
+        <div style={{ flex: 1, minHeight: m(0, undefined), overflow: "auto", padding: m("14px 12px", "16px") }}>
           {/* Tag + Priority */}
           <div
             style={{
@@ -917,7 +937,7 @@ export default function AIAdvisor() {
           {/* Title */}
           <div
             style={{
-              fontSize: "16px",
+              fontSize: m("17px", "16px"),
               color: "var(--text-primary)",
               marginBottom: "12px",
               lineHeight: "1.3",
@@ -937,9 +957,9 @@ export default function AIAdvisor() {
           {/* Detail text */}
           <div
             style={{
-              fontSize: "11px",
+              fontSize: m("13px", "11px"),
               color: "var(--text-primary)",
-              lineHeight: "1.7",
+              lineHeight: m("1.6", "1.7"),
               marginBottom: "20px",
             }}
           >
@@ -953,7 +973,7 @@ export default function AIAdvisor() {
                 style={{
                   fontSize: "11px",
                   color: "var(--text-muted)",
-                  letterSpacing: "0.15em",
+                  letterSpacing: m("0.08em", "0.15em"),
                   marginBottom: "10px",
                 }}
               >
@@ -974,18 +994,22 @@ export default function AIAdvisor() {
                       style={{
                         fontSize: "12px",
                         color: "var(--text-muted)",
-                        width: "140px",
-                        flexShrink: 0,
+                        width: m(undefined, "140px"),
+                        flex: m("1 1 auto", undefined),
+                        minWidth: m(0, undefined),
+                        flexShrink: m(1, 0),
                       }}
                     >
                       {kn.label}
                     </span>
                     <span
                       style={{
-                        fontSize: "11px",
+                        fontSize: m("12px", "11px"),
                         color: (KEY_NUMBER_COLORS[kn.type] || KN_FALLBACK).color,
                         fontWeight: 600,
-                        width: "100px",
+                        width: m(undefined, "100px"),
+                        whiteSpace: m("nowrap", undefined),
+                        textAlign: m("right", undefined),
                         flexShrink: 0,
                       }}
                     >
@@ -993,7 +1017,7 @@ export default function AIAdvisor() {
                     </span>
                     <div
                       style={{
-                        flex: 1,
+                        flex: m<string | number>("0 0 48px", 1),
                         height: "4px",
                         borderRadius: "2px",
                         background: (KEY_NUMBER_COLORS[kn.type] || KN_FALLBACK).alpha,
@@ -1027,7 +1051,7 @@ export default function AIAdvisor() {
             style={{
               fontSize: "11px",
               color: "var(--amber)",
-              letterSpacing: "0.15em",
+              letterSpacing: m("0.08em", "0.15em"),
               marginBottom: "12px",
             }}
           >
@@ -1039,18 +1063,18 @@ export default function AIAdvisor() {
             <div
               key={msg.id}
               style={{
-                marginBottom: "10px",
-                maxWidth: "90%",
+                marginBottom: m("12px", "10px"),
+                maxWidth: m("92%", "90%"),
                 marginLeft: msg.role === "user" ? "auto" : "0",
                 marginRight: msg.role === "ai" ? "auto" : "0",
               }}
             >
               <div
                 style={{
-                  fontSize: "12px",
+                  fontSize: m("11px", "12px"),
                   color: msg.role === "ai" ? "var(--amber-dark)" : "var(--text-muted)",
                   marginBottom: "3px",
-                  letterSpacing: "0.1em",
+                  letterSpacing: m("0.05em", "0.1em"),
                   textAlign: msg.role === "user" ? "right" : "left",
                 }}
               >
@@ -1062,11 +1086,12 @@ export default function AIAdvisor() {
                   border: `1px solid ${msg.role === "ai" ? "var(--border-ai)" : "var(--border-active)"}`,
                   borderLeft: msg.role === "ai" ? "2px solid var(--amber)" : undefined,
                   borderRight: msg.role === "user" ? "2px solid var(--green)" : undefined,
-                  padding: "8px 10px",
-                  fontSize: "12px",
+                  padding: m("10px 12px", "8px 10px"),
+                  fontSize: m("14px", "12px"),
                   color: "var(--text-primary)",
-                  lineHeight: "1.5",
+                  lineHeight: m("1.55", "1.5"),
                   whiteSpace: "pre-wrap",
+                  overflowWrap: m("anywhere", undefined),
                 }}
               >
                 {msg.text}
@@ -1107,10 +1132,12 @@ export default function AIAdvisor() {
         {/* Input */}
         <div
           style={{
-            padding: "8px 16px",
+            padding: m("8px 12px", "8px 16px"),
             borderTop: "1px solid var(--border-ai)",
             display: "flex",
             gap: "8px",
+            flexShrink: m(0, undefined),
+            background: m("var(--bg-ai-head)", undefined),
           }}
         >
           <input
@@ -1122,11 +1149,13 @@ export default function AIAdvisor() {
             disabled={chatLoading}
             style={{
               flex: 1,
+              minWidth: m(0, undefined),
+              minHeight: m("44px", undefined),
               background: "var(--bg-page)",
               border: "1px solid var(--border-ai)",
               color: "var(--text-primary)",
               fontSize: "12px",
-              padding: "6px 10px",
+              padding: m("8px 12px", "6px 10px"),
               letterSpacing: "0.03em",
             }}
           />
@@ -1134,9 +1163,12 @@ export default function AIAdvisor() {
             onClick={() => handleSend()}
             disabled={chatLoading}
             style={{
-              fontSize: "11px",
+              fontSize: m("12px", "11px"),
               letterSpacing: "0.1em",
-              padding: "6px 14px",
+              padding: m("8px 16px", "6px 14px"),
+              minHeight: m("44px", undefined),
+              minWidth: m("76px", undefined),
+              flexShrink: m(0, undefined),
               color: chatLoading ? "var(--amber-disabled)" : "var(--amber)",
               border: "1px solid var(--border-amber)",
               background: "var(--bg-amber)",
@@ -1192,6 +1224,8 @@ export default function AIAdvisor() {
                 background: chip.background,
                 textTransform: "uppercase",
                 lineHeight: "1.5",
+                maxWidth: m("100%", undefined),
+                overflowWrap: m("anywhere", undefined),
               }}
             >
               {chip.prefix} {action.summary}
@@ -1221,28 +1255,36 @@ export default function AIAdvisor() {
         style={{
           background: "var(--bg-ai-head)",
           borderBottom: "1px solid var(--border-ai)",
-          padding: "6px 16px",
+          padding: m("6px 12px", "6px 16px"),
           fontSize: "11px",
-          letterSpacing: "0.1em",
+          letterSpacing: m("0.05em", "0.1em"),
           color: "var(--text-muted)",
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
-          gap: "12px",
+          gap: m("8px", "12px"),
+          flexShrink: m(0, undefined),
+          minHeight: m("36px", undefined),
         }}
       >
-        <span>
-          ASK ADVISOR // POWERED BY{" "}
-          <span style={{ color: "var(--amber)" }}>CLAUDE</span> · READS YOUR LIVE DATA ·
-          CAN MANAGE BUDGETS, GOALS &amp; BILLS ON REQUEST
-        </span>
+        {isMobile ? (
+          <span>
+            ASK ADVISOR // <span style={{ color: "var(--amber)" }}>CLAUDE</span>
+          </span>
+        ) : (
+          <span>
+            ASK ADVISOR // POWERED BY{" "}
+            <span style={{ color: "var(--amber)" }}>CLAUDE</span> · READS YOUR LIVE DATA ·
+            CAN MANAGE BUDGETS, GOALS &amp; BILLS ON REQUEST
+          </span>
+        )}
         {reviewReady && (
           <button
             onClick={() => setActiveTab("review")}
             style={{
               fontSize: "11px",
-              letterSpacing: "0.1em",
-              padding: "1px 8px",
+              letterSpacing: m("0.05em", "0.1em"),
+              padding: m("6px 10px", "1px 8px"),
               color: "var(--green)",
               border: "1px solid var(--border-active)",
               borderRadius: "10px",
@@ -1257,23 +1299,23 @@ export default function AIAdvisor() {
       </div>
 
       {/* Messages */}
-      <div style={{ flex: 1, overflow: "auto", padding: "12px 16px" }}>
+      <div style={{ flex: 1, minHeight: m(0, undefined), overflow: "auto", padding: m("12px", "12px 16px") }}>
         {generalMessages.map((msg) => (
           <div
             key={msg.id}
             style={{
-              marginBottom: "10px",
-              maxWidth: "80%",
+              marginBottom: m("12px", "10px"),
+              maxWidth: m("88%", "80%"),
               marginLeft: msg.role === "user" ? "auto" : "0",
               marginRight: msg.role === "ai" ? "auto" : "0",
             }}
           >
             <div
               style={{
-                fontSize: "12px",
+                fontSize: m("11px", "12px"),
                 color: msg.role === "ai" ? "var(--amber-dark)" : "var(--text-muted)",
                 marginBottom: "3px",
-                letterSpacing: "0.1em",
+                letterSpacing: m("0.05em", "0.1em"),
                 textAlign: msg.role === "user" ? "right" : "left",
               }}
             >
@@ -1286,11 +1328,12 @@ export default function AIAdvisor() {
                 border: `1px solid ${msg.role === "ai" ? "var(--border-ai)" : "var(--border-active)"}`,
                 borderLeft: msg.role === "ai" ? "2px solid var(--amber)" : undefined,
                 borderRight: msg.role === "user" ? "2px solid var(--green)" : undefined,
-                padding: "8px 10px",
-                fontSize: "12px",
+                padding: m("10px 12px", "8px 10px"),
+                fontSize: m("14px", "12px"),
                 color: "var(--text-primary)",
-                lineHeight: "1.5",
+                lineHeight: m("1.55", "1.5"),
                 whiteSpace: "pre-wrap",
+                overflowWrap: m("anywhere", undefined),
               }}
             >
               {msg.text}
@@ -1331,10 +1374,14 @@ export default function AIAdvisor() {
       {/* Suggested prompts */}
       <div
         style={{
-          padding: "4px 16px",
+          padding: m("6px 12px", "4px 16px"),
           display: "flex",
           gap: "6px",
-          flexWrap: "wrap",
+          flexWrap: m("nowrap", "wrap"),
+          overflowX: m("auto", undefined),
+          scrollbarWidth: m("none", undefined),
+          WebkitOverflowScrolling: m("touch", undefined),
+          flexShrink: m(0, undefined),
         }}
       >
         {SUGGESTED_PROMPTS.map((prompt) => (
@@ -1343,8 +1390,11 @@ export default function AIAdvisor() {
             onClick={() => handleSend(prompt)}
             disabled={chatLoading}
             style={{
-              fontSize: "11px",
-              padding: "3px 8px",
+              fontSize: m("12px", "11px"),
+              padding: m("8px 12px", "3px 8px"),
+              minHeight: m("36px", undefined),
+              whiteSpace: m("nowrap", undefined),
+              flexShrink: m(0, undefined),
               color: chatLoading ? "var(--text-disabled)" : "var(--text-muted)",
               border: "1px solid var(--border-default)",
               background: "transparent",
@@ -1359,10 +1409,12 @@ export default function AIAdvisor() {
       {/* Input */}
       <div
         style={{
-          padding: "8px 16px",
+          padding: m("8px 12px", "8px 16px"),
           borderTop: "1px solid var(--border-ai)",
           display: "flex",
           gap: "8px",
+          flexShrink: m(0, undefined),
+          background: m("var(--bg-ai-head)", undefined),
         }}
       >
         <input
@@ -1374,11 +1426,13 @@ export default function AIAdvisor() {
           disabled={chatLoading}
           style={{
             flex: 1,
+            minWidth: m(0, undefined),
+            minHeight: m("44px", undefined),
             background: "var(--bg-page)",
             border: "1px solid var(--border-ai)",
             color: "var(--text-primary)",
             fontSize: "12px",
-            padding: "6px 10px",
+            padding: m("8px 12px", "6px 10px"),
             letterSpacing: "0.03em",
           }}
         />
@@ -1386,9 +1440,12 @@ export default function AIAdvisor() {
           onClick={() => handleSend()}
           disabled={chatLoading}
           style={{
-            fontSize: "11px",
+            fontSize: m("12px", "11px"),
             letterSpacing: "0.1em",
-            padding: "6px 14px",
+            padding: m("8px 16px", "6px 14px"),
+            minHeight: m("44px", undefined),
+            minWidth: m("76px", undefined),
+            flexShrink: m(0, undefined),
             color: chatLoading ? "var(--amber-disabled)" : "var(--amber)",
             border: "1px solid var(--border-amber)",
             background: "var(--bg-amber)",
@@ -1413,7 +1470,7 @@ export default function AIAdvisor() {
     if (taxQuery.isLoading) {
       return (
         <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <div style={{ fontSize: "12px", color: "var(--text-muted)", letterSpacing: "0.15em" }}>
+          <div style={{ fontSize: "12px", color: "var(--text-muted)", letterSpacing: m("0.08em", "0.15em"), padding: m("0 16px", undefined), textAlign: m("center", undefined) }}>
             ANALYZING TAX OPTIMIZATION OPPORTUNITIES...
           </div>
         </div>
@@ -1423,7 +1480,7 @@ export default function AIAdvisor() {
     if (taxQuery.isError) {
       return (
         <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: "12px" }}>
-          <div style={{ fontSize: "12px", color: "var(--red)" }}>
+          <div style={{ fontSize: "12px", color: "var(--red)", padding: m("0 16px", undefined), textAlign: m("center", undefined) }}>
             Failed to load tax insights. Please try again.
           </div>
           <button
@@ -1432,6 +1489,7 @@ export default function AIAdvisor() {
               fontSize: "11px",
               letterSpacing: "0.1em",
               padding: "6px 14px",
+              minHeight: m("42px", undefined),
               color: "var(--amber)",
               border: "1px solid var(--border-amber)",
               background: "var(--bg-amber)",
@@ -1452,11 +1510,11 @@ export default function AIAdvisor() {
       : "";
 
     return (
-      <div style={{ flex: 1, overflow: "auto", padding: "20px 24px" }}>
+      <div style={{ flex: 1, minHeight: m(0, undefined), overflow: "auto", padding: m("16px 12px", "20px 24px") }}>
         {/* Header */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
-          <div>
-            <div style={{ fontSize: "14px", fontWeight: 800, color: "var(--amber)", letterSpacing: "0.15em" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", gap: m("10px", undefined) }}>
+          <div style={{ minWidth: m(0, undefined) }}>
+            <div style={{ fontSize: m("13px", "14px"), fontWeight: 800, color: "var(--amber)", letterSpacing: m("0.06em", "0.15em") }}>
               TAX OPTIMIZATION — {taxData.tax_year}
             </div>
             <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px" }}>
@@ -1468,8 +1526,10 @@ export default function AIAdvisor() {
             disabled={taxQuery.isFetching}
             style={{
               fontSize: "11px",
-              letterSpacing: "0.1em",
-              padding: "5px 12px",
+              letterSpacing: m("0.06em", "0.1em"),
+              padding: m("8px 12px", "5px 12px"),
+              minHeight: m("40px", undefined),
+              flexShrink: m(0, undefined),
               color: "var(--text-muted)",
               border: "1px solid var(--border-default)",
               background: "transparent",
@@ -1487,29 +1547,29 @@ export default function AIAdvisor() {
               background: "var(--bg-ai-msg)",
               border: "1px solid var(--border-ai)",
               borderLeft: "2px solid var(--amber)",
-              padding: "14px 16px",
+              padding: m("12px", "14px 16px"),
               marginBottom: "20px",
             }}
           >
-            <div style={{ fontSize: "11px", letterSpacing: "0.15em", color: "var(--amber)", marginBottom: "12px", fontWeight: 800 }}>
+            <div style={{ fontSize: "11px", letterSpacing: m("0.08em", "0.15em"), color: "var(--amber)", marginBottom: "12px", fontWeight: 800 }}>
               ESTIMATED TAX SUMMARY
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px", marginBottom: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: m("repeat(3, minmax(0, 1fr))", "1fr 1fr 1fr"), gap: m("8px", "12px"), marginBottom: "12px" }}>
               <div>
                 <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px" }}>Annual Income (est)</div>
-                <div style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)" }}>
+                <div style={{ fontSize: m("14px", "16px"), fontWeight: 800, whiteSpace: m("nowrap", undefined), color: "var(--text-primary)" }}>
                   ${summary.estimated_annual_income?.toLocaleString() ?? "—"}
                 </div>
               </div>
               <div>
                 <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px" }}>Federal Tax (est)</div>
-                <div style={{ fontSize: "16px", fontWeight: 800, color: "var(--red)" }}>
+                <div style={{ fontSize: m("14px", "16px"), fontWeight: 800, whiteSpace: m("nowrap", undefined), color: "var(--red)" }}>
                   ${summary.estimated_federal_tax?.toLocaleString() ?? "—"}
                 </div>
               </div>
               <div>
                 <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "4px" }}>Effective Rate</div>
-                <div style={{ fontSize: "16px", fontWeight: 800, color: "var(--text-primary)" }}>
+                <div style={{ fontSize: m("14px", "16px"), fontWeight: 800, whiteSpace: m("nowrap", undefined), color: "var(--text-primary)" }}>
                   {summary.estimated_effective_rate?.toFixed(1) ?? "—"}%
                 </div>
               </div>
@@ -1530,13 +1590,13 @@ export default function AIAdvisor() {
                 background: "var(--bg-ai-msg)",
                 border: "1px solid var(--border-ai)",
                 borderLeft: `2px solid ${dotColor}`,
-                padding: "14px 16px",
+                padding: m("12px", "14px 16px"),
                 marginBottom: "12px",
               }}
             >
               {/* Category + Priority */}
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                <span style={{ fontSize: "11px", letterSpacing: "0.15em", color: "var(--text-muted)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", gap: m("8px", undefined) }}>
+                <span style={{ fontSize: "11px", letterSpacing: m("0.06em", "0.15em"), color: "var(--text-muted)", minWidth: m(0, undefined) }}>
                   {insight.category}
                 </span>
                 <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
@@ -1557,7 +1617,7 @@ export default function AIAdvisor() {
               </div>
 
               {/* Detail */}
-              <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.5", marginBottom: "10px" }}>
+              <div style={{ fontSize: m("13px", "12px"), color: "var(--text-muted)", lineHeight: "1.5", marginBottom: "10px" }}>
                 {insight.detail}
               </div>
 
@@ -1610,7 +1670,7 @@ export default function AIAdvisor() {
     if (reviewQuery.isLoading || generating || (review === null && !reviewQuery.isError && !reviewGenerate.isError)) {
       return (
         <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <div style={{ fontSize: "12px", color: "var(--text-muted)", letterSpacing: "0.15em" }}>
+          <div style={{ fontSize: "12px", color: "var(--text-muted)", letterSpacing: m("0.08em", "0.15em"), padding: m("0 16px", undefined), textAlign: m("center", undefined) }}>
             REVIEWING LAST MONTH'S SPENDING...
           </div>
         </div>
@@ -1620,7 +1680,7 @@ export default function AIAdvisor() {
     if (reviewQuery.isError || (review === null && reviewGenerate.isError)) {
       return (
         <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: "12px" }}>
-          <div style={{ fontSize: "12px", color: "var(--red)" }}>
+          <div style={{ fontSize: "12px", color: "var(--red)", padding: m("0 16px", undefined), textAlign: m("center", undefined) }}>
             Failed to load the monthly review. Please try again.
           </div>
           <button
@@ -1632,6 +1692,7 @@ export default function AIAdvisor() {
               fontSize: "11px",
               letterSpacing: "0.1em",
               padding: "6px 14px",
+              minHeight: m("42px", undefined),
               color: "var(--amber)",
               border: "1px solid var(--border-amber)",
               background: "var(--bg-amber)",
@@ -1650,16 +1711,16 @@ export default function AIAdvisor() {
     const allZero = stats.total_income === 0 && stats.total_spending === 0 && stats.net === 0;
     const sectionLabel = (color = "var(--text-muted)"): React.CSSProperties => ({
       fontSize: "11px",
-      letterSpacing: "0.15em",
+      letterSpacing: m("0.08em", "0.15em"),
       color,
       marginBottom: "8px",
     });
 
     return (
-      <div style={{ flex: 1, overflow: "auto", padding: "20px 24px" }}>
+      <div style={{ flex: 1, minHeight: m(0, undefined), overflow: "auto", padding: m("16px 12px", "20px 24px") }}>
         {/* Header */}
         <div style={{ marginBottom: "16px" }}>
-          <div style={{ fontSize: "14px", fontWeight: 800, color: "var(--amber)", letterSpacing: "0.15em" }}>
+          <div style={{ fontSize: m("13px", "14px"), fontWeight: 800, color: "var(--amber)", letterSpacing: m("0.06em", "0.15em") }}>
             {monthLabelToText(review.month_label)} // REVIEW
           </div>
           <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px" }}>
@@ -1672,7 +1733,7 @@ export default function AIAdvisor() {
         <div style={{ fontSize: "16px", color: "var(--text-primary)", lineHeight: "1.4", marginBottom: "8px" }}>
           {rev.headline}
         </div>
-        <div style={{ fontSize: "12px", color: "var(--text-muted)", lineHeight: "1.6", marginBottom: "16px", maxWidth: "680px" }}>
+        <div style={{ fontSize: m("13px", "12px"), color: "var(--text-muted)", lineHeight: "1.6", marginBottom: "16px", maxWidth: "680px" }}>
           {rev.summary}
         </div>
 
@@ -1698,7 +1759,7 @@ export default function AIAdvisor() {
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "1fr 1fr 1fr",
+            gridTemplateColumns: m("repeat(3, minmax(0, 1fr))", "1fr 1fr 1fr"),
             gap: "1px",
             background: "var(--border-subtle)",
             border: "1px solid var(--border-default)",
@@ -1706,17 +1767,17 @@ export default function AIAdvisor() {
             marginBottom: "20px",
           }}
         >
-          <div style={{ background: "var(--bg-page)", padding: "10px 12px" }}>
-            <div style={{ fontSize: "11px", letterSpacing: "0.1em", color: "var(--text-muted)", marginBottom: "4px" }}>INCOME</div>
-            <div style={{ fontSize: "18px", color: "var(--green)" }}>{fmtFull(stats.total_income)}</div>
+          <div style={{ background: "var(--bg-page)", padding: m("10px 8px", "10px 12px") }}>
+            <div style={{ fontSize: "11px", letterSpacing: m("0.06em", "0.1em"), color: "var(--text-muted)", marginBottom: "4px" }}>INCOME</div>
+            <div style={{ fontSize: m("15px", "18px"), whiteSpace: m("nowrap", undefined), color: "var(--green)" }}>{fmtFull(stats.total_income)}</div>
           </div>
-          <div style={{ background: "var(--bg-page)", padding: "10px 12px" }}>
-            <div style={{ fontSize: "11px", letterSpacing: "0.1em", color: "var(--text-muted)", marginBottom: "4px" }}>SPENDING</div>
-            <div style={{ fontSize: "18px", color: "var(--red)" }}>{fmtFull(stats.total_spending)}</div>
+          <div style={{ background: "var(--bg-page)", padding: m("10px 8px", "10px 12px") }}>
+            <div style={{ fontSize: "11px", letterSpacing: m("0.06em", "0.1em"), color: "var(--text-muted)", marginBottom: "4px" }}>SPENDING</div>
+            <div style={{ fontSize: m("15px", "18px"), whiteSpace: m("nowrap", undefined), color: "var(--red)" }}>{fmtFull(stats.total_spending)}</div>
           </div>
-          <div style={{ background: "var(--bg-page)", padding: "10px 12px" }}>
-            <div style={{ fontSize: "11px", letterSpacing: "0.1em", color: "var(--text-muted)", marginBottom: "4px" }}>NET</div>
-            <div style={{ fontSize: "18px", color: stats.net >= 0 ? "var(--green)" : "var(--red)" }}>
+          <div style={{ background: "var(--bg-page)", padding: m("10px 8px", "10px 12px") }}>
+            <div style={{ fontSize: "11px", letterSpacing: m("0.06em", "0.1em"), color: "var(--text-muted)", marginBottom: "4px" }}>NET</div>
+            <div style={{ fontSize: m("15px", "18px"), whiteSpace: m("nowrap", undefined), color: stats.net >= 0 ? "var(--green)" : "var(--red)" }}>
               {stats.net >= 0 ? "+" : "-"}{fmtFull(Math.abs(stats.net))}
             </div>
           </div>
@@ -1737,7 +1798,7 @@ export default function AIAdvisor() {
                   marginBottom: "8px",
                 }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "4px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "4px", flexWrap: m("wrap", undefined), gap: m("2px 8px", undefined) }}>
                   <span style={{ fontSize: "12px", color: "var(--text-primary)", letterSpacing: "0.05em" }}>
                     {o.category.toUpperCase()}
                   </span>
@@ -1769,7 +1830,7 @@ export default function AIAdvisor() {
                   marginBottom: "8px",
                 }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "4px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "4px", flexWrap: m("wrap", undefined), gap: m("2px 8px", undefined) }}>
                   <span style={{ fontSize: "12px", color: "var(--text-primary)", letterSpacing: "0.05em" }}>
                     {c.area.toUpperCase()}
                   </span>
@@ -1791,7 +1852,7 @@ export default function AIAdvisor() {
                   background: "var(--bg-card)",
                   padding: "5px 12px",
                   borderBottom: "1px solid var(--border-default)",
-                  display: "grid",
+                  display: isMobile ? "none" : "grid",
                   gridTemplateColumns: "180px 60px 90px 1fr",
                   gap: "8px",
                   fontSize: "11px",
@@ -1804,7 +1865,27 @@ export default function AIAdvisor() {
                 <span>TOTAL</span>
                 <span>NOTE</span>
               </div>
-              {rev.repeated_charges.map((r, i) => (
+              {rev.repeated_charges.map((r, i) => isMobile ? (
+                <div
+                  key={i}
+                  style={{
+                    padding: "8px 12px",
+                    borderBottom: i < rev.repeated_charges.length - 1 ? "1px solid var(--border-subtle)" : "none",
+                    fontSize: "12px",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px" }}>
+                    <span style={{ color: "var(--text-primary)", minWidth: 0, overflowWrap: "anywhere" }}>{r.name}</span>
+                    <span style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
+                      <span style={{ color: "var(--amber)" }}>×{r.count}</span>{" "}
+                      <span style={{ color: "var(--text-primary)" }}>{fmtFull(r.total)}</span>
+                    </span>
+                  </div>
+                  {r.note && (
+                    <div style={{ color: "var(--text-muted)", lineHeight: "1.5", fontSize: "11px", marginTop: "2px" }}>{r.note}</div>
+                  )}
+                </div>
+              ) : (
                 <div
                   key={i}
                   style={{
@@ -1841,7 +1922,7 @@ export default function AIAdvisor() {
                   marginBottom: "8px",
                 }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "4px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "4px", flexWrap: m("wrap", undefined), gap: m("2px 8px", undefined) }}>
                   <span style={{ fontSize: "12px", color: "var(--text-primary)" }}>{d.name}</span>
                   <span style={{ fontSize: "12px", color: "var(--red)" }}>{fmtFull(d.amount)}</span>
                 </div>
@@ -1880,14 +1961,278 @@ export default function AIAdvisor() {
     );
   };
 
+  // One-click fix button (or its receipt) under an insight in the list.
+  const renderApplyAction = (insight: AIInsight, idx: number) => {
+    const action = insight.action;
+    if (!action) return null;
+    const applyKey = insight.id || String(idx);
+    const state = applyState[applyKey];
+    if (state?.status === "done") {
+      return (
+        <div
+          style={{
+            marginTop: "6px",
+            fontSize: "11px",
+            letterSpacing: "0.05em",
+            padding: "3px 8px",
+            color: "var(--green)",
+            border: "1px solid #05966944",
+            background: "#05966911",
+            display: "inline-block",
+            lineHeight: "1.4",
+            maxWidth: m("100%", undefined),
+          }}
+        >
+          ✓ {state.summary}
+        </div>
+      );
+    }
+    return (
+      <div style={{ marginTop: "6px" }}>
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            handleApplyAction(insight, applyKey);
+          }}
+          disabled={state?.status === "pending"}
+          style={{
+            fontSize: "11px",
+            letterSpacing: "0.08em",
+            padding: m("8px 10px", "3px 8px"),
+            minHeight: m("36px", undefined),
+            maxWidth: m("100%", undefined),
+            color:
+              state?.status === "error" ? "var(--red)" : "var(--green)",
+            border: `1px solid ${
+              state?.status === "error" ? "#cc333344" : "var(--border-active)"
+            }`,
+            background: "transparent",
+            cursor: state?.status === "pending" ? "wait" : "pointer",
+            textAlign: "left",
+          }}
+          title={
+            state?.status === "error" && state.detail
+              ? state.detail
+              : undefined
+          }
+        >
+          {state?.status === "pending"
+            ? "APPLYING..."
+            : state?.status === "error"
+            ? "✗ FAILED — RETRY"
+            : `► ${action.label}`}
+        </button>
+        {state?.status === "error" && state.detail && (
+          <div
+            style={{
+              marginTop: "3px",
+              fontSize: "11px",
+              color: "var(--text-muted)",
+              lineHeight: "1.4",
+            }}
+          >
+            {state.detail}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // Mobile: the desktop insights sidebar becomes a horizontally scrollable
+  // strip of compact cards above the chat. Tapping a card opens its detail.
+  const renderMobileInsightStrip = () => {
+    const stateLine = (text: string, color = "var(--text-muted)") => (
+      <div style={{ padding: "12px", fontSize: "11px", letterSpacing: "0.06em", color }}>{text}</div>
+    );
+    return (
+      <div
+        style={{
+          flexShrink: 0,
+          borderBottom: "1px solid var(--border-default)",
+          background: "var(--bg-ai)",
+        }}
+      >
+        <div
+          style={{
+            background: "var(--bg-ai-head)",
+            borderBottom: insightStripOpen ? "1px solid var(--border-subtle)" : "none",
+            padding: "0 12px",
+            minHeight: "40px",
+            fontSize: "11px",
+            letterSpacing: "0.08em",
+            color: "var(--amber)",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "8px",
+          }}
+        >
+          <button
+            onClick={() => setInsightStripOpen((v) => !v)}
+            style={{
+              fontSize: "11px",
+              letterSpacing: "0.08em",
+              color: "var(--amber)",
+              background: "transparent",
+              border: "none",
+              padding: "10px 0",
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              minWidth: 0,
+              textAlign: "left",
+            }}
+          >
+            <span>{insightStripOpen ? "▾" : "▸"}</span>
+            <span>{insightsLoading ? "GENERATING INSIGHTS..." : "LIVE INSIGHTS"}</span>
+            <span style={{ color: "var(--amber-dark)" }}>{insights.length}</span>
+          </button>
+          {!insightsLoading && (
+            <button
+              onClick={refreshInsights}
+              style={{
+                fontSize: "11px",
+                color: "var(--text-muted)",
+                background: "transparent",
+                border: "1px solid var(--border-default)",
+                padding: "6px 10px",
+                minHeight: "32px",
+                cursor: "pointer",
+                letterSpacing: "0.06em",
+                flexShrink: 0,
+              }}
+            >
+              REFRESH
+            </button>
+          )}
+        </div>
+
+        {insightStripOpen &&
+          (insightsLoading ? (
+            stateLine("ANALYZING FINANCIAL DATA...")
+          ) : insightsQuery.isError ? (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "8px 12px" }}>
+              <span style={{ fontSize: "11px", color: "var(--red)", letterSpacing: "0.06em" }}>FAILED TO LOAD INSIGHTS</span>
+              <button
+                onClick={refreshInsights}
+                style={{
+                  fontSize: "11px",
+                  letterSpacing: "0.08em",
+                  padding: "6px 12px",
+                  minHeight: "32px",
+                  color: "var(--amber)",
+                  border: "1px solid var(--border-amber)",
+                  background: "var(--bg-amber)",
+                  cursor: "pointer",
+                  flexShrink: 0,
+                }}
+              >
+                RETRY
+              </button>
+            </div>
+          ) : insights.length === 0 ? (
+            stateLine("NO INSIGHTS AVAILABLE")
+          ) : (
+            <div
+              style={{
+                display: "flex",
+                gap: "8px",
+                overflowX: "auto",
+                padding: "10px 12px",
+                scrollSnapType: "x proximity",
+                scrollPaddingLeft: "12px",
+                scrollbarWidth: "none",
+              }}
+            >
+              {insights.map((insight, idx) => {
+                const tag = TAG_COLORS[insight.tag] || TAG_FALLBACK;
+                return (
+                  <div
+                    key={insight.id || idx}
+                    onClick={() => handleSelectInsight(insight, idx)}
+                    style={{
+                      flex: "0 0 auto",
+                      width: "min(250px, 72vw)",
+                      padding: "10px",
+                      border: "1px solid var(--border-ai)",
+                      borderLeft: `2px solid ${tag.color}`,
+                      background: "var(--bg-ai-msg)",
+                      cursor: "pointer",
+                      scrollSnapAlign: "start",
+                      display: "flex",
+                      flexDirection: "column",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "4px" }}>
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          padding: "1px 4px",
+                          color: tag.color,
+                          border: `1px solid ${tag.border}`,
+                        }}
+                      >
+                        {insight.tag}
+                      </span>
+                      <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>{insight.priority}</span>
+                    </div>
+                    <div
+                      style={{
+                        fontSize: "13px",
+                        color: "var(--text-primary)",
+                        lineHeight: "1.35",
+                        display: "-webkit-box",
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: "vertical",
+                        overflow: "hidden",
+                      }}
+                    >
+                      {insight.title}
+                    </div>
+                    {insight.subtitle && (
+                      <div
+                        style={{
+                          fontSize: "11px",
+                          color: "var(--text-muted)",
+                          marginTop: "2px",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {insight.subtitle}
+                      </div>
+                    )}
+                    {insight.action && renderApplyAction(insight, idx)}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+      </div>
+    );
+  };
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 90px)" }}>
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        height: m("100%", "calc(100vh - 90px)"),
+        minHeight: m(0, undefined),
+        overflowWrap: m("break-word", undefined),
+      }}
+    >
       {/* Tab bar */}
       <div
         style={{
           display: "flex",
           borderBottom: "1px solid var(--border-default)",
           background: "var(--bg-card)",
+          overflowX: m("auto", undefined),
+          scrollbarWidth: m("none", undefined),
+          flexShrink: m(0, undefined),
         }}
       >
         {(["insights", "scenarios", "tax", "review"] as TabType[]).map((tab) => (
@@ -1896,8 +2241,11 @@ export default function AIAdvisor() {
             onClick={() => setActiveTab(tab)}
             style={{
               fontSize: "11px",
-              letterSpacing: "0.15em",
-              padding: "8px 20px",
+              letterSpacing: m("0.06em", "0.15em"),
+              padding: m("0 14px", "8px 20px"),
+              minHeight: m("44px", undefined),
+              whiteSpace: m("nowrap", undefined),
+              flex: m("1 0 auto", undefined),
               color: activeTab === tab ? "var(--amber)" : "var(--text-muted)",
               background: "transparent",
               border: "none",
@@ -1906,13 +2254,28 @@ export default function AIAdvisor() {
               transition: "all 0.15s",
             }}
           >
-            {TAB_LABELS[tab]}
+            {isMobile && tab === "review" ? "REVIEW" : TAB_LABELS[tab]}
           </button>
         ))}
       </div>
 
       {/* Tab content */}
-      {activeTab === "insights" ? (
+      {activeTab === "insights" && isMobile ? (
+        <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, overflow: "hidden" }}>
+          {!selectedInsight && renderMobileInsightStrip()}
+          <div
+            style={{
+              flex: 1,
+              minHeight: 0,
+              display: "flex",
+              flexDirection: "column",
+              background: "var(--bg-ai)",
+            }}
+          >
+            {selectedInsight ? renderInsightDetail() : renderGeneralChat()}
+          </div>
+        </div>
+      ) : activeTab === "insights" ? (
         <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
           {/* Left: Insights panel */}
           <div
@@ -2082,76 +2445,7 @@ export default function AIAdvisor() {
                     >
                       {insight.subtitle}
                     </div>
-                    {insight.action && (() => {
-                      const applyKey = insight.id || String(idx);
-                      const state = applyState[applyKey];
-                      if (state?.status === "done") {
-                        return (
-                          <div
-                            style={{
-                              marginTop: "6px",
-                              fontSize: "11px",
-                              letterSpacing: "0.05em",
-                              padding: "3px 8px",
-                              color: "var(--green)",
-                              border: "1px solid #05966944",
-                              background: "#05966911",
-                              display: "inline-block",
-                              lineHeight: "1.4",
-                            }}
-                          >
-                            ✓ {state.summary}
-                          </div>
-                        );
-                      }
-                      return (
-                        <div style={{ marginTop: "6px" }}>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleApplyAction(insight, applyKey);
-                            }}
-                            disabled={state?.status === "pending"}
-                            style={{
-                              fontSize: "11px",
-                              letterSpacing: "0.08em",
-                              padding: "3px 8px",
-                              color:
-                                state?.status === "error" ? "var(--red)" : "var(--green)",
-                              border: `1px solid ${
-                                state?.status === "error" ? "#cc333344" : "var(--border-active)"
-                              }`,
-                              background: "transparent",
-                              cursor: state?.status === "pending" ? "wait" : "pointer",
-                              textAlign: "left",
-                            }}
-                            title={
-                              state?.status === "error" && state.detail
-                                ? state.detail
-                                : undefined
-                            }
-                          >
-                            {state?.status === "pending"
-                              ? "APPLYING..."
-                              : state?.status === "error"
-                              ? "✗ FAILED — RETRY"
-                              : `► ${insight.action.label}`}
-                          </button>
-                          {state?.status === "error" && state.detail && (
-                            <div
-                              style={{
-                                marginTop: "3px",
-                                fontSize: "11px",
-                                color: "var(--text-muted)",
-                                lineHeight: "1.4",
-                              }}
-                            >
-                              {state.detail}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })()}
+                    {insight.action && renderApplyAction(insight, idx)}
                   </div>
                 ))
               )}
@@ -2174,6 +2468,7 @@ export default function AIAdvisor() {
         <div
           style={{
             flex: 1,
+            minHeight: m(0, undefined),
             display: "flex",
             flexDirection: "column",
             background: "var(--bg-ai)",
@@ -2185,6 +2480,7 @@ export default function AIAdvisor() {
         <div
           style={{
             flex: 1,
+            minHeight: m(0, undefined),
             display: "flex",
             flexDirection: "column",
             background: "var(--bg-ai)",
@@ -2196,6 +2492,7 @@ export default function AIAdvisor() {
         <div
           style={{
             flex: 1,
+            minHeight: m(0, undefined),
             display: "flex",
             flexDirection: "column",
             background: "var(--bg-ai)",

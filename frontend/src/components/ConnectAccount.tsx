@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { usePlaidLink } from "../hooks/usePlaidLink";
 import type { PlaidStatus } from "../hooks/usePlaidLink";
+import { useResponsive } from "../hooks/useIsMobile";
 
 interface ConnectAccountProps {
   variant?: "default" | "cta";
@@ -27,6 +28,7 @@ export default function ConnectAccount({
   variant = "default",
 }: ConnectAccountProps) {
   const { open, loading, error, success, status, clearMessages } = usePlaidLink();
+  const { m } = useResponsive();
 
   useEffect(() => {
     if (!success) return;
@@ -105,12 +107,14 @@ export default function ConnectAccount({
         disabled={loading}
         style={{
           fontSize: "11px",
-          letterSpacing: "0.1em",
+          letterSpacing: m("0.05em", "0.1em"),
           padding: "4px 12px",
           color: "var(--green)",
           border: "1px solid var(--border-active)",
           background: "transparent",
           cursor: loading ? "default" : "pointer",
+          minHeight: m("44px", undefined),
+          width: m("100%", undefined),
         }}
       >
         {loading ? "CONNECTING..." : "+ CONNECT ACCOUNT"}
@@ -130,6 +134,7 @@ function Toast({
   success: string | null;
   onDismiss: () => void;
 }) {
+  const { m } = useResponsive();
   if (!error && !success) return null;
 
   const isError = !!error;
@@ -137,9 +142,11 @@ function Toast({
     <div
       style={{
         position: "fixed",
-        bottom: "40px",
-        right: "16px",
-        maxWidth: "min(640px, calc(100vw - 32px))",
+        // On mobile, span the width and sit above the bottom tab bar.
+        bottom: m("calc(65px + env(safe-area-inset-bottom))", "40px"),
+        right: m("12px", "16px"),
+        left: m("12px", undefined),
+        maxWidth: m("none", "min(640px, calc(100vw - 32px))"),
         zIndex: 50,
         display: "flex",
         alignItems: "center",
@@ -151,10 +158,12 @@ function Toast({
         border: `1px solid ${isError ? "var(--border-red)" : "var(--border-active)"}`,
       }}
     >
-      <span>{error || success}</span>
+      <span style={{ flex: m(1, undefined), overflowWrap: m("anywhere", undefined) }}>{error || success}</span>
       <button
         onClick={onDismiss}
         style={{
+          minWidth: m("44px", undefined),
+          minHeight: m("44px", undefined),
           color: "var(--text-muted)",
           background: "transparent",
           border: "none",

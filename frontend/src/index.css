@@ -180,3 +180,19 @@ input, textarea, select, button {
 .recharts-cartesian-grid-vertical line {
   stroke: var(--border-subtle) !important;
 }
+
+/* ── Mobile ─────────────────────────────────────────────────────────── */
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (max-width: 768px) {
+  /* iOS zooms the page when focusing inputs under 16px */
+  input, textarea, select {
+    font-size: 16px !important;
+  }
+
+  button, a {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
