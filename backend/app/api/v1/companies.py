@@ -9,6 +9,7 @@ compliance agent can read and correct it directly:
   llc/AGENT.md             rules the agent follows
 """
 import datetime as _dt
+import html
 import json
 import os
 import re
@@ -18,9 +19,16 @@ import threading
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.models.account import Account
+from app.models.transaction import Transaction
+from app.services import homewick_service
 
 router = APIRouter(prefix="/companies", tags=["companies"])
 
@@ -377,3 +385,207 @@ def toggle_item(kind: str, item_id: str, request: Request):
             item["doneOn"] = _today()
         _write(REGISTER, data)
     return {"ok": True}
+
+
+# ── Taxes: per-company P&L and a quarterly estimated-tax figure ──────
+# A planning estimate only. Single-member LLCs are taxed on the owner's
+# personal return, so the real number depends on things this app cannot see
+# (other income, withholding, deductions, credits).
+
+SE_TAX_RATE = 0.153          # 12.4% Social Security + 2.9% Medicare
+SE_NET_FACTOR = 0.9235       # share of net profit subject to SE tax
+SS_RATE = 0.124
+MEDICARE_RATE = 0.029
+SS_WAGE_BASE = {2026: 184_500}   # ssa.gov; later years fall back to the latest known
+DEFAULT_INCOME_TAX_RATE = 0.22
+HOMEWICK_ENTITY_ID = "homewick-cleaning"
+
+
+def _roll_to_business_day(day: _dt.date) -> _dt.date:
+    """Weekend → Monday; Martin Luther King Jr. Day (3rd Monday of January) → Tuesday."""
+    while day.weekday() >= 5:
+        day += _dt.timedelta(days=1)
+    if day.month == 1 and day.weekday() == 0 and 15 <= day.day <= 21:
+        day += _dt.timedelta(days=1)
+    return day
+
+
+def _installments(year: int) -> list:
+    """Form 1040-ES payment periods and due dates for a tax year."""
+    rows = [
+        ("Q1", "Jan 1 – Mar 31", _dt.date(year, 4, 15)),
+        ("Q2", "Apr 1 – May 31", _dt.date(year, 6, 15)),
+        ("Q3", "Jun 1 – Aug 31", _dt.date(year, 9, 15)),
+        ("Q4", "Sep 1 – Dec 31", _dt.date(year + 1, 1, 15)),
+    ]
+    today = _dt.date.today()
+    out = []
+    for label, period, due in rows:
+        due = _roll_to_business_day(due)
+        out.append({"label": label, "period": period, "due": due.isoformat(), "past": due < today})
+    return out
+
+
+def _estimate(net_profit: float, income_rate: float, year: int) -> dict:
+    """Self-employment tax plus income tax at the owner's chosen rate."""
+    if net_profit <= 0:
+        return {"se_tax": 0.0, "income_tax": 0.0, "total": 0.0}
+    base = net_profit * SE_NET_FACTOR
+    wage_base = SS_WAGE_BASE.get(year, SS_WAGE_BASE[max(SS_WAGE_BASE)])
+    se_tax = min(base, wage_base) * SS_RATE + base * MEDICARE_RATE
+    income_tax = max(net_profit - se_tax / 2, 0) * income_rate   # half of SE tax is deductible
+    return {"se_tax": round(se_tax, 2), "income_tax": round(income_tax, 2), "total": round(se_tax + income_tax, 2)}
+
+
+def _bank_totals(db: Session, account_ids: list, start: _dt.date, end: _dt.date) -> tuple:
+    """(income, expenses) on the given accounts. Plaid convention: negative = money in.
+
+    Only transfers between the owner's own accounts are left out. Payments to
+    people stay in: from a business account they are usually contractor pay.
+    """
+    if not account_ids:
+        return 0.0, 0.0
+    base = db.query(Transaction).filter(
+        Transaction.account_id.in_(account_ids),
+        Transaction.date >= start,
+        Transaction.date <= end,
+        Transaction.pending == False,  # noqa: E712
+        func.coalesce(Transaction.category, "") != "TRANSFER",
+    )
+    income = abs(float(base.filter(Transaction.amount < 0).with_entities(func.coalesce(func.sum(Transaction.amount), 0)).scalar()))
+    expenses = float(base.filter(Transaction.amount > 0).with_entities(func.coalesce(func.sum(Transaction.amount), 0)).scalar())
+    return round(income, 2), round(expenses, 2)
+
+
+def _homewick_totals() -> Optional[tuple]:
+    """(income, expenses) for the year so far from Homewick's own records, or None."""
+    summary = homewick_service.get_business_summary()
+    if not summary.get("available"):
+        return None
+    contractors = homewick_service.get_contractors()
+    paid = contractors.get("total_ytd_paid_cents", 0) if contractors.get("available") else 0
+    return round(summary.get("ytd_revenue_cents", 0) / 100, 2), round(paid / 100, 2)
+
+
+@router.get("/taxes")
+def get_taxes(db: Session = Depends(get_db)):
+    """Year-to-date profit per company and an estimated-tax figure for the owner."""
+    data = _register()
+    today = _dt.date.today()
+    year = today.year
+    start = _dt.date(year, 1, 1)
+    rate = float((data.get("settings") or {}).get("incomeTaxRate", DEFAULT_INCOME_TAX_RATE))
+
+    accounts = db.query(Account).filter(Account.is_business == True).all()  # noqa: E712
+    entity_ids = {e["id"] for e in data["entities"]}
+
+    def account_out(a: Account) -> dict:
+        return {"id": a.id, "name": a.name, "balance": round(float(a.current_balance or 0), 2), "company_id": a.company_id if a.company_id in entity_ids else None}
+
+    companies = []
+    for entity in data["entities"]:
+        own = [a for a in accounts if a.company_id == entity["id"]]
+        if own:
+            income, expenses = _bank_totals(db, [a.id for a in own], start, today)
+            source = "bank"
+        elif entity["id"] == HOMEWICK_ENTITY_ID and (totals := _homewick_totals()) is not None:
+            income, expenses = totals
+            source = "homewick"
+        else:
+            income, expenses, source = 0.0, 0.0, "none"
+        companies.append({
+            "id": entity["id"], "name": entity["name"], "source": source,
+            "income": income, "expenses": expenses, "net": round(income - expenses, 2),
+            "accounts": [account_out(a) for a in own],
+        })
+
+    loose = [a for a in accounts if a.company_id not in entity_ids]
+    loose_income, loose_expenses = _bank_totals(db, [a.id for a in loose], start, today)
+    unassigned = {
+        "income": loose_income, "expenses": loose_expenses, "net": round(loose_income - loose_expenses, 2),
+        "accounts": [account_out(a) for a in loose],
+    }
+
+    net = round(sum(c["net"] for c in companies) + unassigned["net"], 2)
+    estimate = _estimate(net, rate, year)
+    marginal = _estimate(net + 1000, rate, year)["total"] - estimate["total"] if net > 0 else _estimate(1000, rate, year)["total"]
+    installments = _installments(year)
+    return {
+        "year": year,
+        "as_of": today.isoformat(),
+        "income_tax_rate": rate,
+        "companies": companies,
+        "unassigned": unassigned,
+        "net_profit": net,
+        **estimate,
+        "set_aside_per_1000": round(marginal, 2),
+        "installments": installments,
+        "next_due": next((i for i in installments if not i["past"]), None),
+    }
+
+
+class SettingsBody(BaseModel):
+    incomeTaxRate: float
+
+
+@router.post("/settings")
+def update_settings(body: SettingsBody, request: Request):
+    _check_origin(request)
+    if not 0 <= body.incomeTaxRate <= 0.6:
+        raise HTTPException(status_code=400, detail="Rate must be between 0 and 0.6")
+    with _lock:
+        data = _register()
+        data.setdefault("settings", {})["incomeTaxRate"] = round(body.incomeTaxRate, 4)
+        _write(REGISTER, data)
+    return {"ok": True}
+
+
+# ── Filing packets: a printable worksheet per filing ─────────────────
+# The agent prepares these in register.json ("packets"); the owner reviews,
+# then files on the official site or form. Nothing here submits anything.
+
+@router.get("/packets/{packet_id}/print", response_class=HTMLResponse)
+def print_packet(packet_id: str):
+    data = _register()
+    packet = next((p for p in data.get("packets", []) if p["id"] == packet_id), None)
+    if packet is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    esc = lambda value: html.escape(str(value or ""))  # noqa: E731
+    entity = next((e for e in data["entities"] if e["id"] == packet.get("entity")), None)
+
+    def rows(items, cols):
+        return "".join("<tr>" + "".join(f"<td>{esc(c)}</td>" for c in (list(item) + [""] * cols)[:cols]) + "</tr>" for item in items)
+
+    def bullets(items, ordered=False):
+        tag = "ol" if ordered else "ul"
+        return f"<{tag}>" + "".join(f"<li>{esc(i)}</li>" for i in items) + f"</{tag}>"
+
+    blockers = packet.get("blockers") or []
+    url = packet.get("url") or ""
+    link = f'<a href="{esc(url)}">{esc(url)}</a>' if url.startswith("https://") else esc(url)
+    body = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>{esc(packet['title'])}</title>
+<style>
+ body{{font:14px/1.5 -apple-system,Helvetica,Arial,sans-serif;color:#111;max-width:760px;margin:32px auto;padding:0 24px}}
+ h1{{font-size:22px;margin:0 0 2px}} h2{{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:#555;margin:26px 0 8px}}
+ .sub{{color:#555}} table{{width:100%;border-collapse:collapse}} td{{border-top:1px solid #ddd;padding:7px 10px 7px 0;vertical-align:top}}
+ td:first-child{{width:34%;color:#555}} td:last-child{{color:#777;font-size:12px}} .value td:nth-child(2){{font-weight:600;color:#111}}
+ .warn{{border:1.5px solid #b45309;border-radius:8px;padding:10px 14px;margin-top:16px}} .warn b{{color:#b45309}}
+ .foot{{margin-top:32px;border-top:1px solid #ddd;padding-top:12px;color:#777;font-size:12px}} button{{font:inherit;padding:6px 14px}}
+ @media print{{button{{display:none}} body{{margin:0 auto}}}}
+</style></head><body>
+<button onclick="window.print()">Print or save as PDF</button>
+<h1>{esc(packet['title'])}</h1>
+<div class="sub">{esc(entity['name'] if entity else packet.get('entity'))} · prepared {esc(packet.get('prepared'))}</div>
+{f'<div class="warn"><b>Not ready to file.</b>{bullets(blockers)}</div>' if blockers else ''}
+<h2>Where and how</h2>
+<table><tr><td>File with</td><td>{esc(packet.get('agency'))}</td><td></td></tr>
+<tr><td>Form or system</td><td>{esc(packet.get('form'))}</td><td></td></tr>
+<tr><td>Where</td><td>{link}</td><td></td></tr>
+<tr><td>Fee</td><td>{esc(packet.get('fee'))}</td><td></td></tr></table>
+<h2>Values to enter</h2>
+<table class="value">{rows(packet.get('fields') or [], 3)}</table>
+{'<h2>Attach</h2>' + bullets(packet['attachments']) if packet.get('attachments') else ''}
+<h2>Steps</h2>{bullets(packet.get('steps') or [], ordered=True)}
+<div class="foot">{esc(packet.get('verified'))}<br>Prepared from your records for you to review and file yourself. Not legal or tax advice. Check every value against the official form before submitting.</div>
+</body></html>"""
+    return HTMLResponse(body, headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})

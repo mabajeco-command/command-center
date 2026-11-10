@@ -35,12 +35,25 @@ to a lawyer or CPA.
   backend `backend/app/api/v1/companies.py`, page `frontend/src/pages/Companies.tsx`). It reads
   and writes the files in this folder. Local only. Do not touch the rest of the command center
   (bank data, Plaid, database) during a compliance check.
+- `packets` in the register — one entry per filing you have prepared for the owner. The Filings
+  tab shows them and prints each as a worksheet. Shape: `id`, `entity`, `title`, `prepared`
+  (date), `agency`, `form`, `url` (official https page), `fee`, `fields` ([label, value, source]
+  — the exact values to enter), `attachments`, `steps`, `blockers` (what is still missing; empty
+  means ready to file) and `verified` (which official page you checked the form and fee on, and
+  when). Add a packet when a filing is within 60 days or overdue; remove it once the filing is
+  confirmed done. Never put a full EIN or SSN in a packet: write "EIN ending 1234 (from your EIN
+  letter)".
+- `settings.incomeTaxRate` in the register — the owner's chosen federal rate for the Taxes tab.
+  Leave it alone. The Taxes tab computes its estimate live from bank and Homewick records.
 - Texas standing: comptroller.texas.gov/taxes/franchise/account-status/search (by name or
   SOS file number). Georgia standing: ecorp.sos.ga.gov/BusinessSearch.
 - `documents/<entity id>/` — filed copies of formation papers, EIN letters, operating
   agreements, annual reports, tax returns, receipts.
 - `documents/inbox/` — new documents the owner dropped in, not yet filed.
 - `log.md` — dated record of each check you ran and what you found. Append only.
+
+`archived` in the register holds companies the owner has let go. Do not check or report on
+them unless the owner asks, or a document or notice about one arrives.
 
 ## Routine check (each scheduled run)
 
