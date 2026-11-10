@@ -8,6 +8,7 @@ import {
   addCreditDispute,
   updateCreditDispute,
   deleteCreditDispute,
+  regenerateCreditPlaybook,
 } from "../services/api";
 
 const KEY = ["credit"];
@@ -17,9 +18,14 @@ export function useCredit() {
     queryKey: KEY,
     queryFn: getCredit,
     staleTime: 30 * 1000,
-    // Poll while the agent is still reading an uploaded report (it can take a few minutes).
-    refetchInterval: (query) =>
-      query.state.data?.uploads.some((u) => u.status === "queued" || u.status === "reading") ? 5000 : false,
+    // Poll while the agent is reading an uploaded report or writing a plan.
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (!data) return false;
+      const reading = data.uploads.some((u) => u.status === "queued" || u.status === "reading");
+      const writing = data.accounts.some((a) => a.playbook?.status === "generating");
+      return reading || writing ? 4000 : false;
+    },
   });
 }
 
@@ -40,3 +46,4 @@ export const useAddCreditDispute = () => useCreditMutation(addCreditDispute);
 export const useUpdateCreditDispute = () =>
   useCreditMutation(({ id, ...body }: { id: string; status?: string; sentOn?: string; outcome?: string }) => updateCreditDispute(id, body));
 export const useDeleteCreditDispute = () => useCreditMutation(deleteCreditDispute);
+export const useRegenerateCreditPlaybook = () => useCreditMutation(regenerateCreditPlaybook);
