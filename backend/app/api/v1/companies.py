@@ -46,7 +46,31 @@ MEDIA_TYPES = {
     ".gif": "image/gif", ".webp": "image/webp", ".txt": "text/plain; charset=utf-8",
 }
 CLAUDE_BIN = os.environ.get("CLAUDE_BIN", "claude")
-ALLOWED_ORIGIN = re.compile(r"^http://(localhost|127\.0\.0\.1):\d+$")
+LOCAL_ORIGIN = re.compile(r"^http://(localhost|127\.0\.0\.1)(:\d+)?$")
+_own_hosts: Optional[set] = None
+
+
+def _allowed_hosts() -> set:
+    """Host names this dashboard is legitimately served under besides localhost.
+
+    The app is also reached over Tailscale (`tailscale serve`), so this machine's
+    own tailnet names are allowed. Extra origins' hosts can be listed, comma
+    separated, in COMMAND_CENTER_HOSTS. Looked up once per process.
+    """
+    global _own_hosts
+    if _own_hosts is None:
+        hosts = {h.strip().lower() for h in os.environ.get("COMMAND_CENTER_HOSTS", "").split(",") if h.strip()}
+        for binary in ("tailscale", "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"):
+            try:
+                out = subprocess.run([binary, "status", "--json"], capture_output=True, text=True, timeout=5)
+                name = json.loads(out.stdout)["Self"]["DNSName"].rstrip(".").lower()
+            except Exception:  # noqa: BLE001 — Tailscale missing or not running
+                continue
+            if name:
+                hosts.update({name, name.split(".")[0]})
+                break
+        _own_hosts = hosts
+    return _own_hosts
 
 _lock = threading.RLock()  # guards the two JSON files
 
@@ -112,9 +136,12 @@ def _update_upload(upload_id: str, patch: dict) -> Optional[dict]:
 
 
 def _check_origin(request: Request) -> None:
-    """Writes must come from the local dashboard (or a non-browser local client)."""
+    """Writes must come from this dashboard (localhost or this machine's Tailscale name)."""
     origin = request.headers.get("origin")
-    if origin and not ALLOWED_ORIGIN.match(origin):
+    if not origin or LOCAL_ORIGIN.match(origin):
+        return
+    match = re.match(r"^https?://([^/:]+)(:\d+)?$", origin)
+    if not match or match.group(1).lower() not in _allowed_hosts():
         raise HTTPException(status_code=403, detail="Bad origin")
 
 
