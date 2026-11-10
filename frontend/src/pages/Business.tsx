@@ -19,7 +19,8 @@ import { Icon } from "../components/icons";
 // Business summary/contractor figures arrive in CENTS; /business/pnl is dollars.
 const fromCents = (cents: number) => cents / 100;
 
-const NEEDS_1099_THRESHOLD = 600; // $600 — 1099-NEC reporting threshold
+const NEEDS_1099_THRESHOLD = 2000; // $2,000 — 1099-NEC threshold for payments made in 2026 and later (was $600)
+const THRESHOLD_LABEL = `$${NEEDS_1099_THRESHOLD.toLocaleString("en-US")}`;
 const NEAR_1099_RATIO = 0.75; // warn once a contractor is within 25% of the threshold
 
 function monthLabel(month: string): string {
@@ -355,9 +356,9 @@ function ContractorRow({ contractor: c }: { contractor: BusinessContractor }) {
   const badge1099 = c.needs_1099 ? (
     <Badge tone="neg">1099 required</Badge>
   ) : (
-    <span title={`${fmtCurrency(ytdPaid)} paid toward the $${NEEDS_1099_THRESHOLD} 1099-NEC threshold`}>
+    <span title={`${fmtCurrency(ytdPaid)} paid toward the ${THRESHOLD_LABEL} 1099-NEC threshold`}>
       <Badge tone={near ? "warn" : "neutral"}>
-        {fmtCurrency(ytdPaid, { decimals: 0 })} / ${NEEDS_1099_THRESHOLD}
+        {fmtCurrency(ytdPaid, { decimals: 0 })} / {THRESHOLD_LABEL}
       </Badge>
     </span>
   );

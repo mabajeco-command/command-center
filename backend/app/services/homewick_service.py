@@ -15,8 +15,10 @@ CACHE_TTL = 120  # seconds — Homewick numbers move slowly, spare the prod DB
 # Sentinel distinguishing "cache miss" from cached falsy values
 _CACHE_MISS = object()
 
-# $600 1099-NEC reporting threshold, in cents
-NEEDS_1099_THRESHOLD_CENTS = 60000
+# 1099-NEC reporting threshold, in cents: $2,000 for payments made in tax years
+# beginning after 2025 (was $600); may be inflation-adjusted from 2027. Source:
+# IRS Instructions for Forms 1099-MISC and 1099-NEC.
+NEEDS_1099_THRESHOLD_CENTS = 200000
 
 
 def _cached(key: str, ttl: int = CACHE_TTL):

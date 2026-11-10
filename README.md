@@ -31,6 +31,10 @@ Its data is plain files under `llc/` (register, uploaded documents, log), kept o
 `llc/AGENT.md` holds the rules for the weekly compliance agent that maintains them.
 Uploaded documents are read by the `claude` command-line tool, which must be installed.
 
+Tabs: Overview, To do, Deadlines, Filings (printable worksheets for each filing), Taxes
+(profit per company and an estimated-tax figure), Companies and Documents. Business accounts
+can be tagged to a company (`accounts.company_id`) so each LLC gets its own profit and loss.
+
 ## Scripts
 
 | Script       | Purpose                                       |

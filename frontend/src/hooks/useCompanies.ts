@@ -4,6 +4,9 @@ import {
   toggleCompanyItem,
   uploadCompanyDocument,
   assignCompanyUpload,
+  getCompanyTaxes,
+  setCompanyTaxRate,
+  setAccountCompany,
 } from "../services/api";
 
 const KEY = ["companies", "register"];
@@ -43,5 +46,30 @@ export function useAssignCompanyUpload() {
     mutationFn: ({ id, entityId, label }: { id: string; entityId: string; label: string }) =>
       assignCompanyUpload(id, entityId, label),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+const TAX_KEY = ["companies", "taxes"];
+
+export function useCompanyTaxes() {
+  return useQuery({ queryKey: TAX_KEY, queryFn: getCompanyTaxes, staleTime: 2 * 60 * 1000 });
+}
+
+export function useSetCompanyTaxRate() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (rate: number) => setCompanyTaxRate(rate),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: TAX_KEY }),
+  });
+}
+
+export function useSetAccountCompany() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, company_id }: { id: number; company_id: string | null }) => setAccountCompany(id, company_id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: TAX_KEY });
+      queryClient.invalidateQueries({ queryKey: ["accounts"] });
+    },
   });
 }

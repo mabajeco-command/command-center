@@ -161,6 +161,10 @@ def update_account_flags(account_id: int, body: AccountFlagsUpdate, db: Session 
 
     if body.is_business is not None:
         account.is_business = body.is_business
+        if not body.is_business:
+            account.company_id = None
+    if "company_id" in body.model_fields_set:
+        account.company_id = (body.company_id or None)
 
     db.commit()
     db.refresh(account)

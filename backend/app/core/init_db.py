@@ -153,6 +153,20 @@ def _migrate_goal_linked_account() -> None:
                 conn.execute(text("ALTER TABLE goals ADD COLUMN linked_account_id INTEGER"))
 
 
+def _migrate_account_company() -> None:
+    """Add company_id column to accounts table if missing (per-LLC P&L).
+
+    Runs AFTER _migrate_manual_accounts: that function's legacy table rebuild
+    copies an explicit column list that does not include company_id.
+    """
+    inspector = inspect(engine)
+    if "accounts" in inspector.get_table_names():
+        columns = [c["name"] for c in inspector.get_columns("accounts")]
+        if "company_id" not in columns:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE accounts ADD COLUMN company_id VARCHAR(60)"))
+
+
 def init_db() -> None:
     """Create all tables in the database."""
     Base.metadata.create_all(bind=engine)
@@ -163,6 +177,7 @@ def init_db() -> None:
     _cleanup_stale_pending_transactions()
     _migrate_digests_unique_week()
     _migrate_goal_linked_account()
+    _migrate_account_company()  # after _migrate_manual_accounts — see docstring
 
 
 if __name__ == "__main__":

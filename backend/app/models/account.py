@@ -29,6 +29,8 @@ class Account(Base):
     interest_rate: Mapped[Optional[float]] = mapped_column(Numeric(6, 3))
     min_payment: Mapped[Optional[float]] = mapped_column(Numeric(10, 2))
     is_business: Mapped[bool] = mapped_column(default=False, server_default="0")
+    # Which LLC a business account belongs to: an entity id from llc/data/register.json.
+    company_id: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
 
     institution: Mapped[Optional["Institution"]] = relationship(back_populates="accounts")  # noqa: F821
     transactions: Mapped[list["Transaction"]] = relationship(back_populates="account")  # noqa: F821

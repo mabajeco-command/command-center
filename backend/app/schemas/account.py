@@ -22,6 +22,7 @@ class AccountOut(BaseModel):
     interest_rate: Optional[float] = None
     min_payment: Optional[float] = None
     is_business: bool = False
+    company_id: Optional[str] = None
 
     model_config = {"from_attributes": True}
 
@@ -48,6 +49,8 @@ class AccountFlagsUpdate(BaseModel):
     """Flags togglable on any account (Plaid or manual)."""
 
     is_business: Optional[bool] = None
+    # Entity id from the company register; send null to clear.
+    company_id: Optional[str] = None
 
 
 class ManualAccountUpdate(BaseModel):

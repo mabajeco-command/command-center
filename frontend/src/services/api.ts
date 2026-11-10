@@ -79,6 +79,7 @@ export interface AccountDetail {
   interest_rate: number | null;
   min_payment: number | null;
   is_business: boolean;
+  company_id: string | null;
 }
 
 export interface ManualAccountCreate {
@@ -1201,8 +1202,11 @@ export interface CompanyRegister {
   owner: string;
   lastChecked: string;
   entities: CompanyEntity[];
+  /** Companies the owner has let go: kept for the record, not tracked. */
+  archived?: CompanyEntity[];
   actions: CompanyAction[];
   deadlines: CompanyDeadline[];
+  packets?: FilingPacket[];
   files: Record<string, string[]>;
   uploads: CompanyUpload[];
 }
@@ -1227,3 +1231,70 @@ export const assignCompanyUpload = (id: string, entityId: string, label: string)
 /** URL that opens a filed document (path is relative to the documents folder). */
 export const companyDocumentUrl = (path: string) =>
   `${API_BASE}/companies/documents/${path.split("/").map(encodeURIComponent).join("/")}`;
+
+/** A filing the agent prepared: where to file and the exact values to enter. */
+export interface FilingPacket {
+  id: string;
+  entity: string;
+  title: string;
+  prepared: string;
+  agency: string;
+  form: string;
+  url: string;
+  fee: string;
+  fields: [label: string, value: string, source: string][];
+  attachments?: string[];
+  steps: string[];
+  blockers?: string[];
+  verified: string;
+}
+
+export interface CompanyTaxAccount {
+  id: number;
+  name: string;
+  balance: number;
+  company_id: string | null;
+}
+
+export interface CompanyTaxRow {
+  id: string;
+  name: string;
+  /** Where the figures came from: tagged bank accounts, Homewick's own records, or nothing yet. */
+  source: "bank" | "homewick" | "none";
+  income: number;
+  expenses: number;
+  net: number;
+  accounts: CompanyTaxAccount[];
+}
+
+export interface CompanyTaxInstallment {
+  label: string;
+  period: string;
+  due: string;
+  past: boolean;
+}
+
+export interface CompanyTaxes {
+  year: number;
+  as_of: string;
+  income_tax_rate: number;
+  companies: CompanyTaxRow[];
+  unassigned: { income: number; expenses: number; net: number; accounts: CompanyTaxAccount[] };
+  net_profit: number;
+  se_tax: number;
+  income_tax: number;
+  total: number;
+  set_aside_per_1000: number;
+  installments: CompanyTaxInstallment[];
+  next_due: CompanyTaxInstallment | null;
+}
+
+export const getCompanyTaxes = () => api.get<CompanyTaxes>("/companies/taxes").then((r) => r.data);
+
+export const setCompanyTaxRate = (incomeTaxRate: number) =>
+  api.post("/companies/settings", { incomeTaxRate }).then((r) => r.data);
+
+export const setAccountCompany = (id: number, company_id: string | null) =>
+  api.patch<AccountDetail>(`/accounts/${id}`, { company_id }).then((r) => r.data);
+
+export const filingPacketPrintUrl = (id: string) => `${API_BASE}/companies/packets/${encodeURIComponent(id)}/print`;
