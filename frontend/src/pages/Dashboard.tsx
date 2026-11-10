@@ -28,6 +28,7 @@ import {
   type Tone,
 } from "../components/ui";
 import CompaniesAlert from "../components/CompaniesAlert";
+import CreditAlert from "../components/CreditAlert";
 import { Icon } from "../components/icons";
 import { HideRecurringButton } from "../components/HideRecurring";
 import { NetWorthHeroCard, CompositionCard, GroupedAccountsCard } from "../components/NetWorthOverview";
@@ -595,6 +596,7 @@ export default function Dashboard() {
     <Page>
       <PageHeader title={greeting()} subtitle={todayLabel} />
       <CompaniesAlert />
+      <CreditAlert />
 
       {isMobile ? (
         <>

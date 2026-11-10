@@ -26,3 +26,6 @@ dist/
 llc/data/
 llc/documents/
 llc/log.md
+
+# Personal tax records (private)
+personal/

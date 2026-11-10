@@ -11,6 +11,8 @@ import AIAdvisor from "./pages/AIAdvisor";
 import Bills from "./pages/Bills";
 import Business from "./pages/Business";
 import Companies from "./pages/Companies";
+import Taxes from "./pages/Taxes";
+import Credit from "./pages/Credit";
 import SettingsPage from "./pages/SettingsPage";
 
 export default function App() {
@@ -28,6 +30,8 @@ export default function App() {
           <Route path="/bills" element={<Bills />} />
           <Route path="/business" element={<Business />} />
           <Route path="/companies" element={<Companies />} />
+          <Route path="/taxes" element={<Taxes />} />
+          <Route path="/credit" element={<Credit />} />
           <Route path="/advisor" element={<AIAdvisor />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>

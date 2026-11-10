@@ -18,6 +18,8 @@ const PAGES: { label: string; path: string; keywords: string; icon: IconName }[]
   { label: "Bills", path: "/bills", keywords: "bills payments due", icon: "bill" },
   { label: "Business", path: "/business", keywords: "business homewick mrr contractors", icon: "briefcase" },
   { label: "Companies", path: "/companies", keywords: "companies llc compliance standing filings deadlines documents registered agent franchise tax", icon: "building" },
+  { label: "Taxes", path: "/taxes", keywords: "taxes personal return w-2 1099 withholding estimated payments irs refund", icon: "percent" },
+  { label: "Credit", path: "/credit", keywords: "credit score report bureau transunion experian equifax collections charge-off inquiries disputes utilization", icon: "gauge" },
   { label: "AI Advisor", path: "/advisor", keywords: "ai advisor chat insights claude", icon: "spark" },
   { label: "Settings", path: "/settings", keywords: "settings plaid link configuration", icon: "settings" },
 ];
