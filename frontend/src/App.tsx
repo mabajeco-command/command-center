@@ -3,6 +3,7 @@ import Layout from "./components/Layout";
 import CommandPalette from "./components/CommandPalette";
 import Dashboard from "./pages/Dashboard";
 import Accounts from "./pages/Accounts";
+import Assets from "./pages/Assets";
 import Transactions from "./pages/Transactions";
 import Calendar from "./pages/Calendar";
 import NetWorth from "./pages/NetWorth";
@@ -23,6 +24,7 @@ export default function App() {
         <Route element={<Layout />}>
           <Route path="/" element={<Dashboard />} />
           <Route path="/accounts" element={<Accounts />} />
+          <Route path="/assets" element={<Assets />} />
           <Route path="/transactions" element={<Transactions />} />
           <Route path="/calendar" element={<Calendar />} />
           <Route path="/networth" element={<NetWorth />} />

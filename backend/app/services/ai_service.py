@@ -123,6 +123,14 @@ def build_financial_context(db: Session) -> dict:
     # Liabilities
     liabilities = [a for a in accounts_list if a["type"] in LIABILITY_TYPES]
 
+    # Real-world assets (property, land, …): owned count toward net worth, planned don't
+    from app.models.asset import Asset
+    from app.services.asset_service import serialize as serialize_asset
+
+    assets_list = [
+        serialize_asset(db, a) for a in db.query(Asset).filter(Asset.status.in_(("owned", "planned"))).all()
+    ]
+
     # Budgets — query month-to-date spending per budgeted category directly
     # (the top-8 categories list above would report $0 for categories ranked 9th+)
     import calendar
@@ -185,6 +193,7 @@ def build_financial_context(db: Session) -> dict:
         "transfers_moved": round(transfers_moved, 2),
         "goals": goals_list,
         "liabilities": liabilities,
+        "assets": assets_list,
         "budgets": budgets_list,
         "recurring": recurring_list,
         "recurring_summary": recurring_summary,
@@ -213,6 +222,27 @@ def _build_system_prompt(ctx: dict) -> str:
         f"- {l['name']} ({l['type']}): ${abs(l['balance']):,.2f}"
         for l in ctx["liabilities"]
     ) or "No liabilities."
+
+    def _asset_line(a: dict) -> str:
+        kind = a["asset_type"].replace("_", " ")
+        if a["status"] == "planned":
+            line = f"- PLANNED {a['name']} ({kind}{', ' + a['address'] if a['address'] else ''})"
+            if a["target_price"]:
+                line += f": target price ${a['target_price']:,.0f}"
+            if a["target_date"]:
+                line += f", buying by {a['target_date']}"
+            if a["goal"]:
+                line += f" — saving via goal '{a['goal']['name']}' ({a['goal']['progress_pct']}%)"
+            return line
+        line = f"- OWNED {a['name']} ({kind}{', ' + a['address'] if a['address'] else ''}): value ${a['current_value'] or 0:,.0f}"
+        line += f" (last valued {a['last_valued']})" if a["last_valued"] else ""
+        if a["purchase_price"] is not None:
+            line += f", bought {a['purchase_date']} for ${a['purchase_price']:,.0f}"
+        if a["loan"]:
+            line += f", loan {a['loan']['name']} ${a['loan']['balance']:,.0f}, equity ${a['equity']:,.0f}"
+        return line
+
+    assets_str = "\n".join(_asset_line(a) for a in ctx.get("assets", [])) or "No property, land or other assets tracked."
 
     budgets_str = "\n".join(
         f"- {b['category']}: ${b['spent']:,.2f} / ${b['limit']:,.2f} ({b['status']}) — projected ${b['projected']:,.2f}/mo, remaining ${b['remaining']:,.2f}"
@@ -264,6 +294,10 @@ Internal transfers (not spending): ${ctx.get('transfers_moved', 0):,.2f} moved b
 
 ### Liabilities
 {liabilities_str}
+
+### Property, Land & Other Assets
+(owned assets count toward net worth at their latest appraisal; planned ones are future purchases and do not)
+{assets_str}
 
 ### Monthly Budgets
 {budgets_str}

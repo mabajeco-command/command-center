@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.models.account import Account, personal_transactions_only
 from app.models.net_worth_snapshot import NetWorthSnapshot
+from app.services.asset_service import owned_assets, owned_value_on, value_on
 from app.services.categorization_service import is_spending_clause
 
 logger = logging.getLogger(__name__)
@@ -29,7 +30,7 @@ MILESTONE_LABELS = {
 
 
 # Home page groups: how the stacked chart and grouped accounts card split money.
-GROUP_ORDER = ["cash", "investments", "credit", "loans"]
+GROUP_ORDER = ["cash", "investments", "property", "credit", "loans"]
 
 
 def account_group(acct: Account) -> str | None:
@@ -59,6 +60,7 @@ def get_monthly_breakdown(db: Session, months: int = 12) -> dict:
 
     today = _dt.date.today()
     accounts = db.query(Account).all()
+    assets_owned = owned_assets(db)
     first_txn = db.query(func.min(Transaction.date)).scalar()
     start = first_txn or today
 
@@ -96,7 +98,9 @@ def get_monthly_breakdown(db: Session, months: int = 12) -> dict:
                 # Undo later activity: cash got `after` less, debt got `after` more.
                 balance = balance + after if group == "cash" else balance - after
             totals[group] += balance
-        assets = totals["cash"] + totals["investments"]
+        # Property history is real: each asset's latest valuation as of that month end.
+        totals["property"] = owned_value_on(db, end, assets_owned)
+        assets = totals["cash"] + totals["investments"] + totals["property"]
         liabilities = totals["credit"] + totals["loans"]
         points.append({
             "month": f"{y:04d}-{m:02d}",
@@ -121,7 +125,8 @@ def calculate_current_networth(db: Session) -> dict:
 
     total_assets = 0.0
     total_liabilities = 0.0
-    breakdown = {"assets": [], "liabilities": []}
+    # Real-world assets get their own list: breakdown["assets"] holds accounts only.
+    breakdown = {"assets": [], "liabilities": [], "properties": []}
 
     for acct in accounts:
         balance = float(acct.current_balance or 0)
@@ -141,6 +146,24 @@ def calculate_current_networth(db: Session) -> dict:
         elif acct.type in LIABILITY_TYPES:
             total_liabilities += abs(balance)
             breakdown["liabilities"].append(entry)
+
+    # Owned real-world assets (property, land, …); planned purchases never count.
+    for asset in owned_assets(db):
+        value = value_on(asset)
+        if value is None:
+            continue
+        last = asset.valuations[-1] if asset.valuations else None
+        total_assets += value
+        breakdown["properties"].append({
+            "asset_id": asset.id,
+            "name": asset.name,
+            "type": asset.asset_type,
+            "balance": value,
+            "source": "asset",
+            "last_updated": last.date.isoformat() if last else None,
+            "last_synced": None,
+            "group": "property",
+        })
 
     net_worth = total_assets - total_liabilities
 

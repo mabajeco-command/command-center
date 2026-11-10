@@ -39,7 +39,7 @@ export interface Account {
 }
 
 /** How the home page splits money: matches account_group() on the backend. */
-export type AccountGroup = "cash" | "investments" | "credit" | "loans";
+export type AccountGroup = "cash" | "investments" | "property" | "credit" | "loans";
 
 export interface NetWorthMonth {
   month: string; // "2026-10"
@@ -48,6 +48,7 @@ export interface NetWorthMonth {
   estimated: boolean;
   cash: number;
   investments: number;
+  property: number;
   credit: number;
   loans: number;
   assets: number;
@@ -116,7 +117,18 @@ export interface NetWorthCurrent {
   breakdown: {
     assets: Account[];
     liabilities: Account[];
+    /** Owned property, land and other real-world assets (see /assets). */
+    properties?: PropertyEntry[];
   };
+}
+
+export interface PropertyEntry {
+  asset_id: number;
+  name: string;
+  type: AssetType;
+  balance: number;
+  last_updated: string | null;
+  group: "property";
 }
 
 export interface NetWorthSnapshot {
@@ -1523,3 +1535,90 @@ export const regenerateCreditPlaybook = (key: string) =>
   api.post(`/credit/playbooks/${encodeURIComponent(key)}`).then((r) => r.data);
 
 export const creditPlaybookPrintUrl = (key: string) => `${API_BASE}/credit/playbooks/${encodeURIComponent(key)}/print`;
+
+// Assets: property, land and other real-world assets
+
+export type AssetType = "real_estate" | "land" | "business" | "other";
+export type AssetStatus = "planned" | "owned" | "sold";
+
+export interface AssetValuation {
+  id: number;
+  date: string;
+  value: number;
+  source: "purchase" | "appraisal" | "estimate";
+  note: string | null;
+}
+
+export interface AssetItem {
+  id: number;
+  name: string;
+  asset_type: AssetType;
+  status: AssetStatus;
+  address_line1: string | null;
+  address_line2: string | null;
+  city: string | null;
+  state: string | null;
+  postal_code: string | null;
+  /** One-line formatted address, or null when none is set. */
+  address: string | null;
+  location: string | null;
+  notes: string | null;
+  target_price: number | null;
+  target_date: string | null;
+  purchase_price: number | null;
+  purchase_date: string | null;
+  current_value: number | null;
+  gain: number | null;
+  equity: number | null;
+  loan: { account_id: number; name: string; balance: number } | null;
+  goal: { id: number; name: string; target_amount: number; current_amount: number; progress_pct: number } | null;
+  last_valued: string | null;
+  value_stale: boolean;
+  valuations: AssetValuation[];
+}
+
+export interface AssetsResponse {
+  items: AssetItem[];
+  totals: {
+    owned_value: number;
+    owned_equity: number;
+    owned_gain: number;
+    planned_cost: number;
+    owned_count: number;
+    planned_count: number;
+  };
+}
+
+export interface AssetInput {
+  name: string;
+  asset_type: AssetType;
+  status: AssetStatus;
+  address_line1?: string | null;
+  address_line2?: string | null;
+  city?: string | null;
+  state?: string | null;
+  postal_code?: string | null;
+  location?: string | null;
+  notes?: string | null;
+  target_price?: number | null;
+  target_date?: string | null;
+  goal_id?: number | null;
+  purchase_price?: number | null;
+  purchase_date?: string | null;
+  loan_account_id?: number | null;
+}
+
+export const getAssets = () => api.get<AssetsResponse>("/assets").then((r) => r.data);
+
+export const createAsset = (data: AssetInput) => api.post<AssetItem>("/assets", data).then((r) => r.data);
+
+export const updateAsset = (id: number, data: Partial<AssetInput>) =>
+  api.patch<AssetItem>(`/assets/${id}`, data).then((r) => r.data);
+
+export const deleteAsset = (id: number) => api.delete(`/assets/${id}`);
+
+export const addAssetValuation = (id: number, data: { date: string; value: number; source: "appraisal" | "estimate"; note?: string | null }) =>
+  api.post<AssetItem>(`/assets/${id}/valuations`, data).then((r) => r.data);
+
+export const deleteAssetValuation = (id: number, valuationId: number) =>
+  api.delete<AssetItem>(`/assets/${id}/valuations/${valuationId}`).then((r) => r.data);

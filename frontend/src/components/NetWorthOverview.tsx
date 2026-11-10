@@ -25,12 +25,31 @@ const signed = (n: number, f: (v: number) => string = fmt) => `${n >= 0 ? "+" : 
 export const GROUPS: Record<AccountGroup, { label: string; color: string; liability: boolean }> = {
   cash: { label: "Cash", color: "var(--info)", liability: false },
   investments: { label: "Investments", color: "var(--violet)", liability: false },
+  property: { label: "Property", color: "var(--pos)", liability: false },
   credit: { label: "Credit cards", color: "var(--neg)", liability: true },
   loans: { label: "Loans", color: "var(--warn)", liability: true },
 };
-const ASSET_GROUPS: AccountGroup[] = ["cash", "investments"];
+const ASSET_GROUPS: AccountGroup[] = ["cash", "investments", "property"];
 const LIABILITY_GROUPS: AccountGroup[] = ["credit", "loans"];
 const GROUP_ORDER: AccountGroup[] = [...ASSET_GROUPS, ...LIABILITY_GROUPS];
+
+/** Accounts plus owned assets (property, land…) as one list of rows. Assets get
+ *  negative ids so React keys never collide with account ids. */
+function netWorthRows(current: NetWorthCurrent): Account[] {
+  const properties: Account[] = (current.breakdown.properties ?? []).map((p) => ({
+    account_id: -p.asset_id,
+    name: p.name,
+    type: p.type,
+    balance: p.balance,
+    source: "asset",
+    last_updated: p.last_updated,
+    group: "property",
+  }));
+  return [...current.breakdown.assets, ...properties, ...current.breakdown.liabilities];
+}
+
+const shortDate = (ymd: string) =>
+  new Date(`${ymd.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "short", year: "numeric" });
 
 const monthLabel = (ym: string, withYear = false) => {
   const [y, m] = ym.split("-").map(Number);
@@ -96,6 +115,7 @@ export function NetWorthHeroCard({
     fullLabel: `${monthLabel(p.month, true)}${p.is_current ? " (so far)" : ""}`,
     cash: p.cash,
     investments: p.investments,
+    property: p.property ?? 0,
     credit: -p.credit,
     loans: -p.loans,
     net_worth: p.net_worth,
@@ -103,6 +123,8 @@ export function NetWorthHeroCard({
   }));
 
   const value = loading ? "…" : current ? fmt(current.net_worth) : "—";
+  // Property only appears once something is owned.
+  const chartGroups = GROUP_ORDER.filter((g) => g !== "property" || data.some((d) => d.property));
 
   return (
     <Card padding={m(18, 24)} style={{ gap: 16 }}>
@@ -154,11 +176,11 @@ export function NetWorthHeroCard({
                 axisLine={false}
                 tickLine={false}
                 tickFormatter={(v: number) => fmtCompact(v)}
-                width={m(48, 56)}
+                width={m(58, 62)}
               />
               <ReferenceLine y={0} stroke="var(--border-strong)" />
               <Tooltip cursor={{ fill: "var(--surface-2)" }} content={<ChartTooltip />} />
-              {GROUP_ORDER.map((g) => (
+              {chartGroups.map((g) => (
                 <Bar
                   key={g}
                   dataKey={g}
@@ -179,7 +201,7 @@ export function NetWorthHeroCard({
             </ComposedChart>
           </ResponsiveContainer>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px", fontSize: 12, color: "var(--muted)" }}>
-            {GROUP_ORDER.map((g) => (
+            {chartGroups.map((g) => (
               <LegendDot key={g} color={GROUPS[g].color}>
                 {GROUPS[g].label}
               </LegendDot>
@@ -273,9 +295,9 @@ function Row({ label, value, color, bold }: { label: string; value: string; colo
 // ── Composition: what assets and debt are made of ──────────────────
 
 function groupTotals(current: NetWorthCurrent | undefined) {
-  const totals: Record<AccountGroup, number> = { cash: 0, investments: 0, credit: 0, loans: 0 };
+  const totals: Record<AccountGroup, number> = { cash: 0, investments: 0, property: 0, credit: 0, loans: 0 };
   if (!current) return totals;
-  for (const a of [...current.breakdown.assets, ...current.breakdown.liabilities]) {
+  for (const a of netWorthRows(current)) {
     if (a.group) totals[a.group] += Math.abs(a.balance);
   }
   return totals;
@@ -332,7 +354,7 @@ function SplitSection({
         )}
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        {groups.map((g) => (
+        {groups.filter((g) => g !== "property" || totals[g] > 0).map((g) => (
           <div key={g} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, fontSize: 14 }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
               <span style={{ width: 8, height: 8, borderRadius: 999, background: GROUPS[g].color }} />
@@ -371,11 +393,12 @@ export function GroupedAccountsCard({
   const [open, setOpen] = useState<Record<AccountGroup, boolean>>(() => ({
     cash: !isMobile,
     investments: false,
+    property: !isMobile,
     credit: !isMobile,
     loans: false,
   }));
-  const accounts = current ? [...current.breakdown.assets, ...current.breakdown.liabilities] : [];
-  const count = accounts.length;
+  const accounts = current ? netWorthRows(current) : [];
+  const count = current ? current.breakdown.assets.length + current.breakdown.liabilities.length : 0;
 
   return (
     <Card style={{ gap: 8 }}>
@@ -496,6 +519,7 @@ function AccountGroupSection({
 }
 
 function accountMeta(a: Account) {
+  if (a.source === "asset") return a.last_updated ? `Valued ${shortDate(a.last_updated)}` : "Asset";
   if (a.source === "manual") return "Manual";
   if (a.last_synced) {
     const r = relativeTime(a.last_synced).toLowerCase();

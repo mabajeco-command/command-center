@@ -14,6 +14,7 @@ from app.models.monthly_review import MonthlyReview
 from app.models.hidden_recurring import HiddenRecurring
 from app.models.own_transfer_keyword import OwnTransferKeyword
 from app.models.advisor_message import AdvisorMessage
+from app.models.asset import Asset, AssetValuation
 
 __all__ = [
     "Institution",
@@ -32,4 +33,6 @@ __all__ = [
     "HiddenRecurring",
     "OwnTransferKeyword",
     "AdvisorMessage",
+    "Asset",
+    "AssetValuation",
 ]

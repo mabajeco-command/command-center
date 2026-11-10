@@ -12,6 +12,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/transactions", label: "Activity", icon: "list" },
   { to: "/advisor", label: "AI Advisor", icon: "spark" },
   { to: "/networth", label: "Net worth", icon: "trend" },
+  { to: "/assets", label: "Assets", icon: "property" },
   { to: "/bills", label: "Bills", icon: "bill" },
   { to: "/goals", label: "Goals", icon: "target" },
   { to: "/calendar", label: "Calendar", icon: "calendar" },

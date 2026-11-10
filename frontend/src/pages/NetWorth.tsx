@@ -452,7 +452,11 @@ export default function NetWorth() {
       <div style={{ display: "flex", flexDirection: "column" }}>
         {networth.isLoading
           ? loadingText("Loading…")
-          : (nw?.breakdown.assets ?? []).map((a, i, arr) => {
+          : [
+              ...(nw?.breakdown.assets ?? []),
+              // Owned property and land count toward assets too (negative ids keep keys unique)
+              ...(nw?.breakdown.properties ?? []).map((p) => ({ account_id: -p.asset_id, name: p.name, type: "property", balance: p.balance })),
+            ].map((a, i, arr) => {
               const pct = nw && nw.total_assets > 0 ? (a.balance / nw.total_assets) * 100 : 0;
               return (
                 <div key={a.account_id} style={{ borderBottom: i === arr.length - 1 ? "none" : "1px solid var(--border)", paddingBottom: 10 }}>
@@ -464,7 +468,7 @@ export default function NetWorth() {
                     value={fmt(a.balance)}
                   />
                   <div style={{ paddingLeft: 50 }}>
-                    <ProgressBar value={pct / 100} tone={a.type === "investment" ? "violet" : "accent"} height={4} />
+                    <ProgressBar value={pct / 100} tone={a.type === "investment" ? "violet" : a.type === "property" ? "pos" : "accent"} height={4} />
                   </div>
                 </div>
               );
