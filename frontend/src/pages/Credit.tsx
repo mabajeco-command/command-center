@@ -10,8 +10,9 @@ import {
   useAddCreditDispute,
   useUpdateCreditDispute,
   useDeleteCreditDispute,
+  useRegenerateCreditPlaybook,
 } from "../hooks/useCredit";
-import { creditDocumentUrl, creditLetterUrl, type Bureau, type CreditAccount, type CreditData, type CreditDispute } from "../services/api";
+import { creditDocumentUrl, creditLetterUrl, creditPlaybookPrintUrl, type Bureau, type CreditAccount, type CreditData, type CreditDispute, type CreditPlaybookSection } from "../services/api";
 import { fmtCurrency } from "../lib/format";
 import { useResponsive } from "../hooks/useIsMobile";
 import { Page, PageHeader, Card, SectionHeader, Stat, Badge, Button, Select, TextInput, Field, Tabs, ListRow, EmptyState, LinkButton, type Tone } from "../components/ui";
@@ -322,6 +323,90 @@ function AccountsTab({ credit }: { credit: CreditData }) {
 
 // ── Negative items ─────────────────────────────────────────────────
 
+// ── The agent's written plan for a negative item ────────────────────
+
+function PlanSection({ section }: { section: CreditPlaybookSection }) {
+  const label = (text: string | null) => (text ? <b>{text}. </b> : null);
+  let body: ReactNode;
+  if (section.kind === "script") {
+    body = section.items.map((item, i) => (
+      <div key={i} style={{ borderLeft: "3px solid var(--accent)", padding: "4px 0 4px 12px", display: "flex", flexDirection: "column", gap: 2 }}>
+        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>{item.label ?? "Say"}</span>
+        <span style={{ fontSize: 14, lineHeight: 1.5 }}>{item.text}</span>
+      </div>
+    ));
+  } else if (section.kind === "numbers") {
+    body = section.items.map((item, i) => (
+      <div key={i} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 3fr)", gap: 12, padding: "8px 0", borderTop: i ? "1px solid var(--border)" : "none", fontSize: 13 }}>
+        <span style={{ fontWeight: 600 }}>{item.label}</span>
+        <span style={{ lineHeight: 1.5 }}>{item.text}</span>
+      </div>
+    ));
+  } else if (section.kind === "text") {
+    body = section.items.map((item, i) => <p key={i} style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{label(item.label)}{item.text}</p>);
+  } else {
+    const ordered = section.kind === "steps";
+    body = section.items.map((item, i) => (
+      <div key={i} style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 14, lineHeight: 1.5 }}>
+        <span style={{ color: "var(--muted)", flexShrink: 0, minWidth: 16, fontVariantNumeric: "tabular-nums" }}>{ordered ? `${i + 1}.` : "☐"}</span>
+        <span>{label(item.label)}{item.text}</span>
+      </div>
+    ));
+  }
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--muted)" }}>{section.heading}</span>
+      {body}
+    </div>
+  );
+}
+
+function PlanBlock({ account: a }: { account: CreditAccount }) {
+  const regenerate = useRegenerateCreditPlaybook();
+  const p = a.playbook;
+  if (!p) return null;
+  const box: CSSProperties = { background: "var(--surface-2)", borderRadius: "var(--radius-md)", padding: 14, display: "flex", flexDirection: "column", gap: 14 };
+
+  if (p.status === "generating") {
+    return <div style={{ ...box, color: "var(--info)", fontSize: 13, fontWeight: 500 }} role="status">The agent is writing your plan for “{p.choice}”. This takes about a minute.</div>;
+  }
+  if (p.status === "failed" || !p.doc) {
+    return (
+      <div style={{ ...box, flexDirection: "row", alignItems: "center", justifyContent: "space-between", fontSize: 13 }}>
+        <span style={{ color: "var(--neg)" }}>{p.error ?? "The plan could not be written."}</span>
+        <Button size="sm" disabled={regenerate.isPending} onClick={() => regenerate.mutate(a.key)}>Try again</Button>
+      </div>
+    );
+  }
+  return (
+    <div style={box}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+          <span style={{ fontSize: 14, fontWeight: 600 }}>Your plan: {p.choice}</span>
+          <span style={{ fontSize: 14, lineHeight: 1.5 }}>{p.doc.summary}</span>
+        </div>
+        <Badge tone="accent">written {p.generatedAt}</Badge>
+      </div>
+      <Disclosure summary="Open the full plan">
+        <div style={{ display: "flex", flexDirection: "column", gap: 18, marginTop: 6 }}>
+          {p.doc.sections.map((section) => <PlanSection key={section.heading} section={section} />)}
+          {p.doc.cautions.length > 0 && (
+            <div style={{ border: "1px solid var(--warn)", borderRadius: "var(--radius-md)", padding: 12, display: "flex", flexDirection: "column", gap: 6, fontSize: 13, lineHeight: 1.5 }}>
+              <span style={{ fontWeight: 600, color: "var(--warn)" }}>Keep in mind</span>
+              {p.doc.cautions.map((c) => <span key={c}>• {c}</span>)}
+            </div>
+          )}
+        </div>
+      </Disclosure>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <Button size="sm" icon="download" onClick={() => window.open(creditPlaybookPrintUrl(a.key), "_blank", "noopener")}>Print or save as PDF</Button>
+        <Button size="sm" variant="ghost" icon="refresh" disabled={regenerate.isPending} onClick={() => regenerate.mutate(a.key)}>Rewrite it</Button>
+        <span style={{ ...muted, flex: 1, minWidth: 200 }}>Written by the agent from your reports and notes. General information, not legal advice; it can be wrong.</span>
+      </div>
+    </div>
+  );
+}
+
 function NegativeCard({ account: a, credit }: { account: CreditAccount; credit: CreditData }) {
   const decide = useSetCreditDecision();
   const track = useAddCreditDispute();
@@ -383,6 +468,8 @@ function NegativeCard({ account: a, credit }: { account: CreditAccount; credit: 
           </Field>
         </div>
       </div>
+
+      <PlanBlock account={a} />
 
       <Disclosure summary="Draft a letter">
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

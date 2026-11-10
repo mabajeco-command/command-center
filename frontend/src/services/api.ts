@@ -1436,6 +1436,22 @@ export interface CreditAccount {
   bureaus: Partial<Record<Bureau, CreditBureauView>>;
   differences: string[];
   decision: { choice: string; notes: string; updated?: string };
+  /** The agent's written plan for the chosen approach, when that approach has one. */
+  playbook: CreditPlaybook | null;
+}
+
+export interface CreditPlaybookSection {
+  heading: string;
+  kind: "checklist" | "steps" | "script" | "numbers" | "text";
+  items: { label: string | null; text: string }[];
+}
+
+export interface CreditPlaybook {
+  choice: string;
+  status: "generating" | "ready" | "failed";
+  generatedAt: string | null;
+  error?: string;
+  doc?: { title: string; summary: string; sections: CreditPlaybookSection[]; cautions: string[] };
 }
 
 export interface CreditScore { id: string; date: string; value: number; model: string | null; source: string | null; bureau: Bureau | null }
@@ -1476,7 +1492,7 @@ export interface CreditData {
   changes: { bureau: Bureau; from: string; to: string; notes: { type: string; text: string }[] }[];
   disputes: CreditDispute[];
   uploads: CreditUpload[];
-  options: { decisions: string[]; dispute_statuses: string[]; bureaus: Bureau[] };
+  options: { decisions: string[]; dispute_statuses: string[]; bureaus: Bureau[]; plan_choices: string[] };
 }
 
 export const getCredit = () => api.get<CreditData>("/credit").then((r) => r.data);
@@ -1502,3 +1518,8 @@ export const creditDocumentUrl = (file: string) => `${API_BASE}/credit/documents
 /** Printable draft letter about one account. */
 export const creditLetterUrl = (kind: "dispute" | "validation" | "goodwill", key: string, bureau?: Bureau) =>
   `${API_BASE}/credit/letters/${kind}/${encodeURIComponent(key)}${bureau ? `?bureau=${bureau}` : ""}`;
+
+export const regenerateCreditPlaybook = (key: string) =>
+  api.post(`/credit/playbooks/${encodeURIComponent(key)}`).then((r) => r.data);
+
+export const creditPlaybookPrintUrl = (key: string) => `${API_BASE}/credit/playbooks/${encodeURIComponent(key)}/print`;
