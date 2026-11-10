@@ -17,6 +17,7 @@ const PAGES: { label: string; path: string; keywords: string; icon: IconName }[]
   { label: "Goals", path: "/goals", keywords: "goals targets savings", icon: "target" },
   { label: "Bills", path: "/bills", keywords: "bills payments due", icon: "bill" },
   { label: "Business", path: "/business", keywords: "business homewick mrr contractors", icon: "briefcase" },
+  { label: "Companies", path: "/companies", keywords: "companies llc compliance standing filings deadlines documents registered agent franchise tax", icon: "building" },
   { label: "AI Advisor", path: "/advisor", keywords: "ai advisor chat insights claude", icon: "spark" },
   { label: "Settings", path: "/settings", keywords: "settings plaid link configuration", icon: "settings" },
 ];

@@ -10,6 +10,7 @@ import Goals from "./pages/Goals";
 import AIAdvisor from "./pages/AIAdvisor";
 import Bills from "./pages/Bills";
 import Business from "./pages/Business";
+import Companies from "./pages/Companies";
 import SettingsPage from "./pages/SettingsPage";
 
 export default function App() {
@@ -26,6 +27,7 @@ export default function App() {
           <Route path="/goals" element={<Goals />} />
           <Route path="/bills" element={<Bills />} />
           <Route path="/business" element={<Business />} />
+          <Route path="/companies" element={<Companies />} />
           <Route path="/advisor" element={<AIAdvisor />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>

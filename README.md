@@ -24,6 +24,13 @@ Then fill in your credentials in `backend/.env`.
 - Dashboard: http://localhost:8100
 - API Docs: http://localhost:8101/docs
 
+## Companies (LLC compliance)
+
+The Companies page tracks each LLC's state standing, filings, deadlines and records.
+Its data is plain files under `llc/` (register, uploaded documents, log), kept out of git.
+`llc/AGENT.md` holds the rules for the weekly compliance agent that maintains them.
+Uploaded documents are read by the `claude` command-line tool, which must be installed.
+
 ## Scripts
 
 | Script       | Purpose                                       |
