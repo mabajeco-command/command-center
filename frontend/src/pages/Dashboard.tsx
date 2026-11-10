@@ -29,6 +29,7 @@ import {
 } from "../components/ui";
 import CompaniesAlert from "../components/CompaniesAlert";
 import CreditAlert from "../components/CreditAlert";
+import OverviewGlance from "../components/OverviewGlance";
 import { Icon } from "../components/icons";
 import { HideRecurringButton } from "../components/HideRecurring";
 import { NetWorthHeroCard, CompositionCard, GroupedAccountsCard } from "../components/NetWorthOverview";
@@ -141,6 +142,8 @@ export default function Dashboard() {
   const { isMobile, m } = useResponsive();
   const [advisorQ, setAdvisorQ] = useState("");
   const wide = useMinWidth(1280);
+  // Section grids: three columns on wide screens, two on laptops, one on phones.
+  const sectionColumns = isMobile ? "minmax(0, 1fr)" : wide ? "repeat(3, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))";
 
   const networth = useNetworthCurrent();
   const monthly = useNetworthMonthly();
@@ -595,71 +598,40 @@ export default function Dashboard() {
   return (
     <Page>
       <PageHeader title={greeting()} subtitle={todayLabel} />
+      {/* What needs attention, then the big picture, then each area in turn. */}
       <CompaniesAlert />
       <CreditAlert />
 
-      {isMobile ? (
-        <>
-          {heroCard}
-          {compositionCard}
-          {advisorCard}
-          {accountsCard}
-          {activityCard}
+      <div style={{ display: "grid", gridTemplateColumns: wide ? "minmax(0, 2fr) minmax(0, 1fr)" : "minmax(0, 1fr)", gap: 16, alignItems: "start" }}>
+        {heroCard}
+        {compositionCard}
+      </div>
+
+      <SectionLabel>At a glance</SectionLabel>
+      <OverviewGlance columns={wide ? 4 : 2} />
+
+      <SectionLabel>This month</SectionLabel>
+      <div style={{ display: "grid", gridTemplateColumns: sectionColumns, gap: 16, alignItems: "start" }}>
+        {activityCard}
+        <Column>
           {upcomingCard}
           {recurringCard}
-          {digestCard}
-          {budgetsCard}
-          {goalsCard}
-          {wealthCard}
-        </>
-      ) : (
-        <>
-          <div style={{ display: "grid", gridTemplateColumns: wide ? "minmax(0, 2fr) minmax(0, 1fr)" : "minmax(0, 1fr)", gap: 16, alignItems: "start" }}>
-            {heroCard}
-            {wide && compositionCard}
-          </div>
-          {wide ? (
-            <>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16, alignItems: "start" }}>
-                {accountsCard}
-                {activityCard}
-                <Column>
-                  {advisorCard}
-                  {upcomingCard}
-                </Column>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16, alignItems: "start" }}>
-                <Column>
-                  {recurringCard}
-                  {digestCard}
-                </Column>
-                <Column>{budgetsCard}</Column>
-                <Column>
-                  {goalsCard}
-                  {wealthCard}
-                </Column>
-              </div>
-            </>
-          ) : (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 16, alignItems: "start" }}>
-              <Column>
-                {compositionCard}
-                {accountsCard}
-                {upcomingCard}
-                {goalsCard}
-                {wealthCard}
-              </Column>
-              <Column>
-                {advisorCard}
-                {activityCard}
-                {recurringCard}
-                {digestCard}
-                {budgetsCard}
-              </Column>
-            </div>
-          )}
-        </>
-      )}
+        </Column>
+        {budgetsCard}
+      </div>
+
+      <SectionLabel>Accounts and goals</SectionLabel>
+      <div style={{ display: "grid", gridTemplateColumns: sectionColumns, gap: 16, alignItems: "start" }}>
+        {accountsCard}
+        {goalsCard}
+        {wealthCard}
+      </div>
+
+      <SectionLabel>Insights</SectionLabel>
+      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "minmax(0, 1fr)" : "repeat(2, minmax(0, 1fr))", gap: 16, alignItems: "start" }}>
+        {advisorCard}
+        {digestCard}
+      </div>
 
       {/* Digest modal */}
       {digestModalOpen && digest.data && <DigestModal digest={digest.data} onClose={() => setDigestModalOpen(false)} />}
@@ -668,6 +640,15 @@ export default function Dashboard() {
 }
 
 // ── Sub-components ─────────────────────────────────────────────────
+
+/** Small heading that separates the sections of the page. */
+function SectionLabel({ children }: { children: ReactNode }) {
+  return (
+    <h2 style={{ margin: "6px 0 -4px", fontSize: 12, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--muted)" }}>
+      {children}
+    </h2>
+  );
+}
 
 function Column({ children }: { children: ReactNode }) {
   return <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>{children}</div>;
