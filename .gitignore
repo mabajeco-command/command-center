@@ -21,3 +21,8 @@ dist/
 
 # OS
 .DS_Store
+
+# LLC compliance records (private: company documents, register, log)
+llc/data/
+llc/documents/
+llc/log.md

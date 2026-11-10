@@ -5,6 +5,7 @@ from app.api.v1.ai import router as ai_router
 from app.api.v1.bills import router as bills_router
 from app.api.v1.budgets import router as budgets_router
 from app.api.v1.business import router as business_router
+from app.api.v1.companies import router as companies_router
 from app.api.v1.debt import router as debt_router
 from app.api.v1.goals import router as goals_router
 from app.api.v1.networth import router as networth_router
@@ -20,6 +21,7 @@ router.include_router(ai_router)
 router.include_router(bills_router)
 router.include_router(budgets_router)
 router.include_router(business_router)
+router.include_router(companies_router)
 router.include_router(debt_router)
 router.include_router(plaid_router)
 router.include_router(transactions_router)

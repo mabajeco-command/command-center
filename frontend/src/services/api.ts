@@ -1139,3 +1139,91 @@ export const getBusinessContractors = () =>
 
 export const getBusinessPnl = () =>
   api.get<BusinessPnl>("/business/pnl").then((r) => r.data);
+
+// ── Companies (LLC compliance) ─────────────────────────────────────
+// Backed by plain files under <repo>/llc, maintained by the weekly agent.
+
+export type CompanyStanding = "good" | "bad" | "unknown";
+
+export interface CompanyEntity {
+  id: string;
+  name: string;
+  role: string;
+  state: string;
+  standing: CompanyStanding;
+  standingLabel: string;
+  standingChecked: string;
+  standingSource: string;
+  parent: string; // "owner" or another entity id
+  facts: [label: string, value: string, source: string][];
+  documents: [label: string, onFile: boolean][];
+}
+
+export interface CompanyAction {
+  id: string;
+  entity: string; // entity id, "owner" or "all"
+  severity: "urgent" | "high" | "medium" | "low";
+  title: string;
+  why: string;
+  steps: string[];
+  verified: string;
+  links: [label: string, url: string][];
+  done: boolean;
+  doneOn?: string;
+}
+
+export interface CompanyDeadline {
+  id: string;
+  due: string; // YYYY-MM-DD
+  entity: string;
+  what: string;
+  amount: string;
+  status: string; // "open" | "overdue" | "done (confirmed)" | "done (reported by owner)"
+  verified: string;
+}
+
+export interface CompanyUpload {
+  id: string;
+  file: string;
+  path: string; // relative to the documents folder
+  uploadedAt: string;
+  status: "queued" | "reading" | "filed" | "needs review";
+  summary?: string;
+  concerns?: string | null;
+  facts?: [label: string, value: string][];
+  entityId?: string;
+  suggestedEntity?: string | null;
+  ticked?: string | null;
+  filedBy?: string;
+}
+
+export interface CompanyRegister {
+  owner: string;
+  lastChecked: string;
+  entities: CompanyEntity[];
+  actions: CompanyAction[];
+  deadlines: CompanyDeadline[];
+  files: Record<string, string[]>;
+  uploads: CompanyUpload[];
+}
+
+export const getCompanyRegister = () =>
+  api.get<CompanyRegister>("/companies/register").then((r) => r.data);
+
+export const toggleCompanyItem = (kind: "actions" | "deadlines", id: string) =>
+  api.post(`/companies/${kind}/${id}/toggle`).then((r) => r.data);
+
+export const uploadCompanyDocument = (file: File) =>
+  api
+    .post("/companies/upload", file, {
+      params: { name: file.name },
+      headers: { "Content-Type": "application/octet-stream" },
+    })
+    .then((r) => r.data);
+
+export const assignCompanyUpload = (id: string, entityId: string, label: string) =>
+  api.post(`/companies/uploads/${id}/assign`, { entityId, label: label || null }).then((r) => r.data);
+
+/** URL that opens a filed document (path is relative to the documents folder). */
+export const companyDocumentUrl = (path: string) =>
+  `${API_BASE}/companies/documents/${path.split("/").map(encodeURIComponent).join("/")}`;

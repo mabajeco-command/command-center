@@ -16,5 +16,6 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/goals", label: "Goals", icon: "target" },
   { to: "/calendar", label: "Calendar", icon: "calendar" },
   { to: "/business", label: "Business", icon: "briefcase" },
+  { to: "/companies", label: "Companies", icon: "building" },
   { to: "/settings", label: "Settings", icon: "settings" },
 ];
