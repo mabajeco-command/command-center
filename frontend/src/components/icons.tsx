@@ -10,6 +10,7 @@ const PATHS = {
   calendar: "M4 5h16v16H4zM4 10h16M9 3v4M15 3v4",
   briefcase: "M3 7h18v13H3zM8 7V4h8v3M3 13h18",
   building: "M4 21V4h10v17M14 9h6v12M2 21h20M8 8h2M8 12h2M8 16h2M17 13h.01M17 17h.01",
+  gauge: "M12 14l4-5M4.9 19a9 9 0 1 1 14.2 0M12 14h.01",
   percent: "M19 5L5 19M6.5 9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM17.5 20a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
   upload: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12",
   settings:

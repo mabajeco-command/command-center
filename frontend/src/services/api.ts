@@ -1390,3 +1390,115 @@ export const assignTaxUpload = (id: string, year: number, label: string) =>
 
 export const taxDocumentUrl = (path: string) =>
   `${API_BASE}/taxes/documents/${path.split("/").map(encodeURIComponent).join("/")}`;
+
+// ── Credit ─────────────────────────────────────────────────────────
+// Backed by plain files under <repo>/personal/credit (git-ignored).
+
+export type Bureau = "TransUnion" | "Experian" | "Equifax";
+
+export interface CreditBureauView {
+  creditor: string;
+  balance: number;
+  status: string;
+  removalDate: string | null;
+  adverse: boolean;
+}
+
+export interface CreditAccount {
+  key: string;
+  creditor: string;
+  numberHint: string | null;
+  originalCreditor: string | null;
+  category: string;
+  revolving: boolean;
+  responsibility: string;
+  opened: string | null; // YYYY-MM
+  closed: string | null;
+  isOpen: boolean;
+  balance: number;
+  creditLimit: number | null;
+  highBalance: number | null;
+  monthlyPayment: number | null;
+  pastDue: number | null;
+  status: string;
+  adverse: boolean;
+  adverseType: string | null;
+  lastPayment: string | null;
+  updated: string | null;
+  /** Month the item is due to drop off the report (latest date any bureau gives). */
+  removalDate: string | null;
+  lates: Record<"30" | "60" | "90" | "120", number>;
+  lastLate: string | null;
+  /** Last 24 reported months, oldest first: OK, 30, 60, 90, 120, CO, RPO, COL, X. */
+  recent: string[];
+  recentEnd: string | null;
+  remarks: string | null;
+  bureaus: Partial<Record<Bureau, CreditBureauView>>;
+  differences: string[];
+  decision: { choice: string; notes: string; updated?: string };
+}
+
+export interface CreditScore { id: string; date: string; value: number; model: string | null; source: string | null; bureau: Bureau | null }
+export interface CreditUtilization { balance: number; limit: number; ratio: number; cards: number }
+export interface CreditInquiry { name: string; date: string; bureaus: Bureau[]; dropsOff: string }
+export interface CreditDispute {
+  id: string;
+  accountKey: string;
+  creditor: string;
+  sentTo: string;
+  kind: string;
+  reason: string;
+  sentOn: string | null;
+  status: string;
+  answerDue: string | null;
+  outcome: string;
+}
+export interface CreditUpload { id: string; file: string; uploadedAt: string; status: "queued" | "reading" | "loaded" | "failed"; kind?: string; bureau?: Bureau | null; date?: string; summary?: string }
+
+export interface CreditData {
+  reports: { id: string; bureau: Bureau; date: string; file: string; accounts: number; latest: boolean }[];
+  scores: CreditScore[];
+  accounts: CreditAccount[];
+  summary: {
+    negative_count: number;
+    negative_balance: number;
+    open_accounts: number;
+    total_balance: number;
+    utilization_own: CreditUtilization | null;
+    utilization_all: CreditUtilization | null;
+    oldest_account: string | null;
+    hard_inquiries_12m: number;
+    late_accounts: number;
+  };
+  inquiries: CreditInquiry[];
+  addresses: Partial<Record<Bureau, { address: string; reported: string | null; current: boolean }[]>>;
+  statements: Partial<Record<Bureau, string[]>>;
+  changes: { bureau: Bureau; from: string; to: string; notes: { type: string; text: string }[] }[];
+  disputes: CreditDispute[];
+  uploads: CreditUpload[];
+  options: { decisions: string[]; dispute_statuses: string[]; bureaus: Bureau[] };
+}
+
+export const getCredit = () => api.get<CreditData>("/credit").then((r) => r.data);
+
+export const uploadCreditDocument = (file: File) =>
+  api.post("/credit/upload", file, { params: { name: file.name }, headers: { "Content-Type": "application/octet-stream" } }).then((r) => r.data);
+
+export const addCreditScore = (body: { date: string; value: number; source: string; model: string; bureau: Bureau | null }) =>
+  api.post("/credit/scores", body).then((r) => r.data);
+export const deleteCreditScore = (id: string) => api.delete(`/credit/scores/${id}`).then((r) => r.data);
+
+export const setCreditDecision = (key: string, body: { choice: string; notes: string }) =>
+  api.put(`/credit/decisions/${encodeURIComponent(key)}`, body).then((r) => r.data);
+
+export const addCreditDispute = (body: { accountKey: string; creditor: string; sentTo: string; kind: string; reason: string; sentOn: string | null }) =>
+  api.post("/credit/disputes", body).then((r) => r.data);
+export const updateCreditDispute = (id: string, body: { status?: string; sentOn?: string; outcome?: string }) =>
+  api.patch(`/credit/disputes/${id}`, body).then((r) => r.data);
+export const deleteCreditDispute = (id: string) => api.delete(`/credit/disputes/${id}`).then((r) => r.data);
+
+export const creditDocumentUrl = (file: string) => `${API_BASE}/credit/documents/${encodeURIComponent(file)}`;
+
+/** Printable draft letter about one account. */
+export const creditLetterUrl = (kind: "dispute" | "validation" | "goodwill", key: string, bureau?: Bureau) =>
+  `${API_BASE}/credit/letters/${kind}/${encodeURIComponent(key)}${bureau ? `?bureau=${bureau}` : ""}`;

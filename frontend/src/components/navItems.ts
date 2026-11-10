@@ -18,5 +18,6 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/business", label: "Business", icon: "briefcase" },
   { to: "/companies", label: "Companies", icon: "building" },
   { to: "/taxes", label: "Taxes", icon: "percent" },
+  { to: "/credit", label: "Credit", icon: "gauge" },
   { to: "/settings", label: "Settings", icon: "settings" },
 ];

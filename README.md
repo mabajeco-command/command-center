@@ -42,6 +42,14 @@ current year (wages, withholding and LLC profit), estimated payments made, a doc
 and uploaded tax documents. Its data is plain files under `personal/taxes/`, kept out of git.
 Tax tables live in `backend/app/api/v1/taxes.py` (`TAX_TABLES`) and need a new entry each year.
 
+## Credit
+
+The Credit page loads bureau reports (PDF) and score screenshots, and shows accounts matched
+across bureaus, negative items with the month each drops off, hard inquiries, a dispute tracker
+with printable draft letters, and what changed between two reports from the same bureau.
+Data is plain files under `personal/credit/`, kept out of git. Reading a report needs
+`pdftotext` (`brew install poppler`) and the `claude` command-line tool.
+
 ## Scripts
 
 | Script       | Purpose                                       |

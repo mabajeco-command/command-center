@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   usePersonalTaxes,
   useUpdateTaxYear,
@@ -20,7 +20,8 @@ import {
 } from "../services/api";
 import { fmtCurrency } from "../lib/format";
 import { useResponsive } from "../hooks/useIsMobile";
-import { Page, PageHeader, Card, SectionHeader, Stat, Badge, Button, Select, TextInput, Field, Segmented, ListRow, EmptyState, type Tone } from "../components/ui";
+import { Page, PageHeader, Card, SectionHeader, Stat, Badge, Button, Select, TextInput, Field, Segmented, Tabs, ListRow, EmptyState, type Tone } from "../components/ui";
+import BusinessTaxes from "../components/BusinessTaxes";
 import { Checkbox, Disclosure } from "../components/records";
 import { Icon } from "../components/icons";
 
@@ -122,7 +123,7 @@ function WorkingCard({ e, taxes }: { e: TaxEstimate; taxes: PersonalTaxes }) {
       </div>
       <span style={{ ...muted, lineHeight: 1.5 }}>
         A planning estimate using the standard deduction, with no dependents, credits or itemized deductions. Business profit comes from the{" "}
-        <Link to="/companies?tab=taxes" style={{ ...linkStyle, fontSize: 12 }}>Companies tax view</Link>. Have a CPA confirm before you pay or file.
+        <Link to="/taxes?tab=business" style={{ ...linkStyle, fontSize: 12 }}>Business tab</Link>. Have a CPA confirm before you pay or file.
       </span>
     </Card>
   );
@@ -291,6 +292,8 @@ export default function Taxes() {
   const update = useUpdateTaxYear();
   const { isMobile, m } = useResponsive();
   const [selected, setSelected] = useState<number | null>(null);
+  const [params, setParams] = useSearchParams();
+  const tab: "personal" | "business" = params.get("tab") === "business" ? "business" : "personal";
 
   if (isLoading || isError || !taxes) {
     return (
@@ -311,16 +314,27 @@ export default function Taxes() {
     <Page>
       <PageHeader
         title="Taxes"
-        subtitle="Your personal return, year by year. Your LLCs’ profit is taxed here, on your own return"
+        subtitle="Your LLCs’ profit is taxed on your own return, so both sides feed one bill"
         actions={
-          <Segmented<string>
-            value={String(y.year)}
-            onChange={(v) => setSelected(Number(v))}
-            options={[...taxes.years].reverse().map((t) => ({ value: String(t.year), label: String(t.year) }))}
-          />
+          tab === "personal" ? (
+            <Segmented<string>
+              value={String(y.year)}
+              onChange={(v) => setSelected(Number(v))}
+              options={[...taxes.years].reverse().map((t) => ({ value: String(t.year), label: String(t.year) }))}
+            />
+          ) : undefined
         }
       />
 
+      <Tabs<"personal" | "business">
+        value={tab}
+        onChange={(v) => setParams(v === "personal" ? {} : { tab: v }, { replace: true })}
+        options={[{ value: "personal", label: "Personal" }, { value: "business", label: "Business" }]}
+      />
+
+      {tab === "business" && <BusinessTaxes />}
+      {tab === "personal" && (
+        <>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 13 }}>
         <Badge tone={STATUS_TONE[y.status]}>{y.year} return: {y.status}</Badge>
         <Select value={y.status} onChange={(ev) => update.mutate({ year: y.year, status: ev.target.value as TaxYearStatus })} style={{ width: "auto", height: 34 }} aria-label={`Status of the ${y.year} return`}>
@@ -347,7 +361,7 @@ export default function Taxes() {
                 sub={e.balance > 0 ? (e.balance < 1000 ? "Under $1,000: no underpayment penalty" : "Consider an estimated payment") : "On track for a refund"}
               />
             </Card>
-            <Card><Stat size={statSize} label="Next estimated payment" value={next ? fmtDate(next.due) : "—"} sub={next ? `${next.label}, in ${daysUntil(next.due)} days` : undefined} /></Card>
+            <Card><Stat size={statSize} label="Next estimated payment" value={next ? noon(next.due).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—"} sub={next ? `${noon(next.due).getFullYear()} · ${next.label}, in ${daysUntil(next.due)} days` : undefined} /></Card>
           </div>
           <div style={twoCol}>
             <NumbersCard y={y} />
@@ -369,6 +383,8 @@ export default function Taxes() {
         <ChecklistCard y={y} files={taxes.files[String(y.year)] ?? []} />
         <PaymentsCard y={y} taxes={taxes} />
       </div>
+        </>
+      )}
 
       <span style={{ ...muted, lineHeight: 1.5 }}>
         This page keeps records and gives a planning estimate. It is not tax advice and does not file or pay anything. 2026 brackets and standard
