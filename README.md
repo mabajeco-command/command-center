@@ -35,6 +35,13 @@ Tabs: Overview, To do, Deadlines, Filings (printable worksheets for each filing)
 (profit per company and an estimated-tax figure), Companies and Documents. Business accounts
 can be tagged to a company (`accounts.company_id`) so each LLC gets its own profit and loss.
 
+## Taxes (personal)
+
+The Taxes page tracks your personal return year by year: a running federal estimate for the
+current year (wages, withholding and LLC profit), estimated payments made, a document checklist
+and uploaded tax documents. Its data is plain files under `personal/taxes/`, kept out of git.
+Tax tables live in `backend/app/api/v1/taxes.py` (`TAX_TABLES`) and need a new entry each year.
+
 ## Scripts
 
 | Script       | Purpose                                       |

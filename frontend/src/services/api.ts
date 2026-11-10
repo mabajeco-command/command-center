@@ -1298,3 +1298,95 @@ export const setAccountCompany = (id: number, company_id: string | null) =>
   api.patch<AccountDetail>(`/accounts/${id}`, { company_id }).then((r) => r.data);
 
 export const filingPacketPrintUrl = (id: string) => `${API_BASE}/companies/packets/${encodeURIComponent(id)}/print`;
+
+// ── Personal taxes ─────────────────────────────────────────────────
+// Backed by plain files under <repo>/personal/taxes (git-ignored).
+
+export type FilingStatus = "single" | "mfj" | "hoh";
+export type TaxYearStatus = "not started" | "gathering documents" | "filed" | "accepted";
+
+export interface TaxPayment { id: string; date: string; amount: number; note: string }
+export interface TaxChecklistItem { id: string; label: string; received: boolean }
+
+/** Planning estimate: standard deduction, no dependents or credits. */
+export interface TaxEstimate {
+  wages: number;
+  other_income: number;
+  business_net: number;
+  se_tax: number;
+  agi: number;
+  standard_deduction: number;
+  qbi_deduction: number;
+  taxable_income: number;
+  income_tax: number;
+  marginal_rate: number;
+  total_tax: number;
+  withheld: number;
+  payments: number;
+  /** Positive = still owed, negative = refund. */
+  balance: number;
+}
+
+export interface TaxYear {
+  year: number;
+  filingStatus: FilingStatus;
+  status: TaxYearStatus;
+  wages: number;
+  withheld: number;
+  otherIncome: number;
+  payments: TaxPayment[];
+  checklist: TaxChecklistItem[];
+  estimate: TaxEstimate | null;
+}
+
+export interface TaxUpload {
+  id: string;
+  file: string;
+  path: string;
+  uploadedAt: string;
+  status: "queued" | "reading" | "filed" | "needs review";
+  summary?: string;
+  docType?: string;
+  concerns?: string | null;
+  figures?: [label: string, value: string][];
+  year?: number;
+  suggestedYear?: number | null;
+  ticked?: string | null;
+  filedBy?: string;
+}
+
+export interface PersonalTaxes {
+  current_year: number;
+  years: TaxYear[];
+  installments: CompanyTaxInstallment[];
+  business: { name: string; net: number; source: "bank" | "homewick" | "none" }[];
+  files: Record<string, string[]>;
+  uploads: TaxUpload[];
+}
+
+export const getPersonalTaxes = () => api.get<PersonalTaxes>("/taxes").then((r) => r.data);
+
+export const updateTaxYear = (
+  year: number,
+  body: Partial<Pick<TaxYear, "filingStatus" | "status" | "wages" | "withheld" | "otherIncome">>,
+) => api.patch(`/taxes/${year}`, body).then((r) => r.data);
+
+export const addTaxPayment = (year: number, body: { date: string; amount: number; note: string }) =>
+  api.post(`/taxes/${year}/payments`, body).then((r) => r.data);
+
+export const deleteTaxPayment = (year: number, id: string) =>
+  api.delete(`/taxes/${year}/payments/${id}`).then((r) => r.data);
+
+export const toggleTaxChecklist = (year: number, id: string) =>
+  api.post(`/taxes/${year}/checklist/${id}/toggle`).then((r) => r.data);
+
+export const uploadTaxDocument = (file: File) =>
+  api
+    .post("/taxes/upload", file, { params: { name: file.name }, headers: { "Content-Type": "application/octet-stream" } })
+    .then((r) => r.data);
+
+export const assignTaxUpload = (id: string, year: number, label: string) =>
+  api.post(`/taxes/uploads/${id}/assign`, { year, label: label || null }).then((r) => r.data);
+
+export const taxDocumentUrl = (path: string) =>
+  `${API_BASE}/taxes/documents/${path.split("/").map(encodeURIComponent).join("/")}`;
