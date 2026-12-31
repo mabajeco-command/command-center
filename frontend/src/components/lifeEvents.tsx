@@ -5,10 +5,16 @@ import { rangeLabel } from "../lib/lifeDates";
 import { DateTile } from "./lifeDates";
 import { Badge, Button, Field, ListRow, Modal, Switch, TextArea, TextInput } from "./ui";
 
+// Blue and green are left out: they mean important dates and goals on the calendar.
+const EVENT_COLORS = ["var(--violet)", "var(--warn)", "var(--info)", "var(--pink)", "var(--neg)"];
+
+/** Each event keeps one color everywhere, just to tell neighbors apart. */
+export const eventColor = (e: LifeEvent) => EVENT_COLORS[e.id % EVENT_COLORS.length];
+
 export function LifeEventRow({ event, onOpen, divider }: { event: LifeEvent; onOpen: () => void; divider?: boolean }) {
   return (
     <ListRow
-      leading={<DateTile ymd={event.start_date} />}
+      leading={<DateTile ymd={event.start_date} color={eventColor(event)} />}
       title={event.title}
       subtitle={[rangeLabel(event.start_date, event.end_date), event.location].filter(Boolean).join(" · ")}
       trailing={event.going ? <Badge tone="violet">Going</Badge> : undefined}

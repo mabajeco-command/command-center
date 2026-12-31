@@ -14,13 +14,16 @@ export const KIND_LABEL: Record<LifeDateKind, string> = {
 };
 const YEARLY: LifeDateKind[] = ["birthday", "anniversary"];
 
+/** A theme color at the given strength over whatever is behind it. */
+export const tint = (color: string, pct: number) => `color-mix(in srgb, ${color} ${pct}%, transparent)`;
+
 /** Small calendar tile used at the start of a date row. */
-export function DateTile({ ymd }: { ymd: string }) {
+export function DateTile({ ymd, color = "var(--accent)" }: { ymd: string; color?: string }) {
   const d = parseLocalDate(ymd);
   return (
     <span
       aria-hidden="true"
-      style={{ width: 44, height: 44, borderRadius: 13, background: "var(--accent-soft)", color: "var(--accent)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flexShrink: 0, lineHeight: 1.15 }}
+      style={{ width: 44, height: 44, borderRadius: 13, background: tint(color, 16), color, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flexShrink: 0, lineHeight: 1.15 }}
     >
       <span style={{ fontSize: 11, fontWeight: 600 }}>{d.toLocaleDateString("en-US", { month: "short" })}</span>
       <span style={{ fontSize: 16, fontWeight: 700 }}>{d.getDate()}</span>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useLifeAreas, useLifeDates, useLifeEvents, useLifeGoals } from "../../hooks/useLife";
 import { useResponsive } from "../../hooks/useIsMobile";
 import { parseLocalDate, toLocalYMD } from "../../lib/format";
@@ -7,19 +7,27 @@ import type { LifeDate, LifeEvent } from "../../services/api";
 import { Button, Card, EmptyState, LinkButton, ListRow, Page, PageHeader, SectionHeader, Segmented, TextInput } from "../../components/ui";
 import { Icon, type IconName } from "../../components/icons";
 import { LifeGoalDetail } from "../../components/lifeGoals";
-import { KIND_LABEL, LifeDateEditor } from "../../components/lifeDates";
-import { LifeEventEditor, LifeEventRow } from "../../components/lifeEvents";
+import { KIND_LABEL, LifeDateEditor, tint } from "../../components/lifeDates";
+import { eventColor, LifeEventEditor, LifeEventRow } from "../../components/lifeEvents";
 
-type Entry = { key: string; start: string; end: string; title: string; label: string; color: string; bg: string; open: () => void };
+type Entry = { key: string; start: string; end: string; title: string; label: string; color: string; going?: boolean; open: () => void };
 type Bar = { entry: Entry; col: number; span: number; lane: number };
 
-const COLORS = {
-  going: { color: "var(--violet)", bg: "var(--violet-soft)" },
-  option: { color: "var(--muted)", bg: "var(--surface-3)" },
-  date: { color: "var(--accent)", bg: "var(--accent-soft)" },
-  goal: { color: "var(--pos)", bg: "var(--pos-soft)" },
-};
-const LEGEND: [keyof typeof COLORS, string][] = [["going", "Going"], ["option", "Event option"], ["date", "Important date"], ["goal", "Goal target"]];
+const DATE_COLOR = "var(--accent)";
+const GOAL_COLOR = "var(--pos)";
+
+/** Solid when going; otherwise a tint with a solid leading edge. */
+const barStyle = (color: string, going?: boolean): CSSProperties => ({
+  border: "none",
+  borderLeft: `4px solid ${color}`,
+  borderRadius: 6,
+  background: going ? color : tint(color, 28),
+  color: going ? "var(--surface)" : "var(--text)",
+  fontSize: 12,
+  fontWeight: 600,
+  textAlign: "left",
+  cursor: "pointer",
+});
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const LANES = 5;
 /** Events this long are shown above the calendar rather than across every week. */
@@ -80,7 +88,7 @@ export default function LifeCalendar() {
         end: ymd,
         title: d.title,
         label: KIND_LABEL[d.kind],
-        ...COLORS.date,
+        color: DATE_COLOR,
         open: () => setEditingDate(d),
       })),
     ),
@@ -93,12 +101,13 @@ export default function LifeCalendar() {
         end: e.end_date,
         title: e.title,
         label: [rangeLabel(e.start_date, e.end_date), e.location, e.going && "Going"].filter(Boolean).join(" · "),
-        ...(e.going ? COLORS.going : COLORS.option),
+        color: eventColor(e),
+        going: e.going,
         open: () => setEventEditor({ event: e }),
       })),
     ...(goals.data ?? [])
       .filter((g) => g.target_date && g.status === "active")
-      .map((g) => ({ key: `g${g.id}`, start: g.target_date!, end: g.target_date!, title: g.title, label: "Goal target", ...COLORS.goal, open: () => setOpenGoalId(g.id) })),
+      .map((g) => ({ key: `g${g.id}`, start: g.target_date!, end: g.target_date!, title: g.title, label: "Goal target", color: GOAL_COLOR, open: () => setOpenGoalId(g.id) })),
   ];
   const onDay = (ymd: string) => entries.filter((e) => e.start <= ymd && e.end >= ymd);
 
@@ -152,7 +161,7 @@ export default function LifeCalendar() {
             {dayNumber(ymd)}
             <span style={{ display: "flex", gap: 3 }}>
               {items.slice(0, 4).map((e) => (
-                <span key={e.key} style={{ width: 6, height: 6, borderRadius: 999, background: e.color }} />
+                <span key={e.key} style={{ width: e.going ? 12 : 6, height: 6, borderRadius: 999, background: e.color }} />
               ))}
             </span>
           </button>
@@ -187,8 +196,9 @@ export default function LifeCalendar() {
               key={entry.key}
               onClick={entry.open}
               title={`${entry.title} · ${entry.label}`}
-              style={{ gridColumn: `${col + 1} / span ${span}`, gridRow: lane + 2, zIndex: 1, minWidth: 0, margin: "0 4px", padding: "0 8px", border: "none", borderRadius: 6, background: entry.bg, color: entry.color, fontSize: 12, fontWeight: 600, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", cursor: "pointer" }}
+              style={{ gridColumn: `${col + 1} / span ${span}`, gridRow: lane + 2, zIndex: 1, minWidth: 0, margin: "0 4px", padding: "0 8px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", ...barStyle(entry.color, entry.going) }}
             >
+              {entry.going && "✓ "}
               {entry.title}
             </button>
           ))}
@@ -230,9 +240,9 @@ export default function LifeCalendar() {
               <button
                 key={e.id}
                 onClick={() => setEventEditor({ event: e })}
-                style={{ padding: "8px 10px", border: "none", borderRadius: 8, ...(e.going ? COLORS.going : COLORS.option), background: e.going ? COLORS.going.bg : COLORS.option.bg, fontSize: 12, fontWeight: 600, textAlign: "left", cursor: "pointer" }}
+                style={{ padding: "8px 10px", ...barStyle(eventColor(e), e.going) }}
               >
-                All year · {e.title}
+                {e.going && "✓ "}All year · {e.title}
               </button>
             ))}
             <div>
@@ -243,13 +253,15 @@ export default function LifeCalendar() {
               </div>
               {weeks.map(isMobile ? mobileWeek : desktopWeek)}
             </div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px", paddingLeft: 6 }}>
-              {LEGEND.map(([k, label]) => (
-                <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--muted)" }}>
-                  <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 999, background: COLORS[k].color }} />
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px", paddingLeft: 6, fontSize: 12, color: "var(--muted)" }}>
+              <span>{isMobile ? "Wide dot = going" : "Solid with ✓ = going"}</span>
+              {[[DATE_COLOR, "Important date"], [GOAL_COLOR, "Goal target"]].map(([color, label]) => (
+                <span key={label} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 999, background: color }} />
                   {label}
                 </span>
               ))}
+              <span>Other colors are events</span>
             </div>
           </Card>
 
