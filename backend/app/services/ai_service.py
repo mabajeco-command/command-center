@@ -22,6 +22,34 @@ client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
 MODEL = "claude-sonnet-4-6"
 
 
+def build_life_context(db: Session) -> dict:
+    """Life goals and important dates, as plain facts for the AI prompt."""
+    from app.api.v1.life import next_occurrence
+    from app.models.life import LifeArea, LifeDate, LifeGoal
+
+    today = _dt.date.today()
+    areas = {a.id: a.name for a in db.query(LifeArea)}
+    goals = [
+        {
+            "title": g.title,
+            "area": areas.get(g.area_id),
+            "status": g.status,
+            "target_date": str(g.target_date) if g.target_date else None,
+            "completed_on": str(g.completed_on) if g.completed_on else None,
+            "notes": g.notes,
+            "steps": [{"title": s.title, "done": s.done} for s in g.steps],
+        }
+        for g in db.query(LifeGoal).order_by(LifeGoal.area_id, LifeGoal.id)
+    ]
+    dates = []
+    for d in db.query(LifeDate):
+        nxt = next_occurrence(d.date, d.repeats_yearly, today)
+        if nxt >= today:  # one-off dates that have passed are just history
+            dates.append({"title": d.title, "kind": d.kind, "date": str(nxt), "days_until": (nxt - today).days, "notes": d.notes})
+    dates.sort(key=lambda d: d["date"])
+    return {"goals": goals, "dates": dates}
+
+
 def build_financial_context(db: Session) -> dict:
     """Pull all financial data needed for the AI prompt."""
 
@@ -194,6 +222,7 @@ def build_financial_context(db: Session) -> dict:
         "goals": goals_list,
         "liabilities": liabilities,
         "assets": assets_list,
+        "life": build_life_context(db),
         "budgets": budgets_list,
         "recurring": recurring_list,
         "recurring_summary": recurring_summary,
@@ -244,6 +273,29 @@ def _build_system_prompt(ctx: dict) -> str:
 
     assets_str = "\n".join(_asset_line(a) for a in ctx.get("assets", [])) or "No property, land or other assets tracked."
 
+    life = ctx.get("life") or {"goals": [], "dates": []}
+
+    def _life_goal_line(g: dict) -> str:
+        line = f"- {g['title']} ({g['area'] or 'no area'}, {g['status']})"
+        if g["completed_on"]:
+            line += f" — completed {g['completed_on']}"
+        elif g["target_date"]:
+            line += f" — target {g['target_date']}"
+        if g["steps"]:
+            done = [s["title"] for s in g["steps"] if s["done"]]
+            left = [s["title"] for s in g["steps"] if not s["done"]]
+            line += f"; {len(done)} of {len(g['steps'])} steps done"
+            line += f"; left: {', '.join(left)}" if left else ""
+        if g["notes"]:
+            line += f"; notes: {g['notes']}"
+        return line
+
+    life_goals_str = "\n".join(_life_goal_line(g) for g in life["goals"]) or "No life goals set."
+    life_dates_str = "\n".join(
+        f"- {d['title']} ({d['kind']}): {d['date']}, in {d['days_until']} days" + (f"; notes: {d['notes']}" if d["notes"] else "")
+        for d in life["dates"]
+    ) or "No upcoming dates saved."
+
     budgets_str = "\n".join(
         f"- {b['category']}: ${b['spent']:,.2f} / ${b['limit']:,.2f} ({b['status']}) — projected ${b['projected']:,.2f}/mo, remaining ${b['remaining']:,.2f}"
         for b in ctx.get("budgets", [])
@@ -289,7 +341,7 @@ Use their actual numbers. Never give generic advice.
 
 Internal transfers (not spending): ${ctx.get('transfers_moved', 0):,.2f} moved between own accounts this month.
 
-### Goals
+### Money Goals
 {goals_str}
 
 ### Liabilities
@@ -304,6 +356,13 @@ Internal transfers (not spending): ${ctx.get('transfers_moved', 0):,.2f} moved b
 
 ### Recurring Monthly Costs
 {recurring_str}
+
+### Life Goals
+(personal goals from the Life side of the app; separate from the money goals above)
+{life_goals_str}
+
+### Upcoming Important Dates
+{life_dates_str}
 
 ## Instructions
 - Answer questions using only their actual data above
@@ -321,6 +380,10 @@ Internal transfers (not spending): ${ctx.get('transfers_moved', 0):,.2f} moved b
   is usually a middle man passing family money along (e.g. mom sends money to
   forward to an aunt), so PEOPLE is NOT spending and NOT a bill — treat it like
   TRANSFER: money moving through, never an expense or a place to cut back.
+- Life goals and dates are personal context. Answer questions about them, and
+  connect them to the money when it helps (e.g. what a goal or trip could cost
+  and whether cash flow supports it). Do not lecture about them, and keep
+  financial insights about finances.
 - Never say "I don't have access to" — you have everything above"""
 
 
@@ -492,6 +555,9 @@ Rules:
 - After acting, summarize exactly what changed using the real numbers from the
   tool results.
 - If a tool returns an error, tell the user plainly what failed and why.
+- Life goals and important dates are read-only for you: the goal tools only
+  change money goals. To add, edit or check off a life goal or date, point the
+  user to the Life side of the app. Never create a money goal in its place.
 - You CANNOT move money anywhere. No transfers, payments, trades, or
   withdrawals exist in this app — actions are local bookkeeping edits plus a
   read-only bank data sync. Say so plainly if asked to move money."""

@@ -88,7 +88,7 @@ export default function LifeHome() {
 
           <div style={{ display: "grid", gridTemplateColumns: wide ? "minmax(0, 1.7fr) minmax(0, 1fr)" : "minmax(0, 1fr)", gap: 18, alignItems: "start" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
-              <SectionHeader title="Goals in progress" action={<LinkButton onClick={() => navigate("/life/goals")}>See all</LinkButton>} />
+              <SectionHeader title="Goals in progress" action={<LinkButton onClick={() => navigate("/life/goals")}>{active.length > MAX_GOALS ? `See all ${active.length}` : "See all"}</LinkButton>} />
               {active.length === 0 ? (
                 <Card>
                   <EmptyState
