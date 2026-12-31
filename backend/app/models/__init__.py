@@ -15,7 +15,7 @@ from app.models.hidden_recurring import HiddenRecurring
 from app.models.own_transfer_keyword import OwnTransferKeyword
 from app.models.advisor_message import AdvisorMessage
 from app.models.asset import Asset, AssetValuation
-from app.models.life import LifeArea, LifeDate, LifeGoal, LifeGoalStep
+from app.models.life import LifeArea, LifeDate, LifeEvent, LifeGoal, LifeGoalStep
 
 __all__ = [
     "Institution",
@@ -38,6 +38,7 @@ __all__ = [
     "AssetValuation",
     "LifeArea",
     "LifeDate",
+    "LifeEvent",
     "LifeGoal",
     "LifeGoalStep",
 ]

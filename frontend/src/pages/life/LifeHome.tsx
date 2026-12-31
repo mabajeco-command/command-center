@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useLifeAreas, useLifeDates, useLifeGoals } from "../../hooks/useLife";
+import { useLifeAreas, useLifeDates, useLifeEvents, useLifeGoals } from "../../hooks/useLife";
 import { useGoals } from "../../hooks/useGoals";
 import { useMinWidth, useResponsive } from "../../hooks/useIsMobile";
 import { daysUntil, longDate, untilLabel } from "../../lib/lifeDates";
 import { fmtCurrency } from "../../lib/format";
-import type { LifeDate } from "../../services/api";
+import type { LifeDate, LifeEvent } from "../../services/api";
 import { Button, Card, EmptyState, LinkButton, ListRow, Page, PageHeader, ProgressBar, SectionHeader, Stat } from "../../components/ui";
 import { LifeGoalCard, LifeGoalDetail, LifeGoalEditor } from "../../components/lifeGoals";
+import { LifeEventEditor, LifeEventRow } from "../../components/lifeEvents";
 import { DateTile, LifeDateEditor, LifeDateRow } from "../../components/lifeDates";
 
 const HORIZON_DAYS = 90;
@@ -24,9 +25,11 @@ export default function LifeHome() {
   const areas = useLifeAreas();
   const goals = useLifeGoals();
   const dates = useLifeDates();
+  const events = useLifeEvents();
   const money = useGoals({ status: "active" });
   const [addingGoal, setAddingGoal] = useState(false);
   const [openGoalId, setOpenGoalId] = useState<number | null>(null);
+  const [openEvent, setOpenEvent] = useState<LifeEvent | null>(null);
   const [dateEditor, setDateEditor] = useState<{ item?: LifeDate } | null>(null);
 
   const areaName = (id: number | null) => areas.data?.find((a) => a.id === id)?.name;
@@ -40,16 +43,20 @@ export default function LifeHome() {
   const futureDates = (dates.data ?? []).filter((d) => d.days_until >= 0);
   const nextDate = futureDates[0];
   const comingUp = [
-    ...futureDates.map((d) => ({ days: d.days_until, key: `d${d.id}`, date: d, goal: null })),
+    ...futureDates.map((d) => ({ days: d.days_until, key: `d${d.id}`, date: d, goal: null, event: null })),
     ...active
       .filter((g) => g.target_date && daysUntil(g.target_date) >= 0)
-      .map((g) => ({ days: daysUntil(g.target_date!), key: `g${g.id}`, date: null, goal: g })),
+      .map((g) => ({ days: daysUntil(g.target_date!), key: `g${g.id}`, date: null, goal: g, event: null })),
+    // Only events marked as going; the rest are options and stay on the calendar
+    ...(events.data ?? [])
+      .filter((e) => e.going && daysUntil(e.end_date) >= 0)
+      .map((e) => ({ days: daysUntil(e.start_date), key: `e${e.id}`, date: null, goal: null, event: e })),
   ]
     .filter((x) => x.days <= HORIZON_DAYS)
     .sort((a, b) => a.days - b.days);
 
-  const loading = goals.isLoading || dates.isLoading;
-  const failed = goals.isError || dates.isError;
+  const loading = goals.isLoading || dates.isLoading || events.isLoading;
+  const failed = goals.isError || dates.isError || events.isError;
 
   return (
     <Page>
@@ -109,13 +116,15 @@ export default function LifeHome() {
 
             <div style={{ display: "flex", flexDirection: "column", gap: 18, minWidth: 0 }}>
               <Card>
-                <SectionHeader title="Coming up" subtitle={`Next ${HORIZON_DAYS} days`} action={<LinkButton onClick={() => navigate("/life/dates")}>All dates</LinkButton>} />
+                <SectionHeader title="Coming up" subtitle={`Next ${HORIZON_DAYS} days`} action={<LinkButton onClick={() => navigate("/life/calendar")}>Calendar</LinkButton>} />
                 {comingUp.length === 0 ? (
-                  <span style={{ fontSize: 13, color: "var(--muted)" }}>Nothing coming up. Add birthdays, trips and deadlines to see them here.</span>
+                  <span style={{ fontSize: 13, color: "var(--muted)" }}>Nothing coming up. Add important dates, or mark events as going, to see them here.</span>
                 ) : (
                   <div>
                     {comingUp.slice(0, 6).map((x, i, shown) =>
-                      x.date ? (
+                      x.event ? (
+                        <LifeEventRow key={x.key} event={x.event} onOpen={() => setOpenEvent(x.event)} divider={i < shown.length - 1} />
+                      ) : x.date ? (
                         <LifeDateRow key={x.key} item={x.date} onOpen={() => setDateEditor({ item: x.date })} divider={i < shown.length - 1} />
                       ) : (
                         <ListRow
@@ -164,6 +173,7 @@ export default function LifeHome() {
 
       {addingGoal && <LifeGoalEditor onClose={() => setAddingGoal(false)} />}
       {openGoal && <LifeGoalDetail key={openGoal.id} goal={openGoal} areaName={areaName(openGoal.area_id)} onClose={() => setOpenGoalId(null)} />}
+      {openEvent && <LifeEventEditor event={openEvent} onClose={() => setOpenEvent(null)} />}
       {dateEditor && <LifeDateEditor item={dateEditor.item} onClose={() => setDateEditor(null)} />}
     </Page>
   );

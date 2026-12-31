@@ -23,7 +23,8 @@ const PAGES: { label: string; path: string; keywords: string; icon: IconName }[]
   { label: "AI Advisor", path: "/advisor", keywords: "ai advisor chat insights claude", icon: "spark" },
   { label: "Life overview", path: "/life", keywords: "life dashboard personal", icon: "home" },
   { label: "Life goals", path: "/life/goals", keywords: "life goals steps areas career personal", icon: "target" },
-  { label: "Important dates", path: "/life/dates", keywords: "important dates birthdays anniversaries trips deadlines countdown", icon: "calendar" },
+  { label: "Life calendar", path: "/life/calendar", keywords: "life calendar month events", icon: "calendar" },
+  { label: "Important dates", path: "/life/dates", keywords: "important dates birthdays anniversaries trips deadlines countdown", icon: "bell" },
   { label: "Settings", path: "/settings", keywords: "settings plaid link configuration", icon: "settings" },
 ];
 

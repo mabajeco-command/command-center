@@ -19,3 +19,21 @@ export function untilLabel(days: number): string {
 
 export const longDate = (ymd: string) =>
   parseLocalDate(ymd).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+/** A yearly date's day in the given year; Feb 29 falls back to Feb 28, as on the server. */
+export function occurrenceInYear(ymd: string, year: number): string {
+  const md = ymd.slice(5);
+  const leap = new Date(year, 1, 29).getMonth() === 1;
+  return `${year}-${md === "02-29" && !leap ? "02-28" : md}`;
+}
+
+/** "Jan 6–9, 2027", "Jan 31 – Feb 3, 2027", or a single day. */
+export function rangeLabel(start: string, end: string): string {
+  if (start === end) return longDate(start);
+  const s = parseLocalDate(start);
+  const e = parseLocalDate(end);
+  const short = s.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  if (s.getFullYear() !== e.getFullYear()) return `${longDate(start)} – ${longDate(end)}`;
+  if (s.getMonth() !== e.getMonth()) return `${short} – ${longDate(end)}`;
+  return `${short}–${e.getDate()}, ${e.getFullYear()}`;
+}

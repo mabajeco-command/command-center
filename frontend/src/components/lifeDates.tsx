@@ -5,7 +5,7 @@ import { longDate, untilLabel } from "../lib/lifeDates";
 import { parseLocalDate } from "../lib/format";
 import { Button, Field, ListRow, Modal, Select, Switch, TextArea, TextInput } from "./ui";
 
-const KIND_LABEL: Record<LifeDateKind, string> = {
+export const KIND_LABEL: Record<LifeDateKind, string> = {
   birthday: "Birthday",
   anniversary: "Anniversary",
   trip: "Trip",

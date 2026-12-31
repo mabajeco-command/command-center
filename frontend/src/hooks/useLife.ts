@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "../services/api";
-import type { LifeDateInput, LifeGoalInput, LifeGoalStatus } from "../services/api";
+import type { LifeDateInput, LifeEventInput, LifeGoalInput, LifeGoalStatus } from "../services/api";
 
 export const useLifeAreas = () => useQuery({ queryKey: ["life", "areas"], queryFn: api.getLifeAreas });
 export const useLifeGoals = () => useQuery({ queryKey: ["life", "goals"], queryFn: api.getLifeGoals });
@@ -30,3 +30,9 @@ export const useDeleteLifeStep = () => useLifeMutation((id: number) => api.delet
 export const useCreateLifeDate = () => useLifeMutation((data: LifeDateInput) => api.createLifeDate(data));
 export const useUpdateLifeDate = () => useLifeMutation(({ id, data }: { id: number; data: LifeDateInput }) => api.updateLifeDate(id, data));
 export const useDeleteLifeDate = () => useLifeMutation((id: number) => api.deleteLifeDate(id));
+
+export const useLifeEvents = () => useQuery({ queryKey: ["life", "events"], queryFn: api.getLifeEvents });
+export const useCreateLifeEvent = () => useLifeMutation((data: LifeEventInput) => api.createLifeEvent(data));
+export const useUpdateLifeEvent = () =>
+  useLifeMutation(({ id, data }: { id: number; data: Partial<LifeEventInput> }) => api.updateLifeEvent(id, data));
+export const useDeleteLifeEvent = () => useLifeMutation((id: number) => api.deleteLifeEvent(id));

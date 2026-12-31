@@ -16,7 +16,8 @@ export const SPACE_HOME: Record<Space, string> = { finances: "/", life: "/life" 
 export const LIFE_NAV_ITEMS: NavItem[] = [
   { to: "/life", label: "Life overview", icon: "home" },
   { to: "/life/goals", label: "Life goals", icon: "target" },
-  { to: "/life/dates", label: "Important dates", icon: "calendar" },
+  { to: "/life/calendar", label: "Calendar", icon: "calendar" },
+  { to: "/life/dates", label: "Important dates", icon: "bell" },
 ];
 
 export const NAV_ITEMS: NavItem[] = [

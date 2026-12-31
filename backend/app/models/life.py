@@ -63,3 +63,18 @@ class LifeDate(Base):
     repeats_yearly: Mapped[bool] = mapped_column(default=False)
     notes: Mapped[Optional[str]] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+
+
+class LifeEvent(Base):
+    """A conference, festival, meetup or other event, one day or several."""
+
+    __tablename__ = "life_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(255))
+    start_date: Mapped[_dt.date] = mapped_column(index=True)
+    end_date: Mapped[_dt.date] = mapped_column()  # same as start_date for one-day events
+    location: Mapped[Optional[str]] = mapped_column(String(255))
+    notes: Mapped[Optional[str]] = mapped_column(Text)
+    going: Mapped[bool] = mapped_column(default=False)  # False = just an option
+    created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)

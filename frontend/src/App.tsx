@@ -16,6 +16,7 @@ import Taxes from "./pages/Taxes";
 import Credit from "./pages/Credit";
 import LifeHome from "./pages/life/LifeHome";
 import LifeGoals from "./pages/life/LifeGoals";
+import LifeCalendar from "./pages/life/LifeCalendar";
 import LifeDates from "./pages/life/LifeDates";
 import SettingsPage from "./pages/SettingsPage";
 
@@ -40,6 +41,7 @@ export default function App() {
           <Route path="/advisor" element={<AIAdvisor />} />
           <Route path="/life" element={<LifeHome />} />
           <Route path="/life/goals" element={<LifeGoals />} />
+          <Route path="/life/calendar" element={<LifeCalendar />} />
           <Route path="/life/dates" element={<LifeDates />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>

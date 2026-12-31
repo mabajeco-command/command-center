@@ -18,7 +18,8 @@ const tabs: { to: string; label: string; icon: IconName }[] = [
 const lifeTabs: typeof tabs = [
   { to: "/life", label: "Life", icon: "home" },
   { to: "/life/goals", label: "Goals", icon: "target" },
-  { to: "/life/dates", label: "Dates", icon: "calendar" },
+  { to: "/life/calendar", label: "Calendar", icon: "calendar" },
+  { to: "/life/dates", label: "Dates", icon: "bell" },
 ];
 
 const moreItems = NAV_ITEMS.filter((i) => !tabs.some((t) => t.to === i.to));

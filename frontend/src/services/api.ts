@@ -1696,3 +1696,23 @@ export const createLifeDate = (data: LifeDateInput) => api.post<LifeDate>("/life
 export const updateLifeDate = (id: number, data: Partial<LifeDateInput>) =>
   api.patch<LifeDate>(`/life/dates/${id}`, data).then((r) => r.data);
 export const deleteLifeDate = (id: number) => api.delete(`/life/dates/${id}`);
+
+export interface LifeEventInput {
+  title: string;
+  start_date: string;
+  end_date: string;
+  location: string | null;
+  notes: string | null;
+  /** False means it's an option, not a plan. */
+  going: boolean;
+}
+
+export interface LifeEvent extends LifeEventInput {
+  id: number;
+}
+
+export const getLifeEvents = () => api.get<LifeEvent[]>("/life/events").then((r) => r.data);
+export const createLifeEvent = (data: LifeEventInput) => api.post<LifeEvent>("/life/events", data).then((r) => r.data);
+export const updateLifeEvent = (id: number, data: Partial<LifeEventInput>) =>
+  api.patch<LifeEvent>(`/life/events/${id}`, data).then((r) => r.data);
+export const deleteLifeEvent = (id: number) => api.delete(`/life/events/${id}`);

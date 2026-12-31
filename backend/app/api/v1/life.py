@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models.life import LifeArea, LifeDate, LifeGoal, LifeGoalStep
+from app.models.life import LifeArea, LifeDate, LifeEvent, LifeGoal, LifeGoalStep
 
 router = APIRouter(prefix="/life", tags=["life"])
 
@@ -81,6 +81,26 @@ class DatePatch(_Patch):
     kind: Optional[DateKind] = None
     repeats_yearly: Optional[bool] = None
     notes: Optional[str] = None
+
+
+class EventIn(_Body):
+    title: str = Field(min_length=1, max_length=255)
+    start_date: _dt.date
+    end_date: Optional[_dt.date] = None  # defaults to start_date
+    location: Optional[str] = Field(default=None, max_length=255)
+    notes: Optional[str] = None
+    going: bool = False
+
+
+class EventPatch(_Patch):
+    nullable = ("location", "notes")
+
+    title: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    start_date: Optional[_dt.date] = None
+    end_date: Optional[_dt.date] = None
+    location: Optional[str] = Field(default=None, max_length=255)
+    notes: Optional[str] = None
+    going: Optional[bool] = None
 
 
 # ── Helpers ─────────────────────────────────────────────────────────
@@ -270,5 +290,56 @@ def update_date(date_id: int, body: DatePatch, db: Session = Depends(get_db)):
 @router.delete("/dates/{date_id}")
 def delete_date(date_id: int, db: Session = Depends(get_db)):
     db.delete(_get(db, LifeDate, date_id, "Date"))
+    db.commit()
+    return {"ok": True}
+
+
+# ── Events ──────────────────────────────────────────────────────────
+
+
+def _event_out(e: LifeEvent) -> dict:
+    return {
+        "id": e.id,
+        "title": e.title,
+        "start_date": e.start_date,
+        "end_date": e.end_date,
+        "location": e.location,
+        "notes": e.notes,
+        "going": e.going,
+    }
+
+
+def _save_event(db: Session, event: LifeEvent) -> dict:
+    if event.end_date < event.start_date:
+        db.rollback()
+        raise HTTPException(status_code=422, detail="The end date is before the start date")
+    db.add(event)
+    db.commit()
+    return _event_out(event)
+
+
+@router.get("/events")
+def list_events(db: Session = Depends(get_db)):
+    return [_event_out(e) for e in db.query(LifeEvent).order_by(LifeEvent.start_date, LifeEvent.id)]
+
+
+@router.post("/events")
+def create_event(body: EventIn, db: Session = Depends(get_db)):
+    data = body.model_dump()
+    data["end_date"] = data["end_date"] or data["start_date"]
+    return _save_event(db, LifeEvent(**data))
+
+
+@router.patch("/events/{event_id}")
+def update_event(event_id: int, body: EventPatch, db: Session = Depends(get_db)):
+    event = _get(db, LifeEvent, event_id, "Event")
+    for k, v in body.model_dump(exclude_unset=True).items():
+        setattr(event, k, v)
+    return _save_event(db, event)
+
+
+@router.delete("/events/{event_id}")
+def delete_event(event_id: int, db: Session = Depends(get_db)):
+    db.delete(_get(db, LifeEvent, event_id, "Event"))
     db.commit()
     return {"ok": True}
