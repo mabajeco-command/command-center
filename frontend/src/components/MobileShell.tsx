@@ -3,7 +3,8 @@ import { NavLink, useLocation } from "react-router-dom";
 import { useTheme } from "../context/ThemeContext";
 import { Icon, type IconName } from "./icons";
 import { BrandMark } from "./Sidebar";
-import { NAV_ITEMS } from "./navItems";
+import { NAV_ITEMS, spaceFor } from "./navItems";
+import { SpaceSwitch } from "./SpaceSwitch";
 import { SyncCard, SyncIndicator } from "./SyncStatus";
 
 // Primary destinations on phones — balances and the AI advisor first.
@@ -14,16 +15,24 @@ const tabs: { to: string; label: string; icon: IconName }[] = [
   { to: "/transactions", label: "Activity", icon: "list" },
 ];
 
+const lifeTabs: typeof tabs = [
+  { to: "/life", label: "Life", icon: "home" },
+  { to: "/life/goals", label: "Goals", icon: "target" },
+  { to: "/life/dates", label: "Dates", icon: "calendar" },
+];
+
 const moreItems = NAV_ITEMS.filter((i) => !tabs.some((t) => t.to === i.to));
 
 export function MobileHeader() {
   const { theme, toggle } = useTheme();
+  const space = spaceFor(useLocation().pathname);
   return (
     <div
       style={{
         background: "var(--bg)",
         padding: "calc(env(safe-area-inset-top) + 10px) 16px 8px",
         display: "flex",
+        flexWrap: "wrap",
         justifyContent: "space-between",
         alignItems: "center",
         gap: 12,
@@ -33,7 +42,7 @@ export function MobileHeader() {
         <BrandMark size={34} />
         <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
           <span style={{ fontSize: 15, fontWeight: 700 }}>Mabaje &amp; Co</span>
-          <SyncIndicator short />
+          {space === "finances" ? <SyncIndicator short /> : <span style={{ fontSize: 12, color: "var(--muted)" }}>Life</span>}
         </div>
       </div>
       <button
@@ -54,6 +63,9 @@ export function MobileHeader() {
       >
         <Icon name={theme === "dark" ? "moon" : "sun"} size={19} />
       </button>
+      <div style={{ width: "100%" }}>
+        <SpaceSwitch />
+      </div>
     </div>
   );
 }
@@ -79,6 +91,7 @@ const tabStyle = (active: boolean): React.CSSProperties => ({
 export function MobileTabBar() {
   const [moreOpen, setMoreOpen] = useState(false);
   const location = useLocation();
+  const life = spaceFor(location.pathname) === "life";
   const moreActive = moreItems.some((i) => location.pathname.startsWith(i.to));
 
   // Close the sheet whenever navigation happens.
@@ -98,16 +111,18 @@ export function MobileTabBar() {
           zIndex: 40,
         }}
       >
-        {tabs.map((t) => (
-          <NavLink key={t.to} to={t.to} end={t.to === "/"} style={({ isActive }) => tabStyle(isActive && !moreOpen)}>
+        {(life ? lifeTabs : tabs).map((t) => (
+          <NavLink key={t.to} to={t.to} end={t.to === "/" || t.to === "/life"} style={({ isActive }) => tabStyle(isActive && !moreOpen)}>
             <Icon name={t.icon} size={22} />
             {t.label}
           </NavLink>
         ))}
-        <button onClick={() => setMoreOpen((o) => !o)} style={tabStyle(moreOpen || moreActive)} aria-expanded={moreOpen}>
-          <Icon name="more" size={22} strokeWidth={2.6} />
-          More
-        </button>
+        {!life && (
+          <button onClick={() => setMoreOpen((o) => !o)} style={tabStyle(moreOpen || moreActive)} aria-expanded={moreOpen}>
+            <Icon name="more" size={22} strokeWidth={2.6} />
+            More
+          </button>
+        )}
       </nav>
     </>
   );

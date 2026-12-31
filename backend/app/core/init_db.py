@@ -167,9 +167,22 @@ def _migrate_account_company() -> None:
                 conn.execute(text("ALTER TABLE accounts ADD COLUMN company_id VARCHAR(60)"))
 
 
+def _seed_life_areas() -> None:
+    """Starter area for a brand-new Life section. Areas are user-editable, so
+    this only runs when the table is first created."""
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO life_areas (name, created_at) VALUES (:name, CURRENT_TIMESTAMP)"),
+            {"name": "Career & business"},
+        )
+
+
 def init_db() -> None:
     """Create all tables in the database."""
+    new_life_section = not inspect(engine).has_table("life_areas")
     Base.metadata.create_all(bind=engine)
+    if new_life_section:
+        _seed_life_areas()
     _migrate_plaid_category()
     _migrate_is_business()  # before _migrate_manual_accounts — its rebuild copies is_business
     _migrate_manual_accounts()

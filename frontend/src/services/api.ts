@@ -1622,3 +1622,77 @@ export const addAssetValuation = (id: number, data: { date: string; value: numbe
 
 export const deleteAssetValuation = (id: number, valuationId: number) =>
   api.delete<AssetItem>(`/assets/${id}/valuations/${valuationId}`).then((r) => r.data);
+
+// ── Life: goals by area, and important dates ───────────────────────
+
+export type LifeGoalStatus = "active" | "paused" | "completed";
+export type LifeDateKind = "birthday" | "anniversary" | "trip" | "deadline" | "other";
+
+export interface LifeArea {
+  id: number;
+  name: string;
+}
+
+export interface LifeGoalStep {
+  id: number;
+  title: string;
+  done: boolean;
+}
+
+export interface LifeGoal {
+  id: number;
+  title: string;
+  area_id: number | null;
+  notes: string | null;
+  target_date: string | null;
+  status: LifeGoalStatus;
+  completed_on: string | null;
+  steps: LifeGoalStep[];
+  steps_done: number;
+}
+
+export interface LifeGoalInput {
+  title: string;
+  area_id: number | null;
+  notes: string | null;
+  target_date: string | null;
+}
+
+export interface LifeDateInput {
+  title: string;
+  date: string;
+  kind: LifeDateKind;
+  repeats_yearly: boolean;
+  notes: string | null;
+}
+
+export interface LifeDate extends LifeDateInput {
+  id: number;
+  /** Next time it comes around; the date itself for one-off dates. */
+  next_date: string;
+  days_until: number;
+}
+
+export const getLifeAreas = () => api.get<LifeArea[]>("/life/areas").then((r) => r.data);
+export const createLifeArea = (name: string) => api.post<LifeArea>("/life/areas", { name }).then((r) => r.data);
+export const renameLifeArea = (id: number, name: string) => api.patch<LifeArea>(`/life/areas/${id}`, { name }).then((r) => r.data);
+export const deleteLifeArea = (id: number) => api.delete(`/life/areas/${id}`);
+
+export const getLifeGoals = () => api.get<LifeGoal[]>("/life/goals").then((r) => r.data);
+export const createLifeGoal = (data: LifeGoalInput & { steps: string[] }) =>
+  api.post<LifeGoal>("/life/goals", data).then((r) => r.data);
+export const updateLifeGoal = (id: number, data: Partial<LifeGoalInput> & { status?: LifeGoalStatus }) =>
+  api.patch<LifeGoal>(`/life/goals/${id}`, data).then((r) => r.data);
+export const deleteLifeGoal = (id: number) => api.delete(`/life/goals/${id}`);
+
+export const addLifeStep = (goalId: number, title: string) =>
+  api.post<LifeGoal>(`/life/goals/${goalId}/steps`, { title }).then((r) => r.data);
+export const updateLifeStep = (id: number, data: { title?: string; done?: boolean }) =>
+  api.patch<LifeGoal>(`/life/steps/${id}`, data).then((r) => r.data);
+export const deleteLifeStep = (id: number) => api.delete<LifeGoal>(`/life/steps/${id}`).then((r) => r.data);
+
+export const getLifeDates = () => api.get<LifeDate[]>("/life/dates").then((r) => r.data);
+export const createLifeDate = (data: LifeDateInput) => api.post<LifeDate>("/life/dates", data).then((r) => r.data);
+export const updateLifeDate = (id: number, data: Partial<LifeDateInput>) =>
+  api.patch<LifeDate>(`/life/dates/${id}`, data).then((r) => r.data);
+export const deleteLifeDate = (id: number) => api.delete(`/life/dates/${id}`);

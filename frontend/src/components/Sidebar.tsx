@@ -1,7 +1,8 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { useTheme } from "../context/ThemeContext";
 import { Icon } from "./icons";
-import { NAV_ITEMS } from "./navItems";
+import { LIFE_NAV_ITEMS, NAV_ITEMS, spaceFor } from "./navItems";
+import { SpaceSwitch } from "./SpaceSwitch";
 import { SyncCard } from "./SyncStatus";
 
 export function BrandMark({ size = 34 }: { size?: number }) {
@@ -29,6 +30,7 @@ export function BrandMark({ size = 34 }: { size?: number }) {
 
 export default function Sidebar() {
   const { theme, toggle } = useTheme();
+  const space = spaceFor(useLocation().pathname);
   return (
     <aside
       style={{
@@ -52,12 +54,14 @@ export default function Sidebar() {
         </div>
       </div>
 
+      <SpaceSwitch />
+
       <nav aria-label="Primary" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-        {NAV_ITEMS.map((item) => (
+        {(space === "life" ? LIFE_NAV_ITEMS : NAV_ITEMS).map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
-            end={item.to === "/"}
+            end={item.to === "/" || item.to === "/life"}
             style={({ isActive }) => ({
               display: "flex",
               alignItems: "center",
@@ -83,7 +87,7 @@ export default function Sidebar() {
       </nav>
 
       <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 8 }}>
-        <SyncCard />
+        {space === "finances" && <SyncCard />}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 4px" }}>
           <button
             onClick={toggle}

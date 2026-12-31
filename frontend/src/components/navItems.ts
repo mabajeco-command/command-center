@@ -6,6 +6,19 @@ export interface NavItem {
   icon: IconName;
 }
 
+/** The two sides of the app. Life lives under /life; everything else is Finances. */
+export type Space = "finances" | "life";
+
+export const spaceFor = (pathname: string): Space => (/^\/life(\/|$)/.test(pathname) ? "life" : "finances");
+
+export const SPACE_HOME: Record<Space, string> = { finances: "/", life: "/life" };
+
+export const LIFE_NAV_ITEMS: NavItem[] = [
+  { to: "/life", label: "Life overview", icon: "home" },
+  { to: "/life/goals", label: "Life goals", icon: "target" },
+  { to: "/life/dates", label: "Important dates", icon: "calendar" },
+];
+
 export const NAV_ITEMS: NavItem[] = [
   { to: "/", label: "Overview", icon: "home" },
   { to: "/accounts", label: "Accounts", icon: "wallet" },
