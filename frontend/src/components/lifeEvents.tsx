@@ -3,6 +3,7 @@ import { useCreateLifeEvent, useDeleteLifeEvent, useUpdateLifeEvent } from "../h
 import type { LifeEvent } from "../services/api";
 import { rangeLabel } from "../lib/lifeDates";
 import { DateTile } from "./lifeDates";
+import { Icon } from "./icons";
 import { Badge, Button, Field, ListRow, Modal, Switch, TextArea, TextInput } from "./ui";
 
 // Blue and green are left out: they mean important dates and goals on the calendar.
@@ -21,6 +22,40 @@ export function LifeEventRow({ event, onOpen, divider }: { event: LifeEvent; onO
       onClick={onOpen}
       divider={divider}
     />
+  );
+}
+
+/** Web links written in the notes. "Sign up: https://…" becomes a link labeled "Sign up". */
+export function noteLinks(notes: string) {
+  return [...notes.matchAll(/([^\n]*?)(https?:\/\/[^\s<>"]+)/gi)].flatMap(([, before, raw]) => {
+    const url = raw.replace(/[.,;:!?)\]]+$/, "");
+    if (!URL.canParse(url)) return [];
+    const label = before.trim().replace(/:$/, "").trim();
+    return [{ url, label: label && label.length <= 60 ? label : "Open link", site: new URL(url).hostname.replace(/^www\./, "") }];
+  });
+}
+
+function EventLinks({ notes }: { notes: string }) {
+  const links = noteLinks(notes);
+  if (links.length === 0) return null;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {links.map((l, i) => (
+        <a
+          key={i}
+          href={l.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{ minHeight: 48, padding: "8px 14px", boxSizing: "border-box", display: "flex", alignItems: "center", gap: 12, borderRadius: "var(--radius-md)", border: "1px solid var(--border)", background: "var(--surface)", color: "var(--accent)", textDecoration: "none" }}
+        >
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span style={{ display: "block", fontSize: 14, fontWeight: 600 }}>{l.label}</span>
+            <span style={{ display: "block", fontSize: 12, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.site}</span>
+          </span>
+          <Icon name="external" size={17} />
+        </a>
+      ))}
+    </div>
   );
 }
 
@@ -68,6 +103,7 @@ export function LifeEventEditor({ event, defaultDate, onClose }: { event?: LifeE
       }
     >
       <form id="life-event-form" onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <EventLinks notes={notes} />
         <Field label="Event">
           <TextInput value={title} onChange={(e) => setTitle(e.target.value)} maxLength={255} placeholder="What is it?" />
         </Field>

@@ -25,6 +25,7 @@ const PATHS = {
   close: "M18 6L6 18M6 6l12 12",
   back: "M15 18l-6-6 6-6",
   chevron: "M9 18l6-6-6-6",
+  external: "M7 17L17 7M8 7h9v9",
   down: "M6 9l6 6 6-6",
   refresh: "M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6",
   send: "M22 2L11 13M22 2l-7 20-4-9-9-4z",
